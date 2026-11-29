@@ -8,12 +8,11 @@ A static CMS in the spirit of [Lektor](https://www.getlektor.com/), written
 in Rust. It is one binary with a build engine, a dev server and a
 browser-based admin UI.
 
-> **Status:** early development, version 0.0.0. Phases 0 to 6 of
-> [`PLAN.md`](PLAN.md) are done: the content model, rendering, incremental
-> builds, the dev server with live reload, the asset pipeline, flow
-> blocks, translations, pagination, tag pages and feeds, and the admin UI.
-> Deployment is still to come. Nothing is released yet, and formats may
-> change.
+> **Status:** version 0.1.0, the first release, is ready to tag; every
+> phase of [`PLAN.md`](PLAN.md) is built. Formats may still change before
+> 1.0. The documentation is at
+> <https://gamesbrainiac.github.io/motabhai/> (and in [`docs/`](docs/),
+> itself a motabhai site).
 
 ## What it does today
 
@@ -59,18 +58,24 @@ browser-based admin UI.
   live preview beside each form. Every served page gets an edit button.
   Saving rewrites only what changed, so comments and formatting in the
   front matter survive.
+- **Deploying.** `motabhai deploy` builds the site and publishes it to a
+  target in `motabhai.toml`: the `gh-pages` branch for GitHub Pages (with
+  a `.nojekyll` file, never force-pushed), a directory over rsync, or an
+  S3-compatible bucket, uploading only what changed. Every new site comes
+  with a GitHub Actions workflow that deploys on each push.
+- **Build hooks.** `[hooks]` runs shell commands before and after a build,
+  as with a search indexer over the output.
 - **Errors.** Every error names its file, line and column and shows the
   source around it, and a build reports all of them at once.
 
 ## Compared with Lektor
 
 motabhai borrows Lektor's ideas but not its file formats, so Lektor sites
-do not run on it unchanged. ✅ means available now, and 🔜 means planned
-but not built yet, in the given phase of [`PLAN.md`](PLAN.md).
+do not run on it unchanged.
 
 | Feature | Lektor | motabhai |
 |---|---|---|
-| Distribution | Python package | ✅ One binary (release builds 🔜 phase 7) |
+| Distribution | Python package | ✅ One binary for macOS, Linux and Windows; `cargo install`, Homebrew |
 | Templates | Jinja2 | ✅ MiniJinja, with Jinja2 syntax |
 | Models and content | INI models, `contents.lr` files | ✅ TOML models, Markdown with TOML front matter |
 | Attachments and the template query API | ✅ | ✅ |
@@ -85,17 +90,24 @@ but not built yet, in the given phase of [`PLAN.md`](PLAN.md).
 | Image thumbnails and EXIF | ✅ | ✅ Fit, crop or stretch; EXIF orientation applied |
 | CSS pipeline | Through the webpack plugin | ✅ Lightning CSS built in, fingerprinted names, Tailwind optional |
 | Browser admin UI | ✅ | ✅ Forms from the models, flow block editor, live preview, edit button on every page |
-| Deploy command | ✅ rsync, FTP, GitHub Pages | 🔜 phase 7: GitHub Pages, then rsync and S3 |
-| Plugins | ✅ Python packages | 🔜 phase 7, mechanism not decided yet |
+| Deploy command | ✅ rsync, FTP, GitHub Pages | ✅ GitHub Pages, rsync and S3-compatible storage |
+| Plugins | ✅ Python packages | Build hooks that run shell commands; no plugin API yet |
 
 ## Quickstart
 
-You need Rust 1.100 or later. There are no release binaries yet, so build
-from source:
+Download a binary from the
+[releases](https://github.com/gamesbrainiac/motabhai/releases), or install
+with Cargo (Rust 1.100 or later) or Homebrew:
 
 ```sh
-cargo install --path crates/motabhai
+cargo install motabhai
+# or
+brew tap gamesbrainiac/motabhai https://github.com/gamesbrainiac/motabhai
+brew install motabhai
 ```
+
+From a clone of this repository, `cargo install --path crates/motabhai`
+builds the version you have.
 
 **1. Create a site and start the dev server.**
 
@@ -133,6 +145,11 @@ in the same way.
 motabhai build          # writes the finished site to public/
 ```
 
+**6. Deploy it.** Push the site to a GitHub repository and turn on GitHub
+Pages for its `gh-pages` branch. The starter's
+`.github/workflows/deploy.yml` then runs `motabhai deploy github-pages` on
+every push to `main`, or run it yourself.
+
 ## Commands
 
 | Command | What it does |
@@ -141,6 +158,7 @@ motabhai build          # writes the finished site to public/
 | `motabhai check` | Loads and validates the project without building it |
 | `motabhai build [-o DIR]` | Builds into `public/` or `DIR`, redoing only what changed |
 | `motabhai serve [--port N] [--host ADDR] [-o DIR]` | Builds, serves on localhost, rebuilds and reloads on changes, and serves the admin UI at `/admin/` (only on a loopback address) |
+| `motabhai deploy [TARGET] [-o DIR]` | Builds, runs the hooks, and publishes to a `[deploy.<target>]` (GitHub Pages, rsync or S3) |
 | `motabhai clean [-o DIR]` | Removes the output directory and its build state |
 
 Each command finds the project by searching upward from the current
@@ -150,7 +168,7 @@ directory for `motabhai.toml`, or takes `--project <path>`.
 
 ```
 mysite/
-  motabhai.toml          # name, url, language; [css] and [tailwind] settings
+  motabhai.toml          # name, url, language; [css], [tailwind], [deploy.*] and [hooks]
   models/page.toml       # fields and child settings for each model
   content/
     index.md             # the root page
@@ -182,7 +200,7 @@ the starter adds them.
 
 ## Developing motabhai
 
-The workspace has five crates:
+The workspace has six crates:
 
 | Crate | Responsibility |
 |---|---|
@@ -190,6 +208,7 @@ The workspace has five crates:
 | `motabhai-render` | MiniJinja environment, Markdown, template objects and filters |
 | `motabhai-build` | Artifacts, incremental builds, build state, stylesheets, Tailwind, thumbnails |
 | `motabhai-server` | Dev server, file watching, live reload, the admin UI |
+| `motabhai-deploy` | Deploy targets: GitHub Pages, rsync, S3 |
 | `motabhai` | The command-line binary and the starter site |
 
 All behaviour is specified as Gherkin scenarios in [`features/`](features/)
@@ -213,7 +232,8 @@ git config core.hooksPath scripts/hooks
 
 [`PLAN.md`](PLAN.md) has the roadmap and the design decisions.
 [`HANDOVER.md`](HANDOVER.md) describes the current state of the code for
-whoever works on it next.
+whoever works on it next, and [`RELEASING.md`](RELEASING.md) how to make a
+release. `scripts/bench` compares build times with Zola and Lektor.
 
 ## Licence
 

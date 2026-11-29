@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="{{ config.language }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ this.title }} · {{ config.name }} docs{% endblock %}</title>
+  {%- if this.summary %}
+  <meta name="description" content="{{ this.summary }}">
+  {%- endif %}
+  <link rel="icon" href="{{ '/images/mascot.svg'|asseturl }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ '/css/main.css'|asseturl }}">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to the content</a>
+  <header class="site-header">
+    <a class="brand" href="{{ site.root|url }}">
+      <img src="{{ '/images/mascot.svg'|asseturl }}" alt="" width="36" height="36">
+      <span>{{ config.name }}</span>
+    </a>
+    <nav class="top-links" aria-label="Project">
+      <a href="#pages" class="menu-link">Contents</a>
+      <a href="{{ bag('menu.links.repository') }}">GitHub</a>
+      <a href="{{ bag('menu.links.releases') }}">Releases</a>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <main id="content" class="content">
+      {% block body %}{% endblock %}
+
+      {%- block pager %}
+      <nav class="pager" aria-label="Previous and next page">
+        {%- set prev = this.prev if this.parent else none %}
+        {%- if this.parent and not prev %}{% set prev = this.parent %}{% endif %}
+        {%- set next = this.next if this.parent else this.children.first() %}
+        {%- if prev %}
+        <a class="prev" href="{{ prev|url }}"><small>Previous</small>{{ prev.nav_title or prev.title }}</a>
+        {%- endif %}
+        {%- if next %}
+        <a class="next" href="{{ next|url }}"><small>Next</small>{{ next.nav_title or next.title }}</a>
+        {%- endif %}
+      </nav>
+      {%- endblock %}
+
+      <footer class="site-footer">
+        <p>
+          This site is built with motabhai itself.
+          {%- block edit_link %}
+          {%- if this._path == "/" %}
+          <a href="{{ bag('menu.links.repository') }}/blob/main/docs/content/index.md">Edit this page on GitHub</a>.
+          {%- else %}
+          <a href="{{ bag('menu.links.repository') }}/blob/main/docs/content{{ this._path }}/index.md">Edit this page on GitHub</a>.
+          {%- endif %}
+          {%- endblock %}
+        </p>
+      </footer>
+    </main>
+
+    <nav id="pages" class="sidebar" aria-label="Documentation">
+      {%- for section in bag("menu").sections %}
+      <h2>{{ section.title }}</h2>
+      <ul>
+        {%- if section.id == "start" %}
+        <li><a href="{{ site.root|url }}"{% if this == site.root %} aria-current="page"{% endif %}>{{ site.root.nav_title or site.root.title }}</a></li>
+        {%- endif %}
+        {%- for page in site.root.children.filter(section=section.id) %}
+        <li><a href="{{ page|url }}"{% if page == this %} aria-current="page"{% endif %}>{{ page.nav_title or page.title }}</a></li>
+        {%- endfor %}
+      </ul>
+      {%- endfor %}
+    </nav>
+  </div>
+</body>
+</html>

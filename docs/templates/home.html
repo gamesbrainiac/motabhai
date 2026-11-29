@@ -1,0 +1,16 @@
+{% extends "layout.html" %}
+{% block title %}{{ config.name }}: {{ this.title }}{% endblock %}
+{% block body %}
+<article class="prose">
+  <div class="hero">
+    <img src="{{ '/images/mascot.svg'|asseturl }}" alt="Motabhai, a chubby, smiling big brother in a kurta who waves and holds a letter in front of him" width="160" height="160">
+    <div>
+      <h1>{{ config.name }}</h1>
+      {%- if this.summary %}
+      <p class="lead">{{ this.summary }}</p>
+      {%- endif %}
+    </div>
+  </div>
+  {{ this.body }}
+</article>
+{% endblock %}

@@ -13,6 +13,7 @@ mod de;
 pub mod edit;
 pub mod error;
 pub mod field;
+pub mod media;
 pub mod model;
 pub mod project;
 pub mod query;
@@ -22,7 +23,10 @@ mod record;
 /// so other crates use the same version.
 pub use jiff;
 
-pub use config::{Alternative, CONFIG_FILE, Config, CssConfig, ProjectConfig, TailwindConfig};
+pub use config::{
+    Alternative, CONFIG_FILE, Config, CssConfig, DeployKind, DeployTarget, Hooks, ProjectConfig,
+    TailwindConfig,
+};
 pub use db::{
     Attachment, Database, Record, Resolved, attachment_key, record_key, split_attachment_key,
     split_key,

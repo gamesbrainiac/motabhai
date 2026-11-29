@@ -1,0 +1,40 @@
+# Every page of the documentation. The root record is the introduction and
+# every other page is one of its children, ordered by `order`, so
+# `this.prev` and `this.next` walk through the docs in reading order.
+
+[model]
+label = "Documentation page"
+
+[children]
+order_by = ["order", "title"]
+
+[attachments]
+enabled = true
+
+[fields.title]
+type = "string"
+required = true
+
+[fields.nav_title]
+type = "string"
+label = "Title in the menu"
+description = "A shorter title for the sidebar. Defaults to the title."
+
+[fields.section]
+type = "select"
+choices = ["start", "guide", "publish", "reference"]
+default = "guide"
+description = "The sidebar section the page is listed under."
+
+[fields.order]
+type = "integer"
+default = 1000
+description = "Position in the sidebar and in the previous/next links."
+
+[fields.summary]
+type = "text"
+description = "One or two sentences shown under the title."
+
+[fields.body]
+type = "markdown"
+body = true

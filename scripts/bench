@@ -1,0 +1,188 @@
+#!/bin/sh
+# Benchmarks motabhai against Zola and Lektor on the same generated blog:
+# an index page listing every post, and N posts with a few paragraphs of
+# Markdown each. For each tool it times a clean build, a build with nothing
+# changed, and a build after editing one post. Tools that are not on the
+# PATH are skipped.
+#
+#   scripts/bench [posts] [work dir]       # defaults: 1000, a temporary dir
+#
+# MOTABHAI, ZOLA and LEKTOR override the executables, as in
+# MOTABHAI=target/release/motabhai scripts/bench 5000.
+set -eu
+
+posts=${1:-1000}
+work=${2:-$(mktemp -d)}
+motabhai=${MOTABHAI:-motabhai}
+zola=${ZOLA:-zola}
+lektor=${LEKTOR:-lektor}
+mkdir -p "$work"
+echo "generating $posts posts in $work"
+
+body='A paragraph of **Markdown** with a [link](https://example.com/) and `code`.
+
+## A heading
+
+- one
+- two
+- three
+
+```rust
+fn main() { println!("hello"); }
+```
+
+Another paragraph, long enough to be a paragraph, with *emphasis* in it.'
+
+# Seconds, with milliseconds, that a command takes; its output is dropped.
+seconds() {
+  start=$(perl -MTime::HiRes=time -e 'printf "%.3f", time')
+  "$@" >/dev/null 2>&1 || { echo "failed: $*" >&2; return 1; }
+  perl -MTime::HiRes=time -e "printf '%.2f', time - $start"
+}
+
+# Runs one tool's three builds; $1 is its name, $2 the post file to edit,
+# the rest the build command, run in its site directory.
+measure() {
+  name=$1 post=$2
+  shift 2
+  clean=$(seconds "$@")
+  again=$(seconds "$@")
+  printf '\nEdited.\n' >> "$post"
+  edit=$(seconds "$@")
+  printf '%-9s %10s %12s %12s\n' "$name" "${clean}s" "${again}s" "${edit}s"
+}
+
+# motabhai
+m=$work/motabhai
+mkdir -p "$m/models" "$m/templates" "$m/content/blog"
+cat > "$m/motabhai.toml" <<'EOF'
+[project]
+name = "Bench"
+EOF
+cat > "$m/models/page.toml" <<'EOF'
+[fields.title]
+type = "string"
+EOF
+cat > "$m/models/blog.toml" <<'EOF'
+[fields.title]
+type = "string"
+
+[children]
+model = "post"
+order_by = ["-pub_date", "title"]
+EOF
+cat > "$m/models/post.toml" <<'EOF'
+[fields.title]
+type = "string"
+
+[fields.pub_date]
+type = "date"
+
+[fields.body]
+type = "markdown"
+body = true
+EOF
+cat > "$m/templates/page.html" <<'EOF'
+<!doctype html><title>{{ this.title }}</title><h1>{{ this.title }}</h1>
+EOF
+cat > "$m/templates/blog.html" <<'EOF'
+<!doctype html><title>{{ this.title }}</title><ul>
+{% for post in this.children %}<li><a href="{{ post|url }}">{{ post.title }}</a></li>
+{% endfor %}</ul>
+EOF
+cat > "$m/templates/post.html" <<'EOF'
+<!doctype html><title>{{ this.title }}</title><h1>{{ this.title }}</h1>{{ this.body }}
+EOF
+printf '+++\ntitle = "Home"\n+++\n' > "$m/content/index.md"
+printf '+++\n_model = "blog"\ntitle = "Blog"\n+++\n' > "$m/content/blog/index.md"
+
+# Zola
+z=$work/zola
+mkdir -p "$z/templates" "$z/content/blog"
+cat > "$z/config.toml" <<'EOF'
+base_url = "https://example.com"
+[markdown]
+highlight_code = true
+EOF
+cat > "$z/templates/index.html" <<'EOF'
+<!doctype html><title>Home</title><h1>Home</h1>
+EOF
+cat > "$z/templates/section.html" <<'EOF'
+<!doctype html><title>{{ section.title }}</title><ul>
+{% for page in section.pages %}<li><a href="{{ page.permalink }}">{{ page.title }}</a></li>
+{% endfor %}</ul>
+EOF
+cat > "$z/templates/page.html" <<'EOF'
+<!doctype html><title>{{ page.title }}</title><h1>{{ page.title }}</h1>{{ page.content | safe }}
+EOF
+printf '+++\ntitle = "Blog"\nsort_by = "date"\n+++\n' > "$z/content/blog/_index.md"
+
+# Lektor
+l=$work/lektor
+mkdir -p "$l/models" "$l/templates" "$l/content/blog"
+printf '[project]\nname = Bench\n' > "$l/bench.lektorproject"
+printf '[model]\nname = Page\n\n[fields.title]\ntype = string\n' > "$l/models/page.ini"
+cat > "$l/models/blog.ini" <<'EOF'
+[model]
+name = Blog
+
+[fields.title]
+type = string
+
+[children]
+model = post
+order_by = -pub_date, title
+EOF
+cat > "$l/models/post.ini" <<'EOF'
+[model]
+name = Post
+
+[fields.title]
+type = string
+
+[fields.pub_date]
+type = date
+
+[fields.body]
+type = markdown
+EOF
+cat > "$l/templates/page.html" <<'EOF'
+<!doctype html><title>{{ this.title }}</title><h1>{{ this.title }}</h1>
+EOF
+cat > "$l/templates/blog.html" <<'EOF'
+<!doctype html><title>{{ this.title }}</title><ul>
+{% for post in this.children %}<li><a href="{{ post|url }}">{{ post.title }}</a></li>
+{% endfor %}</ul>
+EOF
+cat > "$l/templates/post.html" <<'EOF'
+<!doctype html><title>{{ this.title }}</title><h1>{{ this.title }}</h1>{{ this.body }}
+EOF
+printf '_model: page\n---\ntitle: Home\n' > "$l/content/contents.lr"
+printf '_model: blog\n---\ntitle: Blog\n' > "$l/content/blog/contents.lr"
+
+i=1
+while [ "$i" -le "$posts" ]; do
+  day=$(( (i % 28) + 1 ))
+  month=$(( (i / 28 % 12) + 1 ))
+  date=$(printf '2026-%02d-%02d' "$month" "$day")
+  mkdir -p "$m/content/blog/post-$i" "$l/content/blog/post-$i"
+  printf '+++\ntitle = "Post %s"\npub_date = %s\n+++\n\n%s\n' "$i" "$date" "$body" \
+    > "$m/content/blog/post-$i/index.md"
+  printf '+++\ntitle = "Post %s"\ndate = %s\n+++\n\n%s\n' "$i" "$date" "$body" \
+    > "$z/content/blog/post-$i.md"
+  printf 'title: Post %s\n---\npub_date: %s\n---\nbody:\n\n%s\n' "$i" "$date" "$body" \
+    > "$l/content/blog/post-$i/contents.lr"
+  i=$((i + 1))
+done
+
+printf '\n%-9s %11s %12s %12s\n' tool "clean build" "no changes" "one edit"
+if command -v "$motabhai" >/dev/null; then
+  (cd "$m" && measure motabhai content/blog/post-1/index.md "$motabhai" build)
+fi
+if command -v "$zola" >/dev/null; then
+  # Zola has no incremental build: every build is a clean one.
+  (cd "$z" && measure zola content/blog/post-1.md "$zola" build)
+fi
+if command -v "$lektor" >/dev/null; then
+  (cd "$l" && measure lektor content/blog/post-1/contents.lr "$lektor" build --output-path "$l/out")
+fi

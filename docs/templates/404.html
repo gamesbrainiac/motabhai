@@ -1,0 +1,12 @@
+{% extends "layout.html" %}
+{% block title %}Page not found · {{ config.name }} docs{% endblock %}
+{% block body %}
+<article class="prose">
+  <h1>Page not found</h1>
+  <p>There is no page at this address. It may have moved; the list of pages
+  is <a href="#pages">below</a>, or start from the
+  <a href="{{ site.root|url }}">introduction</a>.</p>
+</article>
+{% endblock %}
+{% block pager %}{% endblock %}
+{% block edit_link %}{% endblock %}

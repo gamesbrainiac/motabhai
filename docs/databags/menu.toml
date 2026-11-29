@@ -1,0 +1,22 @@
+# The sidebar sections, in order. Pages say which one they belong to with
+# their `section` field; layout.html lists them with a query.
+
+[[sections]]
+id = "start"
+title = "Getting started"
+
+[[sections]]
+id = "guide"
+title = "Guide"
+
+[[sections]]
+id = "publish"
+title = "Publishing"
+
+[[sections]]
+id = "reference"
+title = "Reference"
+
+[links]
+repository = "https://github.com/gamesbrainiac/motabhai"
+releases = "https://github.com/gamesbrainiac/motabhai/releases"

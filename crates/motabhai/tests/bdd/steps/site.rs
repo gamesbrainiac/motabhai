@@ -21,6 +21,14 @@ fn fixture_copy(world: &mut SiteWorld, name: String) {
     world.site = Some(Site::copy_of(&path));
 }
 
+/// The documentation site in `docs/`, copied so building it writes nothing
+/// into the repository.
+#[given("a copy of the documentation site")]
+fn docs_copy(world: &mut SiteWorld) {
+    let docs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs");
+    world.site = Some(Site::copy_of(&docs.canonicalize().unwrap()));
+}
+
 #[given("an empty directory")]
 fn empty_directory(world: &mut SiteWorld) {
     world.site = Some(Site::empty());

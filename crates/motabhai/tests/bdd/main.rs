@@ -56,6 +56,8 @@ pub struct SiteWorld {
     /// Where this scenario's Tailwind CSS stand-in, cache and download
     /// mirror are.
     tools: Option<steps::tailwind::Tools>,
+    /// A stand-in S3 server, for deploys.
+    s3: Option<steps::deploy::S3>,
 }
 
 impl SiteWorld {
@@ -76,6 +78,7 @@ impl SiteWorld {
             reloads_seen: 0,
             saved: None,
             tools: None,
+            s3: None,
         }
     }
 

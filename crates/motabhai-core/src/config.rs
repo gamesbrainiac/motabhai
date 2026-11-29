@@ -36,6 +36,10 @@ pub struct Config {
     /// Whether to build `sitemap.xml`. It is built only for a site with a
     /// `project.url`, since a sitemap lists absolute URLs.
     pub sitemap: bool,
+    /// The `[deploy.<name>]` tables, in file order.
+    pub deploy: Vec<DeployTarget>,
+    /// The `[hooks]` table.
+    pub hooks: Hooks,
 }
 
 impl Config {
@@ -60,6 +64,99 @@ impl Config {
     pub fn is_multilingual(&self) -> bool {
         self.alternatives.len() > 1
     }
+
+    /// Looks a deploy target up by its name.
+    #[must_use]
+    pub fn deploy_target(&self, name: &str) -> Option<&DeployTarget> {
+        self.deploy.iter().find(|t| t.name == name)
+    }
+}
+
+/// A `[deploy.<name>]` table: somewhere `motabhai deploy` publishes the
+/// output.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct DeployTarget {
+    /// The table's name, which `motabhai deploy <name>` takes.
+    pub name: String,
+    /// Where the output goes, and how.
+    pub kind: DeployKind,
+}
+
+/// The `type` of a deploy target, with its settings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum DeployKind {
+    /// `type = "github-pages"`: the output becomes a commit on a branch of a
+    /// git repository, which GitHub Pages serves.
+    GitHubPages {
+        /// A remote of the project's git repository, or a repository URL or
+        /// path. Defaults to `origin`.
+        remote: String,
+        /// The branch to commit to. Defaults to `gh-pages`.
+        branch: String,
+        /// The custom domain to write to a `CNAME` file, if any.
+        cname: Option<String>,
+    },
+    /// `type = "rsync"`: the output is copied with `rsync`.
+    Rsync {
+        /// The destination, such as `me@example.com:/var/www/site` or a local
+        /// directory.
+        target: String,
+        /// Whether files the output no longer has are removed from the
+        /// destination. Defaults to `true`.
+        delete: bool,
+        /// Further arguments for `rsync`.
+        args: Vec<String>,
+    },
+    /// `type = "s3"`: the output is uploaded to an S3 bucket, or a bucket of
+    /// a service with the same API.
+    S3 {
+        /// The bucket's name.
+        bucket: String,
+        /// The bucket's region. Defaults to `us-east-1`.
+        region: String,
+        /// The service's URL, without a trailing `/`, for storage other than
+        /// Amazon S3. The bucket is then addressed by path.
+        endpoint: Option<String>,
+        /// The start of every key, empty or ending in `/`.
+        prefix: String,
+        /// Whether objects under the prefix that the output no longer has
+        /// are deleted. Defaults to `true`.
+        delete: bool,
+    },
+}
+
+impl DeployKind {
+    /// The `type` that selects this kind in `motabhai.toml`.
+    #[must_use]
+    pub fn type_name(&self) -> &'static str {
+        match self {
+            Self::GitHubPages { .. } => "github-pages",
+            Self::Rsync { .. } => "rsync",
+            Self::S3 { .. } => "s3",
+        }
+    }
+}
+
+/// The default `remote` of a GitHub Pages target.
+pub const DEFAULT_REMOTE: &str = "origin";
+
+/// The default `branch` of a GitHub Pages target.
+pub const DEFAULT_PAGES_BRANCH: &str = "gh-pages";
+
+/// The default `region` of an S3 target.
+pub const DEFAULT_S3_REGION: &str = "us-east-1";
+
+/// The `[hooks]` table: shell commands run around `motabhai build` and
+/// `motabhai deploy`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Hooks {
+    /// Run in order before the site is built.
+    pub before_build: Vec<String>,
+    /// Run in order after the site is built.
+    pub after_build: Vec<String>,
 }
 
 /// One language of the site, from `[alternatives.<code>]`.
@@ -156,6 +253,37 @@ struct RawConfig {
     #[serde(default)]
     alternatives: crate::de::Entries<RawAlternative>,
     sitemap: Option<RawSitemap>,
+    #[serde(default)]
+    deploy: crate::de::Entries<RawDeploy>,
+    hooks: Option<RawHooks>,
+}
+
+/// Every key any type of deploy target takes; `validate_deploy` checks that
+/// each one set belongs to the target's type.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawDeploy {
+    #[serde(rename = "type")]
+    kind: Spanned<String>,
+    remote: Option<Spanned<String>>,
+    branch: Option<Spanned<String>>,
+    cname: Option<Spanned<String>>,
+    target: Option<Spanned<String>>,
+    delete: Option<Spanned<bool>>,
+    args: Option<Spanned<Vec<String>>>,
+    bucket: Option<Spanned<String>>,
+    region: Option<Spanned<String>>,
+    endpoint: Option<Spanned<String>>,
+    prefix: Option<Spanned<String>>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawHooks {
+    #[serde(default)]
+    before_build: Vec<String>,
+    #[serde(default)]
+    after_build: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -269,6 +397,16 @@ fn validate(file: &SourceFile, raw: RawConfig) -> Result<Config> {
         .tailwind
         .map(|tailwind| validate_tailwind(file, tailwind, &mut errors));
     let alternatives = validate_alternatives(file, &language, raw.alternatives, &mut errors);
+    let deploy = raw
+        .deploy
+        .0
+        .into_iter()
+        .filter_map(|(name, table)| validate_deploy(file, name, table.into_inner(), &mut errors))
+        .collect();
+    let hooks = raw.hooks.map_or_else(Hooks::default, |h| Hooks {
+        before_build: h.before_build,
+        after_build: h.after_build,
+    });
 
     Error::from_many(errors)?;
     Ok(Config {
@@ -281,7 +419,189 @@ fn validate(file: &SourceFile, raw: RawConfig) -> Result<Config> {
         tailwind,
         alternatives,
         sitemap: raw.sitemap.and_then(|s| s.enabled).unwrap_or(true),
+        deploy,
+        hooks,
     })
+}
+
+/// Checks one `[deploy.<name>]` table against the keys its type takes.
+fn validate_deploy(
+    file: &SourceFile,
+    name: Spanned<String>,
+    raw: RawDeploy,
+    errors: &mut Vec<Error>,
+) -> Option<DeployTarget> {
+    let kind = raw.kind.get_ref().as_str();
+    let allowed: &[&str] = match kind {
+        "github-pages" => &["remote", "branch", "cname"],
+        "rsync" => &["target", "delete", "args"],
+        "s3" => &["bucket", "region", "endpoint", "prefix", "delete"],
+        _ => {
+            errors.push(
+                file.error(
+                    "motabhai::config::invalid_deploy_type",
+                    Some(raw.kind.span()),
+                    format!("`deploy.{}` has an unknown type {kind:?}", name.get_ref()),
+                )
+                .with_help("use `github-pages`, `rsync` or `s3`")
+                .into(),
+            );
+            return None;
+        }
+    };
+    let before = errors.len();
+    check_deploy_keys(file, kind, allowed, &raw, errors);
+    let mut value =
+        |key: &str,
+         raw: Option<Spanned<String>>,
+         check: fn(&str) -> std::result::Result<String, &'static str>| {
+            let raw = raw?;
+            match check(raw.get_ref()) {
+                Ok(value) => Some(value),
+                Err(problem) => {
+                    errors.push(
+                        file.error(
+                            "motabhai::config::invalid_deploy_value",
+                            Some(raw.span()),
+                            format!("`deploy.{}.{key}` is not valid: {problem}", name.get_ref()),
+                        )
+                        .into(),
+                    );
+                    None
+                }
+            }
+        };
+    let delete = raw.delete.is_none_or(Spanned::into_inner);
+    let kind = match kind {
+        "github-pages" => DeployKind::GitHubPages {
+            remote: value("remote", raw.remote, not_blank)
+                .unwrap_or_else(|| DEFAULT_REMOTE.to_owned()),
+            branch: value("branch", raw.branch, check_branch)
+                .unwrap_or_else(|| DEFAULT_PAGES_BRANCH.to_owned()),
+            cname: value("cname", raw.cname, check_domain),
+        },
+        "rsync" => DeployKind::Rsync {
+            target: value("target", raw.target.clone(), not_blank).unwrap_or_default(),
+            delete,
+            args: raw.args.map_or_else(Vec::new, Spanned::into_inner),
+        },
+        _ => DeployKind::S3 {
+            bucket: value("bucket", raw.bucket.clone(), not_blank).unwrap_or_default(),
+            region: value("region", raw.region, not_blank)
+                .unwrap_or_else(|| DEFAULT_S3_REGION.to_owned()),
+            endpoint: value("endpoint", raw.endpoint, check_endpoint),
+            prefix: raw.prefix.map_or_else(String::new, |p| {
+                let p = p.get_ref().trim_matches('/');
+                if p.is_empty() {
+                    String::new()
+                } else {
+                    format!("{p}/")
+                }
+            }),
+            delete,
+        },
+    };
+    let required = match &kind {
+        DeployKind::Rsync { .. } if raw.target.is_none() => Some("target"),
+        DeployKind::S3 { .. } if raw.bucket.is_none() => Some("bucket"),
+        _ => None,
+    };
+    if let Some(key) = required {
+        errors.push(
+            file.error(
+                "motabhai::config::missing_deploy_key",
+                Some(name.span()),
+                format!("`deploy.{}` has no `{key}`", name.get_ref()),
+            )
+            .with_help(format!("a `{}` target needs `{key}`", kind.type_name()))
+            .into(),
+        );
+    }
+    (errors.len() == before).then(|| DeployTarget {
+        name: name.into_inner(),
+        kind,
+    })
+}
+
+/// Reports every key set in a deploy table that its type does not take.
+fn check_deploy_keys(
+    file: &SourceFile,
+    kind: &str,
+    allowed: &[&str],
+    raw: &RawDeploy,
+    errors: &mut Vec<Error>,
+) {
+    let set = [
+        ("remote", raw.remote.as_ref().map(Spanned::span)),
+        ("branch", raw.branch.as_ref().map(Spanned::span)),
+        ("cname", raw.cname.as_ref().map(Spanned::span)),
+        ("target", raw.target.as_ref().map(Spanned::span)),
+        ("delete", raw.delete.as_ref().map(Spanned::span)),
+        ("args", raw.args.as_ref().map(Spanned::span)),
+        ("bucket", raw.bucket.as_ref().map(Spanned::span)),
+        ("region", raw.region.as_ref().map(Spanned::span)),
+        ("endpoint", raw.endpoint.as_ref().map(Spanned::span)),
+        ("prefix", raw.prefix.as_ref().map(Spanned::span)),
+    ];
+    for (key, span) in set {
+        if let Some(span) = span
+            && !allowed.contains(&key)
+        {
+            errors.push(
+                file.error(
+                    "motabhai::config::invalid_deploy_key",
+                    Some(span),
+                    format!("a `{kind}` deploy target has no `{key}`"),
+                )
+                .with_help(format!(
+                    "a `{kind}` target takes `{}`",
+                    allowed.join("`, `")
+                ))
+                .into(),
+            );
+        }
+    }
+}
+
+/// A value that is not empty or only whitespace, trimmed.
+fn not_blank(value: &str) -> std::result::Result<String, &'static str> {
+    let value = value.trim();
+    if value.is_empty() {
+        Err("it must not be empty")
+    } else {
+        Ok(value.to_owned())
+    }
+}
+
+/// A plausible git branch name.
+fn check_branch(branch: &str) -> std::result::Result<String, &'static str> {
+    let branch = not_blank(branch)?;
+    if branch.starts_with('-')
+        || branch.contains(|c: char| c.is_whitespace() || c.is_control() || "~^:?*[\\".contains(c))
+        || branch.contains("..")
+    {
+        return Err("it is not a git branch name");
+    }
+    Ok(branch)
+}
+
+/// A domain name for `CNAME`, such as `www.example.com`.
+fn check_domain(domain: &str) -> std::result::Result<String, &'static str> {
+    let domain = not_blank(domain)?;
+    if !domain
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
+    {
+        return Err("it must be a domain name such as `www.example.com`, without `https://`");
+    }
+    Ok(domain)
+}
+
+/// An `http://` or `https://` URL with no query, returned without a
+/// trailing `/`.
+fn check_endpoint(url: &str) -> std::result::Result<String, &'static str> {
+    let url = check_url(url.trim())?;
+    Ok(url.trim_end_matches('/').to_owned())
 }
 
 /// The primary language first, then the others in file order.

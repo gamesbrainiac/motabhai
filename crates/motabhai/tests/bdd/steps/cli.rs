@@ -11,7 +11,11 @@ use crate::{SiteWorld, fixtures};
 
 fn run(world: &mut SiteWorld, dir: &Path, args: &str) {
     let env = world.tools().env();
-    let output = Command::new(env!("CARGO_BIN_EXE_motabhai"))
+    let mut command = Command::new(env!("CARGO_BIN_EXE_motabhai"));
+    for var in super::tailwind::CLEARED_VARS {
+        command.env_remove(var);
+    }
+    let output = command
         .envs(env)
         .args(args.split_whitespace())
         .current_dir(dir)

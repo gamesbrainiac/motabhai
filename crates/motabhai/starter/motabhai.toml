@@ -6,3 +6,10 @@
 name = __SITE_NAME__
 # url = "https://example.com/"
 language = "en"
+
+# `motabhai deploy` builds the site and pushes it to the gh-pages branch of
+# this repository's `origin`, and .github/workflows/deploy.yml does that on
+# every push to main. Turn GitHub Pages on for the gh-pages branch in the
+# repository's settings. See the docs for rsync and S3 targets.
+[deploy.github-pages]
+type = "github-pages"

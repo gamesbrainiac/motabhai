@@ -112,3 +112,14 @@ fn open_fails_with(world: &mut SiteWorld, code: String) {
     let codes: Vec<&str> = errors.iter().map(|e| e.code.as_str()).collect();
     assert_eq!(codes, [code.as_str()]);
 }
+
+#[then("the deploy targets are:")]
+fn deploy_targets(world: &mut SiteWorld, step: &Step) {
+    let actual: Vec<Vec<String>> = project(world)
+        .config()
+        .deploy
+        .iter()
+        .map(|t| vec![t.name.clone(), t.kind.type_name().to_owned()])
+        .collect();
+    assert_eq!(actual, super::rows(step, true));
+}

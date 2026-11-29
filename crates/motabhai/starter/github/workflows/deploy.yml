@@ -1,0 +1,39 @@
+# Builds the site and deploys it to GitHub Pages on every push to main, with
+# the `[deploy.github-pages]` target in motabhai.toml.
+#
+# Once: in the repository's Settings > Pages, set the source to "Deploy from
+# a branch" and pick the gh-pages branch (it appears after the first run).
+# For a project site, served at https://<user>.github.io/<repo>/, set `url`
+# in motabhai.toml so links get the /<repo>/ base path.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Pushing to the gh-pages branch.
+permissions:
+  contents: write
+
+# One deploy at a time, so pushes to gh-pages never race.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      MOTABHAI_VERSION: "__MOTABHAI_VERSION__"
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install motabhai
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl --proto '=https' --tlsv1.2 -fsSL \
+            "https://github.com/gamesbrainiac/motabhai/releases/download/v$MOTABHAI_VERSION/motabhai-x86_64-unknown-linux-musl.tar.gz" \
+            | tar -xz -C "$HOME/.local/bin" motabhai
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Build and deploy
+        run: motabhai deploy github-pages

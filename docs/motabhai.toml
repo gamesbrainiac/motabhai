@@ -1,0 +1,22 @@
+# The motabhai documentation site, built with motabhai itself.
+#
+# Build it from the repository root with:
+#
+#     motabhai build --project docs
+#
+# or preview it with `motabhai serve --project docs`, which serves it at
+# http://127.0.0.1:5000/motabhai/ because of the base path in `url`.
+
+[project]
+name = "motabhai"
+url = "https://gamesbrainiac.github.io/motabhai/"
+language = "en"
+
+[css]
+browsers = ["defaults"]
+
+# `motabhai deploy --project docs` publishes the site to the gh-pages branch
+# of this repository, which GitHub Pages serves at the URL above. Run it from
+# a clone whose `origin` is github.com/gamesbrainiac/motabhai.
+[deploy.github-pages]
+type = "github-pages"

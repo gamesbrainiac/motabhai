@@ -2,6 +2,7 @@
 
 mod build;
 mod cli;
+pub mod deploy;
 mod editing;
 mod images;
 mod project;

@@ -85,7 +85,7 @@ fn serve_file(site: &Site, file: &std::path::Path, bytes: Vec<u8>, url: &str) ->
         .extension()
         .and_then(|e| e.to_str())
         .map_or_default(str::to_ascii_lowercase);
-    let content_type = content_type(&extension);
+    let content_type = motabhai_core::media::content_type(&extension);
     let body = if content_type.starts_with("text/html") {
         Body::from(inject(site, &String::from_utf8_lossy(&bytes), Some(url)))
     } else {
@@ -194,29 +194,4 @@ fn escape(text: &str) -> String {
         }
     }
     out
-}
-
-fn content_type(extension: &str) -> &'static str {
-    match extension {
-        "html" | "htm" => "text/html; charset=utf-8",
-        "css" => "text/css; charset=utf-8",
-        "js" | "mjs" => "text/javascript; charset=utf-8",
-        "json" | "map" => "application/json",
-        "xml" => "application/xml",
-        "txt" => "text/plain; charset=utf-8",
-        "svg" => "image/svg+xml",
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "avif" => "image/avif",
-        "ico" => "image/x-icon",
-        "pdf" => "application/pdf",
-        "woff" => "font/woff",
-        "woff2" => "font/woff2",
-        "wasm" => "application/wasm",
-        "mp4" => "video/mp4",
-        "webm" => "video/webm",
-        _ => "application/octet-stream",
-    }
 }

@@ -25,6 +25,24 @@ use sha2::{Digest, Sha256};
 
 use crate::SiteWorld;
 
+/// Variables of the test's own environment that `motabhai` processes do not
+/// inherit: git's, which would point it at another repository or identity,
+/// and credentials.
+pub const CLEARED_VARS: &[&str] = &[
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_AUTHOR_NAME",
+    "GIT_AUTHOR_EMAIL",
+    "GIT_COMMITTER_NAME",
+    "GIT_COMMITTER_EMAIL",
+    "EMAIL",
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+    "AWS_SESSION_TOKEN",
+    "AWS_PROFILE",
+];
+
 /// A mirror nothing listens on, so a download fails at once.
 const OFFLINE: &str = "http://127.0.0.1:9";
 
@@ -33,16 +51,30 @@ const OFFLINE: &str = "http://127.0.0.1:9";
 pub struct Tools {
     dir: tempfile::TempDir,
     mirror: String,
+    /// Whether `PATH` leaves out the system directories, so programs such
+    /// as `rsync` are not found.
+    pub bare_path: bool,
+    /// The S3 access key and secret a `motabhai` process gets, if any.
+    pub aws: Option<(String, String)>,
 }
 
 impl Tools {
     fn new() -> Self {
         let dir = tempfile::tempdir().expect("could not create a temporary directory");
         std::fs::create_dir_all(dir.path().join("bin")).unwrap();
+        std::fs::write(dir.path().join("gitconfig"), "").unwrap();
         Self {
             dir,
             mirror: OFFLINE.to_owned(),
+            bare_path: false,
+            aws: None,
         }
+    }
+
+    /// An empty git config, standing in for the user's own, so that git
+    /// behaves the same for everyone and has no identity configured.
+    pub fn git_config(&self) -> PathBuf {
+        self.dir.path().join("gitconfig")
     }
 
     fn bin(&self) -> PathBuf {
@@ -59,19 +91,30 @@ impl Tools {
 
     /// `bin/`, then the directories the stand-in's commands live in.
     pub fn path(&self) -> std::ffi::OsString {
+        if self.bare_path {
+            return self.bin().into();
+        }
         std::env::join_paths([self.bin(), "/usr/bin".into(), "/bin".into()]).unwrap()
     }
 
-    /// The environment a `motabhai` process gets.
+    /// The environment a `motabhai` process gets, on top of this one with
+    /// [`CLEARED_VARS`] removed.
     pub fn env(&self) -> Vec<(&'static str, std::ffi::OsString)> {
-        vec![
+        let mut env = vec![
             ("PATH", self.path()),
             (motabhai_build::tailwind::CACHE_VAR, self.cache().into()),
             (
                 motabhai_build::tailwind::MIRROR_VAR,
                 self.mirror.clone().into(),
             ),
-        ]
+            ("GIT_CONFIG_GLOBAL", self.git_config().into()),
+            ("GIT_CONFIG_NOSYSTEM", "1".into()),
+        ];
+        if let Some((key, secret)) = &self.aws {
+            env.push(("AWS_ACCESS_KEY_ID", key.into()));
+            env.push(("AWS_SECRET_ACCESS_KEY", secret.into()));
+        }
+        env
     }
 }
 

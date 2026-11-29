@@ -22,7 +22,7 @@ Podman.
 
 | File | Covers |
 |---|---|
-| `project.feature` | `motabhai.toml` validation, project discovery |
+| `project.feature` | `motabhai.toml` validation (including `[deploy.*]`), project discovery |
 | `models.feature` | model files: defaults, field declarations, model errors |
 | `field_types.feature` | every field type, choices, defaults |
 | `content_files.feature` | front matter, body, system fields, content errors |
@@ -44,8 +44,9 @@ Podman.
 | `virtual_pages.feature` | tag pages, Atom feeds, `sitemap.xml` and `404.html` |
 | `editing.feature` | saving records as the admin does: form text to TOML, what is kept, what is refused, translations |
 | `admin.feature` | the admin UI over HTTP: tree, forms, flow block editor, create/move/delete, attachments, edit button, preview, safety |
+| `hooks.feature` | `[hooks]`: commands before and after `build` and `deploy`, not `serve` |
 | `incremental.feature` | what a second build redoes, pruning, build state, the 1,000-post exit check |
-| `cli/*.feature` | the `motabhai` binary, one file per command (`serve.feature` runs the dev server over HTTP) |
+| `cli/*.feature` | the `motabhai` binary, one file per command (`serve.feature` runs the dev server over HTTP; `deploy.feature` deploys to git repositories, rsync and a stand-in S3 server; `build.feature` also builds the docs site) |
 | `snapshots/` | expected build output, compared by `matches the snapshot` |
 
 Add a feature file per new area.
@@ -80,6 +81,15 @@ Add a feature file per new area.
 - **No network, no real Tailwind.** Tailwind steps install a shell stand-in
   (see `tests/bdd/steps/tailwind.rs`) in a per-scenario PATH and cache, and
   downloads go to a local server a step starts, or nowhere.
+- **Deploys stay on this machine.** GitHub Pages scenarios push to bare
+  repositories inside the site (`Given an empty git repository
+  "remote.git"`), rsync copies to a directory in it, and S3 deploys go to
+  an in-memory stand-in (see `tests/bdd/steps/deploy.rs`) that checks
+  each request's access key, scope and payload hash, but not the
+  signature (a unit test in `motabhai-deploy` checks that against AWS's
+  example). `motabhai` runs with an empty git config, no git identity and
+  no AWS variables from your environment. The deploy scenarios need `git`
+  and `rsync` installed.
 - **Built files and site files are different steps.** "Built file" paths
   are relative to the output directory (`public/` unless the scenario built
   elsewhere); "file" paths are relative to the site root.

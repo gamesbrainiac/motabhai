@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 260" width="260" height="260" role="img" aria-labelledby="title">
+  <title id="title">Motabhai, a chubby, smiling big brother in a kurta who waves and holds a letter in front of him</title>
+  <!-- Backdrop, so the mascot reads on light and dark pages alike. -->
+  <circle cx="130" cy="130" r="126" fill="#fdf0d8"/>
+
+  <!-- Legs and shoes -->
+  <rect x="98" y="196" width="26" height="34" rx="9" fill="#7a4a2a" stroke="#5a3520" stroke-width="4"/>
+  <rect x="136" y="196" width="26" height="34" rx="9" fill="#7a4a2a" stroke="#5a3520" stroke-width="4"/>
+  <path d="M90 236 Q90 224 106 224 H124 Q128 224 128 232 V238 H94 Q90 238 90 236 Z" fill="#3b2416"/>
+  <path d="M170 236 Q170 224 154 224 H136 Q132 224 132 232 V238 H166 Q170 238 170 236 Z" fill="#3b2416"/>
+
+  <!-- Waving arm (behind the body): an outlined sleeve, then the hand -->
+  <path d="M96 132 Q66 120 58 88" fill="none" stroke="#5a3520" stroke-width="24" stroke-linecap="round"/>
+  <path d="M96 132 Q66 120 58 88" fill="none" stroke="#f6a23c" stroke-width="16" stroke-linecap="round"/>
+  <circle cx="56" cy="76" r="12" fill="#f2b27a" stroke="#5a3520" stroke-width="4"/>
+  <path d="M34 64 Q30 74 34 84 M42 52 Q36 58 36 66" fill="none" stroke="#5a3520" stroke-width="3" stroke-linecap="round"/>
+
+  <!-- Body: a round-bellied kurta -->
+  <path d="M96 116 C70 128 60 168 70 198 Q130 220 190 198 C200 168 190 128 164 116 Q130 106 96 116 Z" fill="#f6a23c" stroke="#5a3520" stroke-width="5" stroke-linejoin="round"/>
+  <!-- Belly highlight -->
+  <ellipse cx="130" cy="168" rx="40" ry="30" fill="#ffc46e"/>
+  <!-- Collar placket and buttons -->
+  <path d="M130 114 V150" stroke="#5a3520" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="130" cy="126" r="3" fill="#5a3520"/>
+  <circle cx="130" cy="140" r="3" fill="#5a3520"/>
+  <!-- Hem -->
+  <path d="M74 196 Q130 214 186 196" fill="none" stroke="#e08a24" stroke-width="4" stroke-linecap="round"/>
+
+  <!-- Arm holding the letter in front of him: sleeve, then hand -->
+  <path d="M164 130 Q182 150 164 170" fill="none" stroke="#5a3520" stroke-width="24" stroke-linecap="round"/>
+  <path d="M164 130 Q182 150 164 170" fill="none" stroke="#f6a23c" stroke-width="16" stroke-linecap="round"/>
+  <circle cx="160" cy="172" r="11" fill="#f2b27a" stroke="#5a3520" stroke-width="4"/>
+
+  <!-- The letter, held at his centre and drawn over his hand: an envelope
+       with a sealed flap -->
+  <g transform="rotate(-4 130 168)">
+    <rect x="101" y="148" width="58" height="40" rx="4" fill="#ffffff" stroke="#5a3520" stroke-width="4"/>
+    <path d="M103 150 L130 172 L157 150" fill="none" stroke="#5a3520" stroke-width="3.5" stroke-linejoin="round"/>
+    <circle cx="130" cy="172" r="6" fill="#e5484d" stroke="#5a3520" stroke-width="2.5"/>
+  </g>
+
+  <!-- Head -->
+  <circle cx="92" cy="80" r="9" fill="#f2b27a" stroke="#5a3520" stroke-width="4"/>
+  <circle cx="168" cy="80" r="9" fill="#f2b27a" stroke="#5a3520" stroke-width="4"/>
+  <circle cx="130" cy="78" r="40" fill="#f2b27a" stroke="#5a3520" stroke-width="5"/>
+  <!-- Hair -->
+  <path d="M91 74 A40 40 0 0 1 169 74 C162 60 146 56 130 63 C114 56 98 60 91 74 Z" fill="#3b2416" stroke="#5a3520" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M120 41 C114 26 130 22 132 36 C138 24 154 30 142 44 Z" fill="#3b2416"/>
+  <!-- Eyes -->
+  <ellipse cx="114" cy="78" rx="6.5" ry="8" fill="#2e1d12"/>
+  <ellipse cx="146" cy="78" rx="6.5" ry="8" fill="#2e1d12"/>
+  <circle cx="116.5" cy="75" r="2.5" fill="#ffffff"/>
+  <circle cx="148.5" cy="75" r="2.5" fill="#ffffff"/>
+  <!-- Cheeks -->
+  <ellipse cx="104" cy="96" rx="8" ry="5" fill="#f2735a" opacity="0.6"/>
+  <ellipse cx="156" cy="96" rx="8" ry="5" fill="#f2735a" opacity="0.6"/>
+  <!-- Moustache and smile -->
+  <path d="M130 94 C122 88 110 89 108 97 C116 96 122 99 130 98 C138 99 144 96 152 97 C150 89 138 88 130 94 Z" fill="#3b2416"/>
+  <path d="M120 104 Q130 113 140 104" fill="none" stroke="#2e1d12" stroke-width="3.5" stroke-linecap="round"/>
+</svg>

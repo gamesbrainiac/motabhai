@@ -19,14 +19,15 @@ jobs:
       RUSTFLAGS: -D warnings
       RUSTDOCFLAGS: -D warnings
     steps:
-      # git and ssh are for the checkout; the MinGW-w64 C compiler is for
+      # git and ssh are for the checkout, and git and rsync for the deploy
+      # scenarios; the MinGW-w64 C compiler is for
       # crates with C code (SQLite, BLAKE3) when checking for Windows.
       - run:
           name: Install the toolchain
           command: |
             apt-get update
             apt-get install --yes --no-install-recommends \
-              git openssh-client gcc-mingw-w64-x86-64
+              git openssh-client rsync gcc-mingw-w64-x86-64
             rustup component add rustfmt clippy
             rustup target add x86_64-pc-windows-gnu
       - checkout
@@ -47,7 +48,155 @@ jobs:
             - /usr/local/cargo/registry
             - target
 
+  # Release builds: one archive per target in dist/, made by
+  # scripts/package, handed to `publish` through the workspace.
+  package-linux:
+    parameters:
+      target:
+        type: string
+      resource_class:
+        type: string
+    docker:
+      - image: rust:1.100.0-slim-trixie
+    resource_class: << parameters.resource_class >>
+    environment:
+      CARGO_TERM_COLOR: always
+    steps:
+      # musl-gcc builds the C in SQLite and BLAKE3, so the binary is static
+      # and runs on any Linux, whatever its glibc.
+      - run:
+          name: Install the toolchain
+          command: |
+            apt-get update
+            apt-get install --yes --no-install-recommends git openssh-client musl-tools
+      - checkout
+      - run:
+          name: Build and archive
+          command: |
+            target=<< parameters.target >>
+            export CC_$(echo "$target" | tr - _)=musl-gcc
+            sh scripts/package "$target"
+      - persist_to_workspace:
+          root: .
+          paths: [dist]
+
+  package-windows:
+    docker:
+      - image: rust:1.100.0-slim-trixie
+    resource_class: medium
+    environment:
+      CARGO_TERM_COLOR: always
+    steps:
+      - run:
+          name: Install the toolchain
+          command: |
+            apt-get update
+            apt-get install --yes --no-install-recommends \
+              git openssh-client gcc-mingw-w64-x86-64 zip
+      - checkout
+      - run:
+          name: Build and archive
+          command: sh scripts/package x86_64-pc-windows-gnu
+      - persist_to_workspace:
+          root: .
+          paths: [dist]
+
+  package-macos:
+    macos:
+      xcode: 16.4.0
+    resource_class: m4pro.medium
+    environment:
+      CARGO_TERM_COLOR: always
+    steps:
+      - checkout
+      - run:
+          name: Install Rust
+          command: |
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
+              sh -s -- -y --profile minimal --default-toolchain 1.100.0
+            echo 'source "$HOME/.cargo/env"' >> "$BASH_ENV"
+      - run:
+          name: Build and archive
+          command: |
+            sh scripts/package aarch64-apple-darwin
+            sh scripts/package x86_64-apple-darwin
+      - persist_to_workspace:
+          root: .
+          paths: [dist]
+
+  # Needs the `motabhai-release` context with GH_TOKEN (a GitHub token
+  # that may create releases) and CARGO_REGISTRY_TOKEN (crates.io).
+  publish:
+    docker:
+      - image: rust:1.100.0-slim-trixie
+    resource_class: medium
+    steps:
+      - run:
+          name: Install the tools
+          command: |
+            apt-get update
+            apt-get install --yes --no-install-recommends git openssh-client gh
+      - checkout
+      - attach_workspace:
+          at: .
+      - run:
+          name: Check the tag against the version
+          command: |
+            version=$(cargo metadata --no-deps --format-version 1 |
+              sed -n 's/.*"name":"motabhai","version":"\([^"]*\)".*/\1/p')
+            test "v$version" = "$CIRCLE_TAG"
+      - run:
+          name: Checksums and Homebrew formula
+          command: |
+            sh scripts/homebrew-formula "${CIRCLE_TAG#v}" > dist/motabhai.rb
+            (cd dist && sha256sum motabhai-* > SHA256SUMS)
+      - run:
+          name: Create the GitHub release
+          command: |
+            gh release create "$CIRCLE_TAG" dist/* \
+              --repo gamesbrainiac/motabhai --title "motabhai ${CIRCLE_TAG#v}" \
+              --notes "See CHANGELOG.md. Homebrew: commit motabhai.rb as Formula/motabhai.rb."
+      - run:
+          name: Publish to crates.io
+          command: cargo publish --workspace --locked
+
 workflows:
   check:
     jobs:
       - check
+
+  # Runs for tags such as v0.1.0 only. See RELEASING.md.
+  release:
+    jobs:
+      - check:
+          filters: &tags
+            tags:
+              only: /^v\d+\.\d+\.\d+$/
+            branches:
+              ignore: /.*/
+      - package-linux:
+          name: package-x86_64-unknown-linux-musl
+          target: x86_64-unknown-linux-musl
+          resource_class: medium
+          requires: [check]
+          filters: *tags
+      - package-linux:
+          name: package-aarch64-unknown-linux-musl
+          target: aarch64-unknown-linux-musl
+          resource_class: arm.medium
+          requires: [check]
+          filters: *tags
+      - package-windows:
+          requires: [check]
+          filters: *tags
+      - package-macos:
+          requires: [check]
+          filters: *tags
+      - publish:
+          context: motabhai-release
+          requires:
+            - package-x86_64-unknown-linux-musl
+            - package-aarch64-unknown-linux-musl
+            - package-windows
+            - package-macos
+          filters: *tags

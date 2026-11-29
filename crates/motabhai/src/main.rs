@@ -52,6 +52,16 @@ enum Command {
         #[arg(long)]
         tailwind: bool,
     },
+    /// Build the site, then publish it to a `[deploy.<target>]` of
+    /// `motabhai.toml`.
+    Deploy {
+        /// The target to deploy to. May be left out when the site has only
+        /// one.
+        target: Option<String>,
+        /// Output directory. Defaults to `public` in the project root.
+        #[arg(short, long, value_name = "DIR")]
+        output: Option<PathBuf>,
+    },
     /// Load and validate the project without building it.
     Check,
     /// Remove build output and cached build state.
@@ -79,6 +89,7 @@ fn run(cli: &Cli) -> miette::Result<()> {
     match &cli.command {
         Command::Check => check(project),
         Command::Build { output } => build(project, output.as_deref()),
+        Command::Deploy { target, output } => deploy(project, target.as_deref(), output.as_deref()),
         Command::Serve { port, host, output } => serve(project, *host, *port, output.as_deref()),
         Command::New { path, tailwind } => starter::create(path, *tailwind),
         Command::Clean { output } => clean(project, output.as_deref()),
@@ -125,8 +136,56 @@ fn check(path: Option<&Path>) -> miette::Result<()> {
 fn build(path: Option<&Path>, output: Option<&Path>) -> miette::Result<()> {
     let project = load_project(path)?;
     let output = output_dir(&project, output)?;
-    let build = motabhai_build::build(&project, &output)?;
-    println!("{}", summary(&build, &relative(&output)));
+    build_with_hooks(&project, &output)
+}
+
+/// Builds the site, with its `[hooks]` before and after.
+fn build_with_hooks(project: &Project, output: &Path) -> miette::Result<()> {
+    let hooks = &project.config().hooks;
+    for command in &hooks.before_build {
+        eprintln!("running {command}");
+        motabhai_build::hooks::run(project, command, output)?;
+    }
+    let build = motabhai_build::build(project, output)?;
+    println!("{}", summary(&build, &relative(output)));
+    for command in &hooks.after_build {
+        eprintln!("running {command}");
+        motabhai_build::hooks::run(project, command, output)?;
+    }
+    Ok(())
+}
+
+fn deploy(path: Option<&Path>, target: Option<&str>, output: Option<&Path>) -> miette::Result<()> {
+    let project = load_project(path)?;
+    let config = project.config();
+    let names = || {
+        config
+            .deploy
+            .iter()
+            .map(|t| t.name.clone())
+            .collect::<Vec<_>>()
+    };
+    let target = match target {
+        Some(name) => config
+            .deploy_target(name)
+            .ok_or_else(|| Error::UnknownDeployTarget {
+                name: name.to_owned(),
+                help: if config.deploy.is_empty() {
+                    "the site has no deploy targets; add a `[deploy.<name>]` table to `motabhai.toml`".to_owned()
+                } else {
+                    format!("the site's targets are: {}", names().join(", "))
+                },
+            })?,
+        None => match config.deploy.as_slice() {
+            [only] => only,
+            _ => return Err(Error::NoDeployTarget { names: names() }.into()),
+        },
+    };
+    motabhai_deploy::check(target)?;
+    let output = output_dir(&project, output)?;
+    build_with_hooks(&project, &output)?;
+    let deployed = motabhai_deploy::deploy(&project, target, &output)?;
+    println!("deployed to {}: {deployed}", target.name);
     Ok(())
 }
 

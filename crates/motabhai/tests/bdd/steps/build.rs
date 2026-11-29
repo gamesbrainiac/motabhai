@@ -388,6 +388,11 @@ fn file_contains(world: &mut SiteWorld, path: String, text: String) {
     assert!(actual.contains(&text), "{text:?} not in {path}:\n{actual}");
 }
 
+#[then(expr = "the file {string} contains this motabhai's version")]
+fn file_contains_version(world: &mut SiteWorld, path: String) {
+    file_contains(world, path, env!("CARGO_PKG_VERSION").to_owned());
+}
+
 #[then(expr = "the file {string} is:")]
 fn file_is(world: &mut SiteWorld, step: &Step, path: String) {
     let actual = std::fs::read_to_string(world.root().join(&path))

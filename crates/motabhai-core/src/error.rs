@@ -169,6 +169,80 @@ pub enum Error {
         dir: PathBuf,
     },
 
+    /// `motabhai deploy` was not told which target to use, and the site
+    /// does not have exactly one.
+    #[error("{}", if .names.is_empty() { "the site has no deploy targets".to_owned() } else { format!("name the target to deploy to: {}", .names.join(", ")) })]
+    #[diagnostic(
+        code(motabhai::deploy::no_target),
+        help("{}", if .names.is_empty() { "add a `[deploy.<name>]` table to `motabhai.toml`" } else { "run `motabhai deploy <name>`" })
+    )]
+    NoDeployTarget {
+        /// Every target the site has.
+        names: Vec<String>,
+    },
+
+    /// `motabhai deploy` was given a target the site does not have.
+    #[error("the site has no deploy target {name:?}")]
+    #[diagnostic(code(motabhai::deploy::unknown_target))]
+    UnknownDeployTarget {
+        /// The name given.
+        name: String,
+        /// The targets there are, as help.
+        #[help]
+        help: String,
+    },
+
+    /// A program a deploy needs is not installed.
+    #[error("`{tool}` is needed to deploy to {target}, but it is not on the PATH")]
+    #[diagnostic(
+        code(motabhai::deploy::missing_tool),
+        help("install `{tool}` and try again")
+    )]
+    MissingTool {
+        /// The program, such as `git` or `rsync`.
+        tool: String,
+        /// The deploy target's name.
+        target: String,
+    },
+
+    /// A deploy target needs credentials that the environment does not set.
+    #[error("deploying to {target} needs the environment variable {variable}")]
+    #[diagnostic(
+        code(motabhai::deploy::credentials),
+        help(
+            "set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY (and AWS_SESSION_TOKEN for temporary credentials)"
+        )
+    )]
+    DeployCredentials {
+        /// The deploy target's name.
+        target: String,
+        /// The variable that is missing.
+        variable: String,
+    },
+
+    /// Deploying failed part way: a command or a request did not succeed.
+    #[error("deploying to {target} failed: {reason}")]
+    #[diagnostic(code(motabhai::deploy::failed))]
+    DeployFailed {
+        /// The deploy target's name.
+        target: String,
+        /// What went wrong, with what the command or server said.
+        reason: String,
+    },
+
+    /// A `[hooks]` command did not succeed.
+    #[error("the hook `{command}` failed ({status})")]
+    #[diagnostic(
+        code(motabhai::hook::failed),
+        help("hooks run in the project root through the shell; its output is above")
+    )]
+    HookFailed {
+        /// The command as written in `motabhai.toml`.
+        command: String,
+        /// How it ended.
+        status: String,
+    },
+
     /// A problem located inside a project file.
     #[error(transparent)]
     #[diagnostic(transparent)]

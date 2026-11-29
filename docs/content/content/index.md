@@ -1,0 +1,166 @@
++++
+title = "Content files"
+section = "guide"
+order = 50
+summary = "Each page is a directory under content/ with an index.md: TOML front matter, then a Markdown body. Other files beside it are its attachments."
++++
+
+## Pages are directories
+
+The `content/` directory mirrors the site. `content/index.md` is the root
+page, and every directory below it with an `index.md` is a page whose URL
+follows the directory path:
+
+| File | Page | URL |
+|---|---|---|
+| `content/index.md` | `/` | `/` |
+| `content/blog/index.md` | `/blog` | `/blog/` |
+| `content/blog/first-post/index.md` | `/blog/first-post` | `/blog/first-post/` |
+
+The page's path, such as `/blog/first-post`, is its **content path**:
+templates use it to look pages up (`site.get("/blog/first-post")`), and
+links in Markdown can use it. Its URL can differ from it; see `_slug`
+below.
+
+Every directory under `content/` needs an `index.md`
+(`motabhai::content::missing_index`), and a site needs the root
+`content/index.md`.
+
+## Front matter and body
+
+A content file is optional TOML front matter between two `+++` lines, then
+the body:
+
+```
++++
+title = "First post"
+pub_date = 2026-11-29
+tags = ["rust", "cms"]
++++
+
+The body is Markdown, and goes to the model's body field.
+```
+
+- Each key of the front matter is a field of the page's model, or a system
+  field starting with `_`. Any other key is
+  `motabhai::content::unknown_field`.
+- The body, trimmed, goes to the field marked `body = true`. An empty body
+  leaves that field unset.
+- A file that does not start with `+++` is all body.
+- Front matter that is never closed is
+  `motabhai::content::unclosed_front_matter`.
+
+Values are TOML, so strings are quoted, dates are not, and lists use
+brackets. See [Models and field types](/models) for what each type takes.
+Every file is checked, and all problems across the site are reported
+together.
+
+## System fields
+
+Keys starting with `_` control how the page is treated. Templates read them
+like other fields, as in `this._slug`.
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `_model` | string | the parent's `children.model`, else `page` | The page's model. |
+| `_template` | string | the model's `template` | The template the page renders with. |
+| `_slug` | string | the directory name | The page's URL segment(s), relative to its parent's URL. |
+| `_hidden` | boolean | `false`, or the parent model's `children.hidden` | A hidden page, and everything below it, is not built. |
+| `_discoverable` | boolean | `true` | An undiscoverable page is built, but left out of `children` queries, tag pages, feeds and the sitemap. |
+| `_redirect_from` | list of strings | none | Old URLs that redirect to this page. |
+| `_id` | read-only | | The directory name; `""` for the root. |
+| `_path` | read-only | | The content path, such as `/blog/first-post`. |
+| `_alt` | read-only | | The page's language code; see [Translations](/translations). |
+
+Setting a read-only field is `motabhai::content::read_only_system_field`,
+and an unknown one, such as a misspelt `_hiden`, is
+`motabhai::content::unknown_system_field`.
+
+### `_model`
+
+The model comes from `_model` if set, then from the parent model's
+`children.model`, then is `page`. A model that does not exist is
+`motabhai::content::unknown_model`; a site with no `page` model and a page
+that needs one is `motabhai::content::no_model`.
+
+### `_slug`
+
+`_slug` replaces the directory name in the URL, and may add segments.
+Children follow it:
+
+```toml
+_slug = "2026/11/post"     # served at /2026/11/post/
+```
+
+A slug is clean URL segments separated by `/`: no spaces, no leading or
+trailing `/`, no empty, `.` or `..` segments, and no `?` or `#`
+(`motabhai::content::invalid_slug`). The root page has no slug
+(`motabhai::content::slug_on_root`). Two pages, or a page and an
+attachment, cannot end up at the same URL
+(`motabhai::content::duplicate_url`); hidden pages do not claim one.
+
+### `_hidden` and `_discoverable`
+
+```toml
+_hidden = true          # a draft: not built, not linked, not in the admin preview
+_discoverable = false   # built and reachable by URL, but not listed
+```
+
+Hidden pages can still be looked up directly in templates with `site.get`.
+Queries can include either kind with `include_hidden()` and
+`include_undiscoverable()`; see [Templates](/templates).
+
+### `_redirect_from`
+
+```toml
+_redirect_from = ["/old-about/", "/about.html"]
+```
+
+Each old URL gets a small HTML page that sends the browser on with a meta
+refresh and points search engines at the new URL with a canonical link.
+GitHub Pages has no server-side redirects, so this works there too. A path
+whose last segment ends in `.html` or `.htm` is written as that file; any
+other gets `index.html` inside it.
+
+Old URLs must be paths on the site starting with `/`, not `/` itself, and
+without `..` (`motabhai::content::invalid_redirect`). They cannot be URLs a
+page is served at. A redirect follows its page, so it stays right when the
+page's slug changes.
+
+## Attachments
+
+Every other file in a page's directory is an attachment of that page: an
+image, a PDF, anything. Attachments are copied beside the page in the
+output, so a relative link works:
+
+```
+content/blog/first-post/
+  index.md
+  hero.jpg       → public/blog/first-post/hero.jpg
+  slides.pdf     → public/blog/first-post/slides.pdf
+```
+
+```markdown
+![The hero image](hero.jpg) and [the slides](slides.pdf).
+```
+
+Files starting with a dot, and translations such as `index.de.md`, are not
+attachments. A model can forbid attachments with `[attachments] enabled =
+false`. Templates list them as `this.attachments`, and image attachments
+have sizes, EXIF data and thumbnails; see [Assets and images](/assets).
+
+## Order of pages
+
+Children are listed in the order their parent model's `children.order_by`
+gives, or by directory name. To order pages by hand, give the model an
+`integer` field and order by it, as this site does:
+
+```toml
+# models/page.toml
+[children]
+order_by = ["order", "title"]
+
+[fields.order]
+type = "integer"
+default = 1000
+```

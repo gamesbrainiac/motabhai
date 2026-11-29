@@ -163,6 +163,16 @@ Feature: motabhai build
     And the site is built again
     Then the output is the same as a clean build
 
+  Scenario: The documentation site builds with motabhai itself
+    Given a copy of the documentation site
+    When I run "check" in the site
+    Then the command succeeds
+    When I run "build" in the site
+    Then the command succeeds
+    And the file "public/index.html" contains 'href="/motabhai/deploy/"'
+    And the file "public/deploy/index.html" contains "github-pages"
+    And the file "public/sitemap.xml" contains "https://gamesbrainiac.github.io/motabhai/hooks/"
+
   Scenario: Building again redoes only what changed
     Given a copy of the fixture site "site"
     When I run "build" in the site

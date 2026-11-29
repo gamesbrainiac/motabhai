@@ -1,6 +1,7 @@
 # The toolchain for `scripts/check`: the workspace's minimum Rust version,
 # with rustfmt, clippy and the Windows target, plus the MinGW-w64 C compiler
-# that crates with C code (SQLite, BLAKE3) need when checking for Windows.
+# that crates with C code (SQLite, BLAKE3) need when checking for Windows,
+# and git and rsync for the deploy scenarios.
 # Keep the Rust version in step with `rust-version` in Cargo.toml and with
 # the image in `.circleci/config.yml`, which repeats this setup. The source
 # is mounted at run time, not copied in, so the image only changes when the
@@ -8,7 +9,7 @@
 FROM docker.io/library/rust:1.100.0-slim-trixie
 
 RUN apt-get update \
-    && apt-get install --yes --no-install-recommends gcc-mingw-w64-x86-64 \
+    && apt-get install --yes --no-install-recommends gcc-mingw-w64-x86-64 git rsync \
     && rm -rf /var/lib/apt/lists/* \
     && rustup component add rustfmt clippy \
     && rustup target add x86_64-pc-windows-gnu

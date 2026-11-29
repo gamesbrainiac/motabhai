@@ -1,0 +1,30 @@
+#!/bin/sh
+# Builds the release binary for one target and archives it in dist/:
+# dist/motabhai-<target>.tar.gz, or .zip for Windows, holding just the
+# `motabhai` executable. CircleCI's release workflow
+# (.circleci/config.yml) runs this once per target; it works locally too
+# for any target your toolchain can build.
+#
+#   scripts/package x86_64-unknown-linux-musl
+#   scripts/package aarch64-apple-darwin
+set -eu
+
+target=${1:?usage: scripts/package <target>}
+cd "$(dirname "$0")/.."
+
+rustup target add "$target" >/dev/null 2>&1 || true
+cargo build --release --locked -p motabhai --target "$target"
+
+out=${CARGO_TARGET_DIR:-target}/$target/release
+mkdir -p dist
+case "$target" in
+  *windows*)
+    rm -f "dist/motabhai-$target.zip"
+    (cd "$out" && zip -q -9 "$OLDPWD/dist/motabhai-$target.zip" motabhai.exe)
+    echo "dist/motabhai-$target.zip"
+    ;;
+  *)
+    tar -czf "dist/motabhai-$target.tar.gz" -C "$out" motabhai
+    echo "dist/motabhai-$target.tar.gz"
+    ;;
+esac

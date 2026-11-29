@@ -6,10 +6,14 @@ use std::path::Path;
 use motabhai_core::Error;
 
 /// Every starter file as (path in the new site, contents). The files live in
-/// `crates/motabhai/starter/`; `gitignore` is stored without its dot so it
-/// does not apply to this repository.
+/// `crates/motabhai/starter/`; `gitignore` and `github/` are stored without
+/// their dots so they do not apply to this repository.
 const FILES: &[(&str, &str)] = &[
     (".gitignore", include_str!("../starter/gitignore")),
+    (
+        ".github/workflows/deploy.yml",
+        include_str!("../starter/github/workflows/deploy.yml"),
+    ),
     ("motabhai.toml", include_str!("../starter/motabhai.toml")),
     (
         "models/page.toml",
@@ -93,6 +97,10 @@ const NAME_PLACEHOLDER: &str = "__SITE_NAME__";
 /// [`TAILWIND_VERSION`].
 const VERSION_PLACEHOLDER: &str = "__TAILWIND_VERSION__";
 
+/// The placeholder in the GitHub Actions workflow replaced by this
+/// motabhai's version, the release it installs.
+const MOTABHAI_VERSION_PLACEHOLDER: &str = "__MOTABHAI_VERSION__";
+
 /// The Tailwind CSS version new sites pin: the latest release when this
 /// version of motabhai was made.
 pub const TAILWIND_VERSION: &str = "4.3.5";
@@ -128,7 +136,8 @@ pub fn create(dir: &Path, tailwind: bool) -> miette::Result<()> {
         }
         let text = text
             .replace(NAME_PLACEHOLDER, &toml_string(&name))
-            .replace(VERSION_PLACEHOLDER, TAILWIND_VERSION);
+            .replace(VERSION_PLACEHOLDER, TAILWIND_VERSION)
+            .replace(MOTABHAI_VERSION_PLACEHOLDER, env!("CARGO_PKG_VERSION"));
         std::fs::write(&path, text).map_err(|e| Error::io(&path, e))?;
     }
     println!("created {}", dir.display());

@@ -1626,6 +1626,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
 
 [[package]]
+name = "md-5"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69b6441f590336821bb897fb28fc622898ccceb1d6cea3fde5ea86b090c4de98"
+dependencies = [
+ "cfg-if",
+ "digest",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1717,16 +1727,18 @@ dependencies = [
 
 [[package]]
 name = "motabhai"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "clap",
  "cucumber",
  "futures",
  "image",
  "kamadak-exif",
+ "md-5",
  "miette",
  "motabhai-build",
  "motabhai-core",
+ "motabhai-deploy",
  "motabhai-render",
  "motabhai-server",
  "sha2",
@@ -1736,7 +1748,7 @@ dependencies = [
 
 [[package]]
 name = "motabhai-build"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "blake3",
  "image",
@@ -1751,7 +1763,7 @@ dependencies = [
 
 [[package]]
 name = "motabhai-core"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "browserslist-rs",
  "jiff",
@@ -1764,8 +1776,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "motabhai-deploy"
+version = "0.1.0"
+dependencies = [
+ "md-5",
+ "motabhai-core",
+ "sha2",
+ "tempfile",
+ "ureq",
+]
+
+[[package]]
 name = "motabhai-render"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "image",
  "indexmap",
@@ -1780,7 +1803,7 @@ dependencies = [
 
 [[package]]
 name = "motabhai-server"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "axum",
  "miette",

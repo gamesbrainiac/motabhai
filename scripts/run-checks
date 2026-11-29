@@ -11,7 +11,7 @@ set -eux
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked
 cargo test --workspace --locked
-cargo doc -p motabhai-core -p motabhai-render -p motabhai-build -p motabhai-server --no-deps --locked
+cargo doc -p motabhai-core -p motabhai-render -p motabhai-build -p motabhai-server -p motabhai-deploy --no-deps --locked
 
 # Windows: compile and lint everything for Windows, without running it.
 # This catches Unix-only APIs and `cfg` mistakes, not runtime differences.

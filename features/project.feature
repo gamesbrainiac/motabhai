@@ -151,6 +151,146 @@ Feature: Project config and discovery
       When the project is opened
       Then opening fails with the error "motabhai::toml"
 
+  Rule: Deploy targets are checked when the project is opened
+
+    Scenario: Deploy targets are kept in file order
+      Given a new site
+      And the file "motabhai.toml":
+        """
+        [project]
+        name = "Site"
+
+        [deploy.server]
+        type = "rsync"
+        target = "me@example.com:/var/www"
+
+        [deploy.pages]
+        type = "github-pages"
+
+        [deploy.bucket]
+        type = "s3"
+        bucket = "www.example.com"
+        """
+      When the project is opened
+      Then the deploy targets are:
+        | name   | type         |
+        | server | rsync        |
+        | pages  | github-pages |
+        | bucket | s3           |
+
+    Scenario: A target of an unknown type is rejected
+      Given a new site
+      And the file "motabhai.toml":
+        """
+        [project]
+        name = "Site"
+
+        [deploy.server]
+        type = "ftp"
+        """
+      When the project is opened
+      Then opening fails with these errors:
+        | code                                | location          |
+        | motabhai::config::invalid_deploy_type | motabhai.toml:5:8 |
+
+    Scenario: A key of another type of target is rejected
+      Given a new site
+      And the file "motabhai.toml":
+        """
+        [project]
+        name = "Site"
+
+        [deploy.server]
+        type = "rsync"
+        target = "server/www"
+        bucket = "x"
+        """
+      When the project is opened
+      Then opening fails with these errors:
+        | code                               | location           |
+        | motabhai::config::invalid_deploy_key | motabhai.toml:7:10 |
+
+    Scenario Outline: A target without its required key is rejected
+      Given a new site
+      And the file "motabhai.toml":
+        """
+        [project]
+        name = "Site"
+
+        [deploy.<name>]
+        type = "<type>"
+        """
+      When the project is opened
+      Then opening fails with these errors:
+        | code                               | location          |
+        | motabhai::config::missing_deploy_key | motabhai.toml:4:9 |
+
+      Examples:
+        | name   | type  |
+        | server | rsync |
+        | bucket | s3    |
+
+    Scenario Outline: Values a target cannot use are rejected
+      Given a new site
+      And the file "motabhai.toml":
+        """
+        [project]
+        name = "Site"
+
+        [deploy.x]
+        type = "<type>"
+        <key> = <value>
+        """
+      When the project is opened
+      Then opening fails with these errors:
+        | code                                 | location   |
+        | motabhai::config::invalid_deploy_value | <location> |
+
+      Examples:
+        | type         | key      | value                  | location           |
+        | github-pages | branch   | ""                     | motabhai.toml:6:10 |
+        | github-pages | branch   | "-x"                   | motabhai.toml:6:10 |
+        | github-pages | remote   | " "                    | motabhai.toml:6:10 |
+        | github-pages | cname    | "https://example.com/" | motabhai.toml:6:9  |
+        | rsync        | target   | ""                     | motabhai.toml:6:10 |
+        | s3           | bucket   | ""                     | motabhai.toml:6:10 |
+
+    Scenario Outline: An S3 target's endpoint and region are checked
+      Given a new site
+      And the file "motabhai.toml":
+        """
+        [project]
+        name = "Site"
+
+        [deploy.x]
+        type = "s3"
+        bucket = "site"
+        <key> = <value>
+        """
+      When the project is opened
+      Then opening fails with these errors:
+        | code                                 | location   |
+        | motabhai::config::invalid_deploy_value | <location> |
+
+      Examples:
+        | key      | value                   | location           |
+        | endpoint | "s3.example.com"        | motabhai.toml:7:12 |
+        | endpoint | "https://s3.example/?a" | motabhai.toml:7:12 |
+        | region   | ""                      | motabhai.toml:7:10 |
+
+    Scenario: A target without a type is rejected
+      Given a new site
+      And the file "motabhai.toml":
+        """
+        [project]
+        name = "Site"
+
+        [deploy.server]
+        target = "server/www"
+        """
+      When the project is opened
+      Then opening fails with the error "motabhai::toml"
+
   Rule: The project root is found by walking up, or given explicitly
 
     Scenario: The project is discovered from a subdirectory

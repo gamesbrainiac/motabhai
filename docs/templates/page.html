@@ -1,0 +1,10 @@
+{% extends "layout.html" %}
+{% block body %}
+<article class="prose">
+  <h1>{{ this.title }}</h1>
+  {%- if this.summary %}
+  <p class="lead">{{ this.summary }}</p>
+  {%- endif %}
+  {{ this.body }}
+</article>
+{% endblock %}

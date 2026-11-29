@@ -3,17 +3,21 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
-publish = false
+repository = "https://github.com/gamesbrainiac/motabhai"
+homepage = "https://gamesbrainiac.github.io/motabhai/"
+keywords = ["static-site", "cms", "lektor", "generator"]
+categories = ["command-line-utilities", "web-programming"]
 
 [workspace.dependencies]
-motabhai-build = { path = "crates/motabhai-build" }
-motabhai-core = { path = "crates/motabhai-core" }
-motabhai-render = { path = "crates/motabhai-render" }
-motabhai-server = { path = "crates/motabhai-server" }
+motabhai-build = { version = "0.1.0", path = "crates/motabhai-build" }
+motabhai-core = { version = "0.1.0", path = "crates/motabhai-core" }
+motabhai-deploy = { version = "0.1.0", path = "crates/motabhai-deploy" }
+motabhai-render = { version = "0.1.0", path = "crates/motabhai-render" }
+motabhai-server = { version = "0.1.0", path = "crates/motabhai-server" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

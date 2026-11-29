@@ -41,6 +41,7 @@
 
 mod css;
 mod hash;
+pub mod hooks;
 mod state;
 pub mod tailwind;
 mod thumbs;

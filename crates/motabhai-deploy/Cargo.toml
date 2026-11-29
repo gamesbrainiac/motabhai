@@ -1,0 +1,21 @@
+[package]
+name = "motabhai-deploy"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Deploy targets (GitHub Pages, rsync, S3) of the motabhai static CMS"
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+md-5 = "0.11.0"
+motabhai-core.workspace = true
+sha2 = "0.11.2"
+tempfile = "3.27.0"
+ureq = "3.5.2"
+
+[lints]
+workspace = true

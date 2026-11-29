@@ -1,187 +1,148 @@
-# Handover: phase 6 done, phase 7 next
+# Handover: phase 7 built, 0.1.0 not yet released
 
-Written 2026-11-29 at the end of phase 6. Read `PLAN.md` first. This file
-covers what phase 6 added, the decisions it made, and the known gaps. The
-decisions of phases 2 to 5 all still hold; they are pinned by scenarios.
-The phase 5 handover, with its record keys, flow blocks, alternatives,
-pagination and virtual pages, is in the git history of this file
-(`efca259`).
+Written 2026-11-29 at the end of phase 7. Read `PLAN.md` first. The
+decisions of phases 2 to 6 still hold and are pinned by scenarios; the
+phase 6 handover (writing records back, the admin UI) is in the git history
+of this file (`a811c70`), and phase 5's in `efca259`.
 
 ## State of the repo
 
 ```
 crates/motabhai-core/src/
-  edit.rs      new: writing records back (save, draft, create,
-               move_record, delete, add_attachment, remove_attachment,
-               child_models), with toml_edit
-  model.rs     Models::blocks()
-crates/motabhai-server/src/
-  admin/mod.rs     routes, the safety guard, handlers
-  admin/form.rs    decoding the edit form, the flow block buttons
-  admin/view.rs    template contexts, the embedded MiniJinja environment
-  admin/templates/ layout, tree, edit, new, move, delete, slug, message,
-                   broken, fields (macros)
-  admin/static/    admin.css, admin.js, htmx.min.js (2.0.4, vendored)
-  http.rs          merges the admin router; the edit button
-  site.rs          Site::admin; plain_report is crate-visible
-  lib.rs           ADMIN_PATH; the admin is on only on loopback addresses
-features/editing.feature, admin.feature   new
+  config.rs    [deploy.<name>] (DeployTarget, DeployKind) and [hooks]
+  error.rs     deploy and hook errors
+  media.rs     new: content types, shared by the server and S3 deploys
+crates/motabhai-build/src/hooks.rs   new: running one hook
+crates/motabhai-deploy/              new crate: lib.rs, git.rs, rsync.rs, s3.rs
+crates/motabhai/src/main.rs          `deploy`; hooks around `build`
+crates/motabhai/starter/github/workflows/deploy.yml   new
+crates/motabhai/README.md            for crates.io
+docs/                                the documentation site, a motabhai project
+features/cli/deploy.feature, features/hooks.feature   new
+scripts/package, homebrew-formula, bench               new
+CHANGELOG.md, RELEASING.md                              new
 ```
 
-New dependencies: `toml_edit` 0.25.21 (core); `minijinja` 3.1.0 with
-`serde`, `serde` 1.0.229 and axum's `multipart` feature (server). htmx is
-`crates/motabhai-server/src/admin/static/htmx.min.js`, from
-`https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js` (sha256
-`e209dda5c8235479f3166defc7750e1dbcd5a5c1808b7792fc2e6733768fb447`, 0BSD
-licence); replace the file to upgrade it.
+The version is 0.1.0, and every crate has crates.io metadata and is
+publishable. New dependencies: `md-5` 0.11.0 (deploy, and the scenarios),
+`tempfile` 3.27.0 (deploy). The container and CircleCI install `git` and
+`rsync` for the deploy scenarios.
 
 Verified at handover on rustc 1.100.1 (macOS): fmt, clippy with
-`-D warnings`, 48 core unit tests, 28 features with 676 scenarios, docs
-for the four library crates with `-D warnings`. `scripts/check` (Linux,
-in the container, plus clippy for Windows) passed on the same tree.
+`-D warnings`, the unit tests (48 core, 2 deploy), 30 features with 733
+scenarios, and `cargo package --workspace` building each crate from its
+tarball.
 
-A review after phase 6 removed the one public item nothing referred to
-(`edit::content_dir`) and brought the README's crate table, the crate
-docs and `features/README.md` in line with the code. Every step
-definition is used by a scenario. `OrderKey::asc` and `OrderKey::desc`
-are used only by the unit tests in `motabhai-core`.
+## Decisions made in phase 7
 
-## Decisions made in phase 6
+### Deploy targets
 
-### Writing records back (`motabhai_core::edit`)
+- `[deploy.<name>]` tables, kept in file order, each with a `type` of
+  `github-pages`, `rsync` or `s3`. Each type takes only its own keys
+  (`motabhai::config::invalid_deploy_key` otherwise); `rsync` needs
+  `target` and `s3` needs `bucket` (`missing_deploy_key`, at the table
+  name); bad values are `invalid_deploy_value`.
+- `motabhai deploy [NAME]` picks the only target when no name is given
+  (`motabhai::deploy::no_target` otherwise), refuses unknown names before
+  building (`unknown_target`), checks S3 credentials before building
+  (`credentials`), then builds with hooks and deploys. Failures are
+  `motabhai::deploy::failed` with what git, rsync or S3 said, or
+  `missing_tool` when `git` or `rsync` is not on the PATH. It prints
+  `deployed to <name>: <what happened>`.
 
-- Input is form text: `Changes` maps a field name to
-  `Input::Values(Vec<String>)` (most types take the first value;
-  `checkboxes` one value per ticked choice; `strings` one item per line of
-  every value; a `boolean` is true if any value is `true`) or
-  `Input::Blocks` for a flow field. Fields not in `Changes` are left alone.
-  System fields are `_slug`, `_template`, `_hidden`, `_discoverable`
-  (`""`, `true`, `false`) and `_redirect_from` (one URL per line);
-  `_model` is never edited.
-- Text loses `\r`, trailing whitespace and leading blank lines; single-line
-  types are trimmed. An empty input removes the key, so the default (or,
-  in a translation, the primary language) applies again.
-- The front matter is parsed with `toml_edit`. A value that parses to the
-  same field value as the file's is not touched (so `0x10`, `'Home'` and
-  odd array spacing survive); a changed value takes over the old one's
-  comments and spacing. A key the file leaves out stays out while its
-  input equals what the record shows (its default, the primary's value in
-  a translation, or `false` for a boolean).
-- New keys go after the existing key whose model field comes last before
-  them; new system fields go first. Existing keys never move.
-- The body is kept byte for byte unless it changed (compared trimmed); a
-  new body is written after one blank line. A file without front matter
-  gets some only when a key is set.
-- Flow blocks: each `BlockInput` names the block it `source`d from, so a
-  reordered block keeps its table as written (key order, comments). New
-  blocks are fresh `[[field]]` tables; a field that was an inline array
-  stays one. Reordering renumbers the table positions so `toml_edit`
-  writes them in the new order. No blocks removes the field.
-- Before writing, every value is checked with the field's own parser
-  (same codes as loading, such as `motabhai::field::wrong_type`), required
-  fields of `index.md` and of blocks are checked
-  (`motabhai::content::missing_field`), and the new text is parsed as the
-  loader would, including the parent's `slug_format`. Problems come back as
-  `EditProblem { field, code, message }`, where `field` is the input name
-  (`price`, `content.1.text`, or empty). Nothing is written then.
-- Translations save to `index.<lang>.md`, creating it on first save; their
-  required fields may be empty. Saving with nothing to say writes no file.
+### GitHub Pages
 
-### Records and attachments
+- Plumbing only (`git add` into a private index with `--work-tree` set to
+  the output, `hash-object`, `update-index`, `write-tree`, `commit-tree`,
+  `push <commit>:refs/heads/<branch>`), so the project's working tree,
+  index and branches are untouched. Inside a repository it writes objects
+  there (so `remote = "origin"` and its credentials work, including those
+  `actions/checkout` stores); elsewhere it uses a temporary bare
+  repository and `remote` must be a URL or path. Relative paths are made
+  absolute against the project root.
+- The new commit's parent is the remote branch's tip (fetched), so
+  history is kept and a branch that moved is never overwritten. The
+  output is added with `--force` (the project's `.gitignore` ignores
+  `public/`). `.nojekyll` is always added; `CNAME` with `cname`. An
+  unchanged tree pushes nothing. `core.autocrlf` is off for these
+  commands.
+- With no `user.name` or `user.email` configured (as on CI), commits are
+  by `motabhai <motabhai@localhost>`. The message is `Deploy <site name>`,
+  plus `Built from <short sha>.` when the project's repository has a HEAD.
 
-- `create` makes `<parent>/<id>/index.md`. An empty ID is `slugify(title)`.
-  IDs must be valid single slugs not starting with `.`
-  (`motabhai::admin::invalid_id`) and free (`motabhai::admin::exists`).
-  `_model` is written only when it is not what the parent infers.
-  `child_models` lists the models a parent allows and the one it infers.
-- `move_record` renames the directory (children, translations and
-  attachments go with it). It refuses moving the root, under itself, or
-  under a parent that forbids children or the record's model
-  (`motabhai::admin::invalid_move`). A record that inherited its model
-  from its old parent gets an explicit `_model` first, so it keeps it.
-  Links to the old URL are not updated and no `_redirect_from` is added.
-- `delete` removes the record's directory, or only `index.<lang>.md` for a
-  translation. The root cannot be deleted (`motabhai::admin::root`).
-- `add_attachment` stores a file under its last path component, refusing
-  empty names, names starting with `.`, `index.md` and `index.<lang>.md`
-  (`motabhai::admin::invalid_attachment`), and models with attachments
-  off. An attachment of the same name is replaced without asking.
-  `remove_attachment` deletes only files the record lists as attachments.
+### rsync and S3
 
-### The admin UI
+- rsync runs `rsync -rltz [--delete] <args> <output>/ <target>` in the
+  project root.
+- S3: `ListObjectsV2` (paginated) under the prefix, `PutObject` when the
+  MD5 differs from the ETag (with a `Content-Type` from `media.rs`),
+  `DeleteObject` for the rest when `delete` is on. Signature Version 4 and
+  HMAC-SHA256 are written by hand (`s3.rs`), checked by unit tests against
+  AWS's GET Object example and RFC 4231. Virtual-hosted URLs for AWS
+  (path style for names with dots), path style with `endpoint`.
+  Credentials: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
+  `AWS_SESSION_TOKEN`.
 
-- Routes under `/admin/`: the tree (`/admin/`), `edit?key=`, `new?parent=
-  &model=`, `slug?title=&_id=` (the ID input with a suggestion, for
-  htmx), `move?key=`, `delete?key=`, `attachments?key=` (multipart, up to
-  256 MiB), `attachments/delete?key=`, `jump?url=` and `static/<file>`.
-  Keys go in queries with `/` and `:` left readable (`admin::query_value`).
-  Writes answer `303 See Other`; refused input re-renders the page with
-  status 422 and every problem's message and code.
-- Every request loads the site afresh, so hand edits show at once. A site
-  that does not load shows its report (status 500) instead of any page.
-  After a write the handler marks the site dirty, so the next page request
-  (the preview, or a scenario) waits for the rebuild rather than racing the
-  watcher.
-- Edit forms are generated from the model: one widget per type (text,
-  textarea, number, checkbox with a hidden `false`, date, a text input for
-  date-times, select, checkbox group with a hidden empty value, a textarea
-  for `strings`). Placeholders show the default, or the primary language's
-  value in a translation. "Page settings" holds the system fields.
-- The flow editor: inputs are `<field>.<n>.<name>` plus `_block` and
-  `_source`, and a marker input named after the field. The ↑, ↓, ✕ and
-  "Add block" buttons send `_action` (`up:content:1`, `add:content` with
-  `_add.content`), which re-renders the form from what was sent without
-  writing. With htmx they swap `#fields` in place (they also send
-  `_action` with `hx-vals`); without JavaScript they are ordinary submit
-  buttons. A hidden first submit button makes Enter save, not move a
-  block. Ctrl/Cmd+S saves (`admin.js`).
-- The preview is an iframe of the record's page under the base path,
-  beside the form on wide screens. The served page carries the phase 3
-  live reload script, so it reloads after each save's rebuild. Hidden
-  records have no preview.
-- The edit button is injected into every HTML page served from the output
-  directory (not the 404 page), linking to `jump?url=<path below the base
-  path>`, and removes itself inside an iframe. `jump` resolves the URL with
-  `Database::resolve_url`, then each URL above it, so tag pages and further
-  pages lead to their record, and anything else to the root.
-- Safety: the admin router is merged only when the server listens on a
-  loopback address (the default `127.0.0.1`); otherwise the server says so
-  and `/admin/` is the site's 404. Every admin request must have a `Host`
-  of `localhost` or a loopback IP (any port) against DNS rebinding. Writes
-  are refused (403) when `Sec-Fetch-Site` is anything but `same-origin` or
-  `none`, or `Origin` is not `http://<Host>`. There is no CSRF token;
-  requests carrying neither header (non-browser clients) are allowed.
-- Templates are MiniJinja, `include_str!`ed into one environment. Its
-  formatter escapes `& < > " '` only, so URLs keep their `/`.
+### Hooks (the extension mechanism)
+
+- `[hooks]` `before_build` and `after_build`, lists of strings, run by
+  `motabhai build` and `motabhai deploy` (in the CLI, not in
+  `motabhai_build::build`), never by `serve`, to avoid rebuild loops.
+  Through `sh -c` (`cmd /C` on Windows) in the project root, with
+  `MOTABHAI_ROOT` and `MOTABHAI_OUTPUT`; output goes straight through.
+  Non-zero exit: `motabhai::hook::failed`, and the rest do not run.
+
+### New sites and releases
+
+- `motabhai new` adds `[deploy.github-pages]` and
+  `.github/workflows/deploy.yml` (stored as `starter/github/`), which
+  downloads `motabhai-x86_64-unknown-linux-musl.tar.gz` of this version
+  from GitHub releases and runs `motabhai deploy github-pages`.
+- Release archives are `motabhai-<target>.tar.gz` (`.zip` for Windows)
+  holding just the executable. Linux builds are static musl builds.
+- The Homebrew tap is this repository (`Formula/motabhai.rb`, committed
+  after each release), so it needs
+  `brew tap gamesbrainiac/motabhai https://github.com/gamesbrainiac/motabhai`.
 
 ## Testing
 
-New vocabulary:
-
-- `When the record "/x" is saved with:` (`| field | value |`, one row per
-  value as typed), `Then saving succeeds`, `Then saving fails with the
-  error "code" on "field"` (`""` for the edit as a whole).
-- `Then the file "path" is:` compares a site file, ignoring trailing
-  newlines.
-- HTTP: `When I post to "url" with:` (`| name | value |`, sent in order
-  with this server's `Origin`), `When I post to "url"`, `When I post to
-  "url" from the origin "o" with:`, `When I request "url" with the host
-  "h"`, `When I upload a file named "n" containing "text" to "url"`.
-- Table cells cannot hold `\"`; the cucumber parser rejects the file.
-
-The exit check is the last scenario of `features/admin.feature`: create,
-preview, upload, edit with a link to the upload, check the served pages,
-delete. It runs over HTTP; no scenario drives a browser, so htmx behaviour
-is checked as markup only.
+New vocabulary: `Given an empty git repository "r.git"`, `Given the site is
+a git repository whose remote "origin" is "r.git"`, `the branch "b" of
+"r.git" has the files:` / `has N commits`, `the file "f" on the branch "b"
+of "r.git" contains "…"`, `there is no branch "b" in "r.git"`, `someone
+else pushes the file "f" to the branch "b" of "r.git"`, `rsync is not on
+the PATH`, the S3 steps (`a local S3 server with the bucket "b"`, `the
+deploy target "t" uses the bucket "b" on the local S3 server [with:]`,
+`the S3 credentials are set / not set / wrong`, `the bucket "b" has the
+objects:`), `Given a copy of the documentation site`, `the file "f"
+contains this motabhai's version`.
 
 ## Checks and hosting
 
-Unchanged. CI is **CircleCI** (`.circleci/config.yml`), running
-`scripts/run-checks` on every push; no GitHub Actions. The pre-commit hook
-(`scripts/hooks/pre-commit`) runs `scripts/check` in the Podman container.
-Enable it once per clone with `git config core.hooksPath scripts/hooks`.
+CI is CircleCI: the `check` workflow on every push, and the `release`
+workflow on `v*` tags (see `RELEASING.md`). No GitHub Actions in this
+repository; the workflow in the starter is for users' sites. The
+pre-commit hook runs `scripts/check` in the Podman container.
 
 ## Known gaps
+
+- **Release not yet run.** The `release` workflow, `scripts/package` on
+  Linux and Windows, the Homebrew formula and the generated GitHub Actions
+  workflow have never run; only `scripts/package aarch64-apple-darwin` was
+  tried locally. The macOS executor (`m4pro.medium`, Xcode 16.4.0) is a
+  guess at CircleCI's current names. Binaries are not code-signed.
+- **Benchmark half done.** `scripts/bench` has measured only motabhai;
+  Zola and Lektor were not installed.
+- **Deploy:** no `--dry-run`; S3 uploads are sequential, have no
+  `Cache-Control`, and compare by MD5, so multipart objects are uploaded
+  once more; `delete` removes everything under the prefix the output lacks;
+  no FTP target; GitHub Pages fetches the whole branch history and leaves
+  `FETCH_HEAD` pointing at it; credentials only from the environment, not
+  `~/.aws`.
+- **Hooks** are shell strings; there is no plugin API, and `serve` never
+  runs them.
+- **Docs highlighting:** syntect's default set has no TOML or Jinja
+  grammar, so those code blocks are plain.
 
 - **The admin needs a site that loads.** One broken content or model file
   makes every admin page show the report, so it cannot be used to fix the
