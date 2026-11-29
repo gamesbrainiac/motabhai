@@ -1,0 +1,33 @@
+{#- The rows of the page tree, shared by the sidebar and the fragments
+    its script fetches (tree_children.html, tree_filter.html). A branch
+    that is open holds its children; a closed one holds nothing until it
+    opens and they are fetched from its data-children URL. -#}
+{% macro nodes(list, more=none) %}
+{%- for n in list %}
+<li class="node" data-key="{{ n.key }}">
+  <div class="row{% if n.current %} current{% endif %}{% if n.matched %} match{% endif %}">
+    {%- if n.branch %}
+    <button type="button" class="twist" aria-label="Pages under {{ n.label }}" aria-expanded="{{ 'true' if n.open else 'false' }}" data-tree-toggle></button>
+    {%- else %}
+    <span class="twist" aria-hidden="true"></span>
+    {%- endif %}
+    <a href="{{ n.url }}" class="label"{% if n.current %} aria-current="page"{% endif %}>{{ n.label }}</a>
+    {%- if n.hidden %} <span class="tag">hidden</span>{% endif %}
+    {%- if n.languages %}
+    <span class="langs-mini">
+      {%- for l in n.languages %}<a href="{{ l.url }}" class="lang{% if not l.exists %} missing{% endif %}" title="{{ l.title }}">{{ l.code }}</a>{% endfor %}
+    </span>
+    {%- endif %}
+    {%- if n.new_url %}<a href="{{ n.new_url }}" class="add" title="New page under {{ n.label }}" aria-label="New page under {{ n.label }}">+</a>{% endif %}
+  </div>
+  {%- if n.branch %}
+  <ul class="branch" data-children="{{ n.children_url }}"{% if n.open %} data-loaded{% else %} hidden{% endif %}>
+    {%- if n.open %}{{ nodes(n.children, n.more) }}{% endif %}
+  </ul>
+  {%- endif %}
+</li>
+{%- endfor %}
+{%- if more %}
+<li class="more"><button type="button" class="small ghost" data-more="{{ more.url }}">Show {{ more.count }} more</button></li>
+{%- endif %}
+{%- endmacro %}

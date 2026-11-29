@@ -164,6 +164,271 @@ Feature: The admin UI
       Then the response status is 403
       And the file "content/about/index.md" exists
 
+  Rule: Every admin page sits in one shell with the page tree beside it
+
+    The shell is a sidebar (the site's name, the navigation and the page
+    tree), a top bar (where you are, the page's actions, "View site" and the
+    theme toggle) and the page itself. The sidebar's tree holds only the
+    branches that are open: the root's children, and the ancestors of the
+    page being edited. Closed branches are fetched when they open, and a
+    filter box searches the whole tree.
+
+    Background:
+      Given the file "models/blog.toml":
+        """
+        [children]
+        model = "post"
+
+        [fields.title]
+        type = "string"
+        """
+      And the file "models/post.toml":
+        """
+        [children]
+        enabled = false
+
+        [fields.title]
+        type = "string"
+        """
+      And the file "content/blog/index.md":
+        """
+        +++
+        _model = "blog"
+        title = "Blog"
+        +++
+        """
+      And the file "content/blog/first/index.md":
+        """
+        +++
+        title = "First"
+        +++
+        """
+
+    Scenario Outline: Every admin page carries the shell and the tree
+      When the server is started in the site
+      And I request "<page>"
+      Then the response contains '<aside class="sidebar"'
+      And the response contains 'href="/admin/themes"'
+      And the response contains 'aria-label="Filter pages"'
+      And the response contains 'data-key="/blog"'
+      And the response contains 'aria-label="Theme"'
+      And the response contains "View site"
+
+      Examples:
+        | page                         |
+        | /admin/                      |
+        | /admin/edit?key=/about       |
+        | /admin/new                   |
+        | /admin/new?parent=/blog      |
+        | /admin/move?key=/about       |
+        | /admin/delete?key=/about     |
+        | /admin/themes                |
+        | /admin/edit?key=/nothing     |
+
+    Scenario: A site that does not load still shows the shell, without the tree
+      Given the file "content/about/index.md":
+        """
+        +++
+        titel = "About"
+        +++
+        """
+      When the server is started in the site
+      And I request "/admin/"
+      Then the response status is 500
+      And the response contains '<aside class="sidebar"'
+      And the response contains 'href="/admin/themes"'
+      And the response does not contain 'aria-label="Filter pages"'
+
+    Scenario: The navigation marks the screen you are on
+      When the server is started in the site
+      And I request "/admin/themes"
+      Then the response contains 'href="/admin/themes" aria-current="page"'
+      And the response does not contain 'href="/admin/" aria-current="page"'
+
+    Scenario: The tree holds the root's children, not what is inside closed branches
+      When the server is started in the site
+      And I request "/admin/themes"
+      Then the response contains 'data-key="/about"'
+      And the response contains 'data-key="/blog"'
+      And the response contains 'aria-label="Pages under Blog" aria-expanded="false"'
+      And the response does not contain 'data-key="/blog/first"'
+
+    Scenario: The tree opens the ancestors of the page being edited and marks it
+      When the server is started in the site
+      And I request "/admin/edit?key=/blog/first"
+      Then the response contains 'aria-label="Pages under Blog" aria-expanded="true"'
+      And the response contains '<a href="/admin/edit?key=/blog/first" class="label" aria-current="page">First</a>'
+
+    Scenario: The tree marks the page a translation belongs to
+      Given the file "motabhai.toml":
+        """
+        [project]
+        name = "Test Site"
+
+        [alternatives.de]
+        name = "Deutsch"
+        """
+      When the server is started in the site
+      And I request "/admin/edit?key=de:/blog/first"
+      Then the response contains '<a href="/admin/edit?key=/blog/first" class="label" aria-current="page">First</a>'
+
+    Scenario: A closed branch's children are fetched on their own
+      When the server is started in the site
+      And I request "/admin/tree/children?key=/blog"
+      Then the response status is 200
+      And the response contains '<a href="/admin/edit?key=/blog/first" class="label">First</a>'
+      And the response does not contain 'data-key="/blog"'
+      And the response does not contain "<html"
+      And the response does not contain 'href="/admin/new?parent=/blog/first"'
+
+    Scenario: The children of a record that does not exist are not found
+      When the server is started in the site
+      And I request "/admin/tree/children?key=/nothing"
+      Then the response status is 404
+
+    Scenario: A branch with many children shows them a hundred at a time
+      Given a generated blog with 150 posts
+      When the server is started in the site
+      And I request "/admin/tree/children?key=/blog"
+      Then the response contains 'data-key="/blog/first"'
+      And the response contains 'data-key="/blog/post-0099"'
+      And the response does not contain 'data-key="/blog/post-0100"'
+      And the response contains "Show 51 more"
+      And the response contains 'data-more="/admin/tree/children?key=/blog&amp;from=100"'
+      When I request "/admin/tree/children?key=/blog&from=100"
+      Then the response contains 'data-key="/blog/post-0100"'
+      And the response contains 'data-key="/blog/post-0150"'
+      And the response does not contain 'data-key="/blog/post-0099"'
+      And the response does not contain "more"
+
+    Scenario: A page beyond the first hundred is still in the tree while it is edited
+      Given a generated blog with 150 posts
+      When the server is started in the site
+      And I request "/admin/edit?key=/blog/post-0150"
+      Then the response contains 'data-key="/blog/post-0150"'
+      And the response contains 'aria-current="page">Post 150</a>'
+      And the response does not contain 'data-key="/blog/post-0120"'
+
+    Scenario: Hidden pages and translations show in the tree as in the Pages screen
+      Given the file "motabhai.toml":
+        """
+        [project]
+        name = "Test Site"
+
+        [alternatives.de]
+        name = "Deutsch"
+        """
+      And the file "content/blog/draft/index.md":
+        """
+        +++
+        title = "Draft"
+        _hidden = true
+        +++
+        """
+      And the file "content/blog/first/index.de.md":
+        """
+        +++
+        title = "Erster"
+        +++
+        """
+      When the server is started in the site
+      And I request "/admin/tree/children?key=/blog"
+      Then the response contains '<a href="/admin/edit?key=/blog/draft" class="label">Draft</a> <span class="tag">hidden</span>'
+      And the response contains 'href="/admin/edit?key=de:/blog/first" class="lang" title="Deutsch">de</a>'
+      And the response contains 'href="/admin/edit?key=de:/blog/draft" class="lang missing" title="Deutsch (not translated)">de</a>'
+
+    Scenario Outline: The filter finds pages by title, ID and path, with their ancestors
+      Given the file "content/blog/second/index.md":
+        """
+        +++
+        title = "Another one"
+        +++
+        """
+      When the server is started in the site
+      And I request "/admin/tree/filter?q=<query>"
+      Then the response status is 200
+      And the response contains 'data-key="/blog/<found>"'
+      And the response contains 'aria-label="Pages under Blog" aria-expanded="true"'
+      And the response does not contain 'data-key="/about"'
+      And the response does not contain 'data-key="/blog/<other>"'
+
+      Examples:
+        | query      | found  | other  |
+        | first      | first  | second |
+        | FIR        | first  | second |
+        | another    | second | first  |
+        | sec        | second | first  |
+        | /blog/sec  | second | first  |
+
+    Scenario: The filter marks the pages that match, not their ancestors
+      When the server is started in the site
+      And I request "/admin/tree/filter?q=first"
+      Then the response contains '<div class="row match">'
+      And the response contains '<div class="row">'
+
+    Scenario: The filter finds hidden pages and titles in other languages
+      Given the file "motabhai.toml":
+        """
+        [project]
+        name = "Test Site"
+
+        [alternatives.de]
+        name = "Deutsch"
+        """
+      And the file "content/blog/draft/index.md":
+        """
+        +++
+        title = "Draft"
+        _hidden = true
+        +++
+        """
+      And the file "content/blog/first/index.de.md":
+        """
+        +++
+        title = "Erster Beitrag"
+        +++
+        """
+      When the server is started in the site
+      And I request "/admin/tree/filter?q=draft"
+      Then the response contains '<a href="/admin/edit?key=/blog/draft" class="label">Draft</a> <span class="tag">hidden</span>'
+      When I request "/admin/tree/filter?q=beitrag"
+      Then the response contains 'data-key="/blog/first"'
+
+    Scenario: A filter that matches nothing says so
+      When the server is started in the site
+      And I request "/admin/tree/filter?q=zebra"
+      Then the response status is 200
+      And the response contains "No pages match"
+
+    Scenario: An empty filter gives the tree back as it starts
+      When the server is started in the site
+      And I request "/admin/tree/filter?q="
+      Then the response contains 'data-key="/blog"'
+      And the response does not contain 'data-key="/blog/first"'
+
+    Scenario: The Pages screen lists the whole tree as a table
+      When the server is started in the site
+      And I request "/admin/"
+      Then the response contains '<table class="pages">'
+      And the response contains '<th scope="col">Model</th>'
+      And the response contains '<td><code>/blog/first</code></td>'
+
+    Scenario: A saved page says so in a toast
+      When the server is started in the site
+      And I request "/admin/edit?key=/about&saved"
+      Then the response contains '<p class="toast" role="status">Saved.</p>'
+
+    Scenario: Deleting an attachment asks in a dialog first
+      Given the file "content/about/hello.txt":
+        """
+        hi
+        """
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response contains '<dialog'
+      And the response contains 'data-confirm="Delete hello.txt?"'
+      And the response does not contain "onsubmit"
+
   Rule: Edit forms are generated from the models
 
     Scenario Outline: Each field type has its own input
@@ -937,7 +1202,7 @@ Feature: The admin UI
     Scenario: Create, edit, upload, preview and delete a page through the admin
       When the server is started in the site
       And I request "/admin/"
-      Then the response contains '<a href="/admin/new">New</a>'
+      Then the response contains 'href="/admin/new"><svg'
       When I request "/admin/new"
       Then the response contains '<option value="/" selected>'
       When I request "/admin/new?parent=/"

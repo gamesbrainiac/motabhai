@@ -55,11 +55,30 @@ no accounts, and is meant for one person editing their own site on their
 own machine. A build does not include it. It needs JavaScript, which
 every browser has on by default.
 
-- **The admin bar** on every page leads to the tree (**Pages**), **New**,
-  **Themes** and **View site**.
-- **The tree** lists every page with its path and model, as on the
-  [quickstart](/quickstart) page. Hidden pages are marked, and on a site
-  with [translations](/translations) each page has a link per language.
+- **The shell.** Every admin page has a sidebar and a top bar. The
+  sidebar holds the site's name, the navigation (**Pages**, **New**,
+  **Themes**) and the page tree. The top bar shows where you are, the
+  actions of the page you are on, **View site**, and the theme toggle.
+- **The page tree** in the sidebar shows the top-level pages and the
+  branches leading to the page you are editing, which is highlighted.
+  The arrow beside a page opens or closes the pages under it; they are
+  fetched as the branch opens, a hundred at a time with a "Show more"
+  button after them, so a large blog does not slow every page down. The
+  admin remembers which branches you opened or closed, per site, in your
+  browser. Hidden pages are marked, a site with
+  [translations](/translations) has a link per language on each row
+  (struck through where the page is not translated yet), and the "+" on a
+  row adds a page under it.
+- **Filter pages**, above the tree, narrows it as you type to the pages
+  whose title (in any language), ID or path contains what you typed,
+  shown inside their parents. Enter opens the first match and Escape
+  clears the filter.
+- **Pages** is a table of every page with its path, model, whether it is
+  hidden and its languages, as on the [quickstart](/quickstart) page.
+- **The theme toggle** in the top bar shows the admin light, dark, or
+  following your system. The choice is kept in your browser.
+- **On a narrow screen**, below about 900 pixels, the sidebar hides behind
+  the menu button at the top left. Escape, or a tap beside it, closes it.
 - **Edit forms** come from the page's model, with one input per field
   type: text inputs, text areas, number inputs, checkboxes, date inputs,
   select boxes and checkbox groups. `strings` fields take one item per
@@ -71,27 +90,34 @@ every browser has on by default.
 - **The flow block editor** adds, removes and reorders the blocks of a
   `flow` field. Its buttons change the form; nothing is written until you
   save.
-- **A live preview** of the page sits beside the form on wide screens and
-  reloads after each save. **View** opens the page in a new tab. A hidden
+- **A live preview** of the page sits beside the form on wide screens
+  (below it on narrower ones) and reloads after each save. **View** opens the page in a new tab. A hidden
   page is not built, so it has neither.
-- **Save** with the button below the form, or with Ctrl+S (Cmd+S on a
-  Mac). Invalid input is shown again with each problem and its error code,
-  and nothing is written.
-- **New** in the admin bar creates a page. It has a shortcut for each page
+- **Save** with the button at the bottom of the form, which stays in view
+  as you scroll, or with Ctrl+S (Cmd+S on a Mac). "Saved." appears in a
+  corner for a few seconds. Invalid input is shown again with each problem
+  and its error code, and nothing is written. When something the page
+  does in the background is refused, such as adding a flow block to a page
+  whose file has gone, the reason appears in the same corner.
+- **Page settings** and **Attachments** are panels under the fields that
+  open and close. Attachments is open when the page has any.
+- **New** in the sidebar creates a page. It has a shortcut for each page
   whose model sets `[children] model`, such as "New Blog post" for a blog,
   and a choice of parent for a page anywhere else. The "+" on a row of the
   tree and "Add child" on a form add a page under that one. Where the
   parent allows several models, the form has a choice of model. The ID is
   suggested from the title, and made from it if left empty.
-- **Pages** can be moved, renamed and deleted. Moving a page moves its
+- **Pages** can be moved, renamed and deleted, from the actions in the
+  top bar. Moving a page moves its
   directory, with its children, translations and attachments. Deleting
   asks first, and removes the page's directory with the pages and
   attachments in it. The root page can be neither moved nor deleted.
-- **Themes** in the admin bar lists the installed [themes](/themes), marks
+- **Themes** in the sidebar lists the installed [themes](/themes), marks
   the one in use, and changes the one the site uses, by rewriting `theme`
   in `motabhai.toml`. It also lists the site's own templates and assets,
   which replace the theme's.
-- **Attachments** can be uploaded, several at a time, and deleted.
+- **Attachments** can be uploaded, several at a time, and deleted after
+  a confirmation.
   Uploading a file with the name of an existing attachment replaces it. An
   upload can be up to 256 MB. Only the file's own name is used, and a name
   that would make it a content file, such as `index.md`, or that starts

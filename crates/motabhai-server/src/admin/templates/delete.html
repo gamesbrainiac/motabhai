@@ -1,19 +1,21 @@
 {% extends "layout.html" %}
 {% from "fields.html" import general, crumbs %}
 {% block title %}Delete {{ title }}{% endblock %}
+{% block crumbs %}{{ crumbs(breadcrumbs, title) }}{% endblock %}
 {% block main %}
-{{ crumbs(breadcrumbs, title) }}
+<div class="card narrow danger-card">
 {%- if translation %}
-<h1>Delete the {{ language }} translation of {{ title }}?</h1>
-<p>Its fields will show the primary language again. The page itself stays.</p>
+  <h1>Delete the {{ language }} translation of {{ title }}?</h1>
+  <p>Its fields will show the primary language again. The page itself stays.</p>
 {%- else %}
-<h1>Delete {{ title }}?</h1>
-<p><code>{{ path }}</code> will be removed from disk
-{%- if descendants %}, with {{ descendants }} page{{ "s" if descendants != 1 }} under it{% endif %}
-{%- if attachments %} and {{ attachments }} attachment{{ "s" if attachments != 1 }}{% endif %}. This cannot be undone here.</p>
+  <h1>Delete {{ title }}?</h1>
+  <p><code>{{ path }}</code> will be removed from disk
+  {%- if descendants %}, with {{ descendants }} page{{ "s" if descendants != 1 }} under it{% endif %}
+  {%- if attachments %} and {{ attachments }} attachment{{ "s" if attachments != 1 }}{% endif %}. This cannot be undone here.</p>
 {%- endif %}
-{{ general(problems) }}
-<form method="post" action="{{ action }}" class="editor narrow">
-  <div class="save"><a href="{{ back }}">Cancel</a> <button type="submit" class="danger primary">Delete</button></div>
-</form>
+  {{ general(problems) }}
+  <form method="post" action="{{ action }}">
+    <div class="form-actions"><a class="button" href="{{ back }}">Cancel</a> <button type="submit" class="danger primary">Delete</button></div>
+  </form>
+</div>
 {% endblock %}

@@ -7,7 +7,7 @@ use axum::response::Response;
 use motabhai_core::edit::EditProblem;
 use motabhai_core::{Database, Project};
 
-use super::view;
+use super::view::{self, Section};
 use crate::site::{Site, plain_report};
 
 /// The status of a page that shows refused input again.
@@ -45,31 +45,50 @@ pub(super) fn page(status: StatusCode, name: &str, context: &minijinja::Value) -
     }
 }
 
-pub(super) fn not_found(message: &str) -> Response {
+/// The shell of a page that is about no screen or record, such as "not
+/// found", with the tree when the site loads.
+fn plain_shell(site: &Site, db: Option<&Database>) -> minijinja::Value {
+    if let Some(db) = db {
+        return view::shell(site, Some(db), Section::None, None);
+    }
+    let db = Project::open(site.root()).and_then(|project| Database::load(&project));
+    view::shell(site, db.as_ref().ok(), Section::None, None)
+}
+
+/// A "not found" page. `db` is the site when the handler has it loaded.
+pub(super) fn not_found(site: &Site, db: Option<&Database>, message: &str) -> Response {
     page(
         StatusCode::NOT_FOUND,
         "message.html",
-        &minijinja::context! { title => "Not found", message => message },
+        &minijinja::context! {
+            shell => plain_shell(site, db),
+            title => "Not found",
+            message => message,
+        },
     )
 }
 
 /// A page listing problems that no form shows.
-pub(super) fn problem_page(problems: &[EditProblem]) -> Response {
+pub(super) fn problem_page(site: &Site, db: &Database, problems: &[EditProblem]) -> Response {
     page(
         REFUSED,
         "message.html",
         &minijinja::context! {
+            shell => plain_shell(site, Some(db)),
             title => "Cannot do that",
             problems => minijinja::Value::from(minijinja::value::Serde(view::problems(problems))),
         },
     )
 }
 
-fn broken(error: &motabhai_core::Error) -> Response {
+fn broken(site: &Site, error: &motabhai_core::Error) -> Response {
     page(
         StatusCode::INTERNAL_SERVER_ERROR,
         "broken.html",
-        &minijinja::context! { report => plain_report(error) },
+        &minijinja::context! {
+            shell => view::shell(site, None, Section::None, None),
+            report => plain_report(error),
+        },
     )
 }
 
@@ -77,10 +96,16 @@ fn broken(error: &motabhai_core::Error) -> Response {
 pub(super) fn load(site: &Site) -> Result<Database, Box<Response>> {
     Project::open(site.root())
         .and_then(|project| Database::load(&project))
-        .map_err(|error| Box::new(broken(&error)))
+        .map_err(|error| Box::new(broken(site, &error)))
 }
 
 /// The project, opened afresh, or a page showing why it does not open.
 pub(super) fn open(site: &Site) -> Result<Project, Box<Response>> {
-    Project::open(site.root()).map_err(|error| Box::new(broken(&error)))
+    Project::open(site.root()).map_err(|error| Box::new(broken(site, &error)))
+}
+
+/// An HTML fragment for scripts to put into a page, such as rows of the
+/// tree: no shell around it.
+pub(super) fn fragment(name: &str, context: &minijinja::Value) -> Response {
+    page(StatusCode::OK, name, context)
 }

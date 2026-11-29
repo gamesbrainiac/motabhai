@@ -2,6 +2,7 @@
 
 use minijinja::{Value as Context, context};
 
+use super::shell::{Section, shell};
 use crate::site::Site;
 
 /// The themes page: every installed theme, the one in use, and the site's
@@ -10,6 +11,7 @@ use crate::site::Site;
 pub(crate) fn themes(
     site: &Site,
     project: &motabhai_core::Project,
+    db: Option<&motabhai_core::Database>,
     saved: bool,
     problem: Option<(&str, &str)>,
 ) -> Context {
@@ -18,8 +20,13 @@ pub(crate) fn themes(
         .map(|(code, message)| context! { code => code, message => message })
         .collect();
     context! {
-        site_name => project.config().project.name.clone(),
-        view_url => site.base_path(),
+        shell => shell(site, db, Section::Themes, None),
+        toast => (saved && project.config().project.theme.is_some()).then(|| {
+            format!(
+                "The site now uses the theme {}.",
+                project.config().project.theme.clone().unwrap_or_default()
+            )
+        }),
         themes => motabhai_core::installed_themes(project.root()),
         current => project.config().project.theme.clone(),
         saved => saved,

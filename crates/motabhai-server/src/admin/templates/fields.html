@@ -94,8 +94,8 @@
 {%- endmacro %}
 
 {% macro crumbs(list, current) %}
-<nav class="crumbs">
-  {%- for c in list %}<a href="{{ c.url }}">{{ c.label }}</a><span class="sep">/</span>{% endfor %}
-  <span>{{ current }}</span>
+<nav class="crumbs" aria-label="Breadcrumbs">
+  {%- for c in list %}<a href="{{ c.url }}">{{ c.label }}</a><span class="sep" aria-hidden="true">/</span>{% endfor %}
+  <span aria-current="page">{{ current }}</span>
 </nav>
 {%- endmacro %}

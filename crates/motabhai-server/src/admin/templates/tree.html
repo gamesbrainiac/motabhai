@@ -1,24 +1,40 @@
 {% extends "layout.html" %}
 {% block title %}Pages{% endblock %}
+{% block crumbs %}<nav class="crumbs" aria-label="Breadcrumbs"><span aria-current="page">Pages</span></nav>{% endblock %}
+{% block actions %}<a class="button primary" href="/admin/new">New page</a>{% endblock %}
 {% block main %}
-<h1>Pages</h1>
-<ul class="tree">
-{%- for node in [root] recursive %}
-  <li>
-    <div class="node">
-      <a href="{{ node.url }}" class="label">{{ node.label }}</a>
-      <code>{{ node.path }}</code>
-      <span class="model">{{ node.model }}</span>
-      {%- if node.hidden %}<span class="tag">hidden</span>{% endif %}
-      {%- for l in node.languages %}
-      <a href="{{ l.url }}" class="lang{% if not l.exists %} missing{% endif %}" title="{{ l.name }}">{{ l.code }}</a>
-      {%- endfor %}
-      {%- if node.new_url %}<a href="{{ node.new_url }}" class="add" title="New page under {{ node.label }}" aria-label="New page under {{ node.label }}">+</a>{% endif %}
-    </div>
-    {%- if node.children %}
-    <ul>{{ loop(node.children) }}</ul>
-    {%- endif %}
-  </li>
-{%- endfor %}
-</ul>
+<div class="page-head">
+  <h1>Pages</h1>
+  <p class="meta">{{ count }} page{{ "s" if count != 1 }}</p>
+</div>
+<div class="table-wrap">
+<table class="pages">
+  <thead>
+    <tr>
+      <th scope="col">Title</th>
+      <th scope="col">Path</th>
+      <th scope="col">Model</th>
+      <th scope="col">Hidden</th>
+      {%- if multilingual %}<th scope="col">Languages</th>{% endif %}
+      <th scope="col"><span class="visually-hidden">New page under</span></th>
+    </tr>
+  </thead>
+  <tbody>
+    {%- for r in rows %}
+    <tr>
+      <td class="title" style="--depth: {{ r.depth }}"><a href="{{ r.url }}" class="label">{{ r.label }}</a></td>
+      <td><code>{{ r.path }}</code></td>
+      <td class="model">{{ r.model }}</td>
+      <td>{% if r.hidden %}<span class="tag">hidden</span>{% endif %}</td>
+      {%- if multilingual %}
+      <td><span class="langs-mini">
+        {%- for l in r.languages %}<a href="{{ l.url }}" class="lang{% if not l.exists %} missing{% endif %}" title="{{ l.title }}">{{ l.code }}</a>{% endfor %}
+      </span></td>
+      {%- endif %}
+      <td class="row-actions">{% if r.new_url %}<a href="{{ r.new_url }}" class="add" title="New page under {{ r.label }}" aria-label="New page under {{ r.label }}">+</a>{% endif %}</td>
+    </tr>
+    {%- endfor %}
+  </tbody>
+</table>
+</div>
 {% endblock %}

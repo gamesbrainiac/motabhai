@@ -1,25 +1,69 @@
-<!doctype html>
+{% from "icons.html" import icon %}{% from "sidebar.html" import nodes %}<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}{% endblock %} · {{ site_name }} admin</title>
+<meta name="color-scheme" content="light dark">
+<title>{% block title %}{% endblock %} · {{ shell.site_name }} admin</title>
+{#- Blocking on purpose: it applies the chosen scheme before the first paint. #}
+<script src="{{ static }}/theme-init.js"></script>
 <link rel="stylesheet" href="{{ static }}/admin.css">
 <script src="{{ static }}/htmx.min.js" defer></script>
 <script type="module" src="{{ static }}/admin.js"></script>
 </head>
 <body>
-<header class="bar">
-  <a class="brand" href="/admin/">{{ site_name }}</a>
-  <nav>
-    <a href="/admin/">Pages</a>
-    <a href="/admin/new">New</a>
-    <a href="/admin/themes">Themes</a>
-    {% if view_url %}<a href="{{ view_url }}">View site</a>{% endif %}
-  </nav>
-</header>
-<main>
+<div class="shell" data-shell>
+  <aside class="sidebar" id="sidebar" aria-label="Site">
+    <div class="sidebar-head">
+      <a class="brand" href="/admin/">{{ shell.site_name or "motabhai" }}</a>
+    </div>
+    <nav class="nav" aria-label="Admin">
+      <a href="/admin/"{% if shell.section == "pages" %} aria-current="page"{% endif %}>{{ icon("pages") }}<span>Pages</span></a>
+      <a href="/admin/new"{% if shell.section == "new" %} aria-current="page"{% endif %}>{{ icon("new") }}<span>New</span></a>
+      <a href="/admin/themes"{% if shell.section == "themes" %} aria-current="page"{% endif %}>{{ icon("themes") }}<span>Themes</span></a>
+      {#- Later screens (Media, Databags, Dashboard) add their links here. #}
+    </nav>
+    {%- if shell.tree %}
+    <div class="tree-box" data-tree data-site="{{ shell.site_id }}">
+      <input type="search" class="tree-filter" aria-label="Filter pages" placeholder="Filter pages" autocomplete="off" spellcheck="false" data-tree-filter>
+      <ul class="tree" data-tree-root>{{ nodes([shell.tree]) }}</ul>
+      <div class="tree-results" data-tree-results hidden></div>
+    </div>
+    {%- endif %}
+  </aside>
+  <div class="backdrop" data-drawer-close></div>
+  <div class="main">
+    <header class="topbar">
+      <button type="button" class="icon-button menu" aria-label="Menu" aria-controls="sidebar" aria-expanded="false" data-drawer-toggle>{{ icon("menu") }}</button>
+      <div class="where">{% block crumbs %}{% endblock %}</div>
+      <div class="topbar-actions">
+        {%- block actions %}{% endblock %}
+        {%- if shell.view_url %}
+        <a class="button ghost" href="{{ shell.view_url }}">View site</a>
+        {%- endif %}
+        <div class="theme-toggle" role="group" aria-label="Theme">
+          <button type="button" class="icon-button" data-theme-choice="light" aria-label="Light theme" title="Light theme" aria-pressed="false">{{ icon("light") }}</button>
+          <button type="button" class="icon-button" data-theme-choice="dark" aria-label="Dark theme" title="Dark theme" aria-pressed="false">{{ icon("dark") }}</button>
+          <button type="button" class="icon-button" data-theme-choice="system" aria-label="System theme" title="Follow the system" aria-pressed="false">{{ icon("system") }}</button>
+        </div>
+      </div>
+    </header>
+    <main class="content" id="content">
 {% block main %}{% endblock %}
-</main>
+    </main>
+  </div>
+</div>
+<div class="toasts" aria-live="polite" data-toasts>
+  {%- if toast %}<p class="toast" role="status">{{ toast }}</p>{% endif %}
+</div>
+<dialog class="dialog" data-confirm-dialog aria-labelledby="confirm-message">
+  <form method="dialog">
+    <p id="confirm-message" class="dialog-message"></p>
+    <div class="dialog-actions">
+      <button type="submit" value="cancel" autofocus>Cancel</button>
+      <button type="submit" value="ok" class="danger primary" data-confirm-ok>OK</button>
+    </div>
+  </form>
+</dialog>
 </body>
 </html>

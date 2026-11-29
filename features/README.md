@@ -43,11 +43,11 @@ Podman.
 | `pagination.feature` | `[pagination]`, `this.pagination`, pages appearing and disappearing |
 | `virtual_pages.feature` | tag pages, Atom feeds, `sitemap.xml` and `404.html` |
 | `editing.feature` | saving records as the admin does: form text to TOML, what is kept, what is refused, translations |
-| `admin.feature` | the admin UI over HTTP: tree, forms, flow block editor, create/move/delete, attachments, edit button, preview, safety |
+| `admin.feature` | the admin UI over HTTP: the shell and its page tree (branches, filter), the Pages table, forms, flow block editor, create/move/delete, attachments, edit button, preview, safety |
 | `themes.feature` | themes: `theme` in the config, a theme's templates and assets, the site's own files replacing them, rebuilds, the admin's themes page |
 | `hooks.feature` | `[hooks]`: commands before and after `build` and `deploy`, not `serve` |
 | `incremental.feature` | what a second build redoes, pruning, build state, the 1,000-post exit check |
-| `browser/*.feature` | `@browser` scenarios: what the admin's scripts and htmx do, in a headless Chromium |
+| `browser/*.feature` | `@browser` scenarios: what the admin's scripts and htmx do, in a headless Chromium (`admin.feature`: saving and flow blocks; `shell.feature`: the tree, filter, theme toggle, toasts, dialogs, drawer) |
 | `cli/*.feature` | the `motabhai` binary, one file per command (`serve.feature` runs the dev server over HTTP; `deploy.feature` deploys to git repositories, rsync and a stand-in S3 server; `build.feature` also builds the docs site) |
 | `snapshots/` | expected build output, compared by `matches the snapshot` |
 
@@ -78,9 +78,14 @@ page does with it.
   such as `Enter`, `Escape`, `Tab`), `I drag "<text>" onto "<text>"`
   (HTML drag and drop events), `the page shows "<text>"`, `the frame
   "<name or title>" shows "<text>"`, `the input "<label>" holds "<value>"`,
-  `the browser is soon at "<path?query>"` and `the page has not reloaded`.
+  `the browser is soon at "<path?query>"`, `the page has not reloaded`,
+  `I reload the page`, `the browser window is made <n> pixels wide` and
+  `the page is dark` / `light` (from the page's background).
   `soon` versions (`the page soon shows`, `the page soon stops showing`,
   `the frame "<name>" soon shows`) wait for scripts and requests to finish.
+- **Clicking is what a person can reach:** `I click` skips elements that
+  are `aria-hidden` or not visible, and while a modal `<dialog>` is open it
+  looks only inside it.
 - **Text is what a person sees:** `shows` reads the page's `innerText`, so
   hidden elements and the values of inputs are not part of it; check inputs
   with `the input ... holds`.

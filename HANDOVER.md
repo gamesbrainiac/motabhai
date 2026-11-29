@@ -1,3 +1,105 @@
+# Handover: admin plan phase 1 done
+
+Written 2026-11-29 at the end of phase 1 of `PLAN-admin.md` (app shell and
+redesign), on the branch `admin-shell`.
+Phase 1's boxes are ticked and its "Decisions" note in `PLAN-admin.md` is
+the detailed record; this is the short version for whoever starts phases
+2, 4, 5, 6 or 8 (all of which can now start, in parallel worktrees).
+
+## What phase 1 changed
+
+```
+crates/motabhai-server/src/admin/
+  tree.rs              new area: /admin/ (Pages, moved from pages.rs),
+                       /admin/tree/children, /admin/tree/filter
+  respond.rs           not_found/problem_page take the site (+ db) to draw the shell; fragment()
+  view/shell.rs        new: the shell context, the sidebar tree, branch pages, the filter
+  view/tree.rs         the Pages screen as table rows with a depth
+  templates/layout.html   the shell: sidebar, top bar, toasts region, confirm dialog
+  templates/sidebar.html  the tree-row macro, used by the sidebar and both fragments
+  templates/icons.html    icon(name): inline SVG icons
+  templates/tree_children.html, tree_filter.html   the fragments
+  static/theme-init.js    blocking script in <head>: applies the stored scheme
+  static/js/              new: storage, theme, toast, tree, drawer, panels; confirm rewritten
+  static/css/             rewritten: 00-tokens 10-base 15-controls 20-shell 25-tree
+                          30-page 40-forms 50-attachments 60-new 70-pages 80-messages 90-themes
+crates/motabhai/tests/bdd/steps/browser.rs   reload, window width, dark/light, modal-aware click
+features/admin.feature            new rule "Every admin page sits in one shell..." (30 scenarios)
+features/browser/shell.feature    new: 8 @browser scenarios
+```
+
+No new dependencies.
+
+## How to do the common things now
+
+- **A new screen** (Media, Databags, Dashboard): add a `Section` variant
+  in `view/shell.rs`, a nav link in `layout.html` where the comment says,
+  and put `shell => shell(site, Some(db), Section::X, None)` in the
+  screen's context. Give the template a `{% block crumbs %}` (a
+  `<nav class="crumbs">`) and, if it has actions, `{% block actions %}`
+  with `.button` links; the main block starts with
+  `<div class="page-head"><h1>…</h1><p class="meta">…</p></div>`.
+- **Styles:** use the tokens and the controls in `15-controls.css`
+  (`button`/`.button` + `primary` `danger` `ghost` `small`, `.card`,
+  `.tag`, `.count`, `.form-actions`, `.problem`, `.dialog`, `.toast`)
+  rather than new one-off colours. Any new colour needs a dark value in
+  both dark blocks of `00-tokens.css` and a contrast check.
+- **Messages from scripts:** `import { toast, reason } from "./toast.js"`;
+  `toast(text, "error")` for refusals, `reason(html, status)` to read an
+  admin error page. Confirmations: `import { ask } from "./confirm.js"`,
+  or `data-confirm` on a `type="button"` inside the form.
+- **Phase 4 (palette):** the sidebar filter is `[data-tree-filter]`
+  (its `/` shortcut belongs to phase 4); Escape inside it clears it and
+  calls `preventDefault`, which the drawer respects.
+- **Phase 5 (drag and drop):** sidebar rows are `li.node[data-key=<path>]`
+  with `.row > a.label`; the Pages table rows are plain `<tr>`s with
+  `--depth`. After a move, the sidebar's remembered state is keyed by path,
+  so a moved branch simply starts closed.
+
+## Checks at handover
+
+On the host (macOS, Google Chrome through `MOTABHAI_CHROMIUM`,
+`MOTABHAI_REQUIRE_BROWSER=1`): `cargo fmt`, `cargo clippy --workspace
+--all-targets -D warnings`, and `cargo test --workspace --locked` passed
+with 829 of 829 scenarios (the 791 before this phase, two of them reworded
+as listed in the Decisions note, plus 38 new) and the unit tests (48 core,
+2 deploy). The `@browser` set alone was run three times in a row without a
+failure.
+
+`scripts/check` then passed in full in the Podman container (Debian's
+`chromium`, so the `@browser` scenarios ran, not skipped): fmt, clippy
+with `-D warnings` for Linux and Windows, the unit tests, `cargo doc`, and
+829 of 829 scenarios. The branch is pushed for CircleCI.
+
+## Pitfalls met in this phase
+
+- **A directory without `index.md` is still a record**, so removing only
+  the file does not make a page "not found"; the refusal-toast scenario
+  removes the directory.
+- **The headless Chrome follows the Mac's dark mode**, so a browser
+  scenario that checks the scheme must choose one first.
+- **Timers vs. parallel load:** the suite runs many Chromes at once, and a
+  page's `load` waits for its preview frame, which waits for the rebuild a
+  save started. Anything timed in the page (toasts) should count from
+  `load`, and waiting steps should be preferred over fixed expectations.
+- **Specificity:** `input[type="search"]` in the controls beats a bare
+  class; scope component rules (`.tree-box .tree-filter`).
+- `the page shows` reads `innerText`, which includes the off-screen
+  `default-submit` button's "Save"; it is harmless, but do not assert that
+  "Save" is absent.
+
+## Left for later phases
+
+- The Pages table is not lazy; phase 5 adds bulk actions there.
+- The record delete is still its own page (with counts), not a dialog;
+  phase 5's bulk delete may want a shared dialog that shows counts.
+- The ID suggestion of the new record form still has no `@browser`
+  scenario (noted after phase 0).
+- Merge `admin-shell` into `main` before the dependent phases start. The
+  maintainer has looked at the new admin in a browser and approved it.
+
+---
+
 # Handover: admin plan phase 0 done
 
 Written 2026-11-29 at the end of phase 0 of `PLAN-admin.md` (foundations),

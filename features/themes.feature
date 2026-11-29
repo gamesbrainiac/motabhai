@@ -258,7 +258,7 @@ Feature: Themes
     Scenario: The admin bar leads to the themes
       When the server is started in the site
       And I request "/admin/"
-      Then the response contains '<a href="/admin/themes">Themes</a>'
+      Then the response contains 'href="/admin/themes"><svg'
 
     Scenario: The themes page lists every installed theme and marks the one in use
       When the server is started in the site

@@ -1,40 +1,39 @@
 {% extends "layout.html" %}
 {% from "fields.html" import field, general, crumbs, problem_list %}
+{% from "icons.html" import icon %}
 {% block title %}{{ title }}{% endblock %}
+{% block crumbs %}{{ crumbs(breadcrumbs, title) }}{% endblock %}
+{% block actions %}
+{%- if preview %}<a class="button ghost" href="{{ preview }}" target="_blank" rel="noopener">View {{ icon("external") }}</a>{% endif %}
+{%- if children_enabled and not translation %}<a class="button" href="{{ new }}">Add child</a>{% endif %}
+{%- if not is_root and not translation %}<a class="button" href="{{ move_url }}">Move or rename</a>{% endif %}
+{%- if (translation and has_translation) or (not translation and not is_root) %}<a class="button danger" href="{{ delete }}">Delete{% if translation %} translation{% endif %}</a>{% endif %}
+{% endblock %}
 {% block main %}
-{{ crumbs(breadcrumbs, title) }}
-<div class="head">
-  <div>
-    <h1>{{ title }}{% if translation %} <span class="tag">{{ language }}</span>{% endif %}</h1>
-    <p class="meta"><code>{{ path }}</code> · {{ model }}{% if hidden %} · hidden{% endif %}</p>
-  </div>
-  <div class="actions">
-    {%- if preview %}<a href="{{ preview }}" target="_blank" rel="noopener">View</a>{% endif %}
-    {%- if children_enabled and not translation %}<a href="{{ new }}">Add child</a>{% endif %}
-    {%- if not is_root and not translation %}<a href="{{ move_url }}">Move or rename</a>{% endif %}
-    {%- if (translation and has_translation) or (not translation and not is_root) %}<a href="{{ delete }}" class="danger">Delete{% if translation %} translation{% endif %}</a>{% endif %}
-  </div>
+<div class="page-head">
+  <h1>{{ title }}{% if translation %} <span class="tag">{{ language }}</span>{% endif %}</h1>
+  <p class="meta"><code>{{ path }}</code> · {{ model }}{% if hidden %} · <span class="tag">hidden</span>{% endif %}</p>
+  {%- if languages %}
+  <nav class="langs" aria-label="Languages">
+    {%- for l in languages %}
+    <a href="{{ l.url }}" class="{% if l.current %}current{% endif %}{% if not l.exists %} missing{% endif %}"{% if l.current %} aria-current="page"{% endif %}>{{ l.name }}{% if not l.exists %} (not translated){% endif %}</a>
+    {%- endfor %}
+  </nav>
+  {%- endif %}
 </div>
-{%- if languages %}
-<nav class="langs">
-  {%- for l in languages %}
-  <a href="{{ l.url }}" class="{% if l.current %}current{% endif %}{% if not l.exists %} missing{% endif %}">{{ l.name }}{% if not l.exists %} (not translated){% endif %}</a>
-  {%- endfor %}
-</nav>
-{%- endif %}
-{%- if saved %}<p class="notice">Saved.</p>{% endif %}
 {{ general(problems) }}
 <div class="split">
   <div class="left">
-    <form method="post" action="{{ action }}" class="editor">
+    <form method="post" action="{{ action }}" class="editor card">
       <button type="submit" name="_action" value="save" class="default-submit" tabindex="-1" aria-hidden="true">Save</button>
       <div id="fields">
         {%- if translation %}<p class="help">Fields left empty show the primary language's value, shown greyed out.</p>{% endif %}
         {%- for f in fields %}
         {{ field(f, action) }}
         {%- endfor %}
-        <details class="system"{% for s in system %}{% if s.value or s.problems %} open{% endif %}{% endfor %}>
+        <details class="panel system"{% for s in system %}{% if s.value or s.problems %} open{% endif %}{% endfor %}>
           <summary>Page settings</summary>
+          <div class="panel-body">
           {%- for s in system %}
           <div class="field{% if s.problems %} invalid{% endif %}">
             <label for="in-{{ s.name }}">{{ s.label }} <code>{{ s.name }}</code></label>
@@ -52,21 +51,23 @@
             {{ problem_list(s.problems) }}
           </div>
           {%- endfor %}
+          </div>
         </details>
       </div>
-      <div class="save"><button type="submit" name="_action" value="save" class="primary" data-shortcut="mod+s">Save</button></div>
+      <div class="save-bar"><button type="submit" name="_action" value="save" class="primary" data-shortcut="mod+s">Save</button></div>
     </form>
-    <section id="attachments">
-      <h2>Attachments</h2>
+    <details class="panel card" id="attachments"{% if attachments or attachment_problems %} open{% endif %}>
+      <summary>Attachments{% if attachments %} <span class="count">{{ attachments | length }}</span>{% endif %}</summary>
+      <div class="panel-body">
       {{ general(attachment_problems) }}
       {%- if attachments %}
       <ul class="files">
         {%- for a in attachments %}
         <li>
           <a href="{{ a.url }}" target="_blank" rel="noopener">{{ a.name }}</a>
-          <form method="post" action="{{ remove }}" class="inline" data-confirm="Delete {{ a.name }}?">
+          <form method="post" action="{{ remove }}" class="inline">
             <input type="hidden" name="name" value="{{ a.name }}">
-            <button type="submit" class="danger small">Delete</button>
+            <button type="button" class="danger small" aria-label="Delete {{ a.name }}" data-confirm="Delete {{ a.name }}?" data-confirm-button="Delete">Delete</button>
           </form>
         </li>
         {%- endfor %}
@@ -76,13 +77,14 @@
       {%- endif %}
       {%- if attachments_enabled %}
       <form method="post" action="{{ upload }}" enctype="multipart/form-data" class="upload">
-        <input type="file" name="file" multiple>
+        <input type="file" name="file" multiple aria-label="Files to upload">
         <button type="submit">Upload</button>
       </form>
       {%- endif %}
-    </section>
+      </div>
+    </details>
   </div>
-  <aside class="preview">
+  <aside class="preview" aria-label="Preview">
     {%- if preview %}
     <iframe src="{{ preview }}" title="Preview of {{ title }}" name="preview"></iframe>
     {%- else %}

@@ -15,7 +15,8 @@
 //! The code is split by area. Each area module exposes its `routes()`,
 //! which [`router`] merges behind the [`guard`](guard::guard):
 //!
-//! - `pages`: the tree, editing, creating, moving and deleting records
+//! - `tree`: the Pages screen, and the sidebar tree's branches and filter
+//! - `pages`: editing, creating, moving and deleting records
 //! - `attachments`: uploading and deleting a record's files
 //! - `themes`: choosing the theme
 //! - `assets`: the embedded scripts, styles and vendored files
@@ -30,6 +31,7 @@ mod guard;
 mod pages;
 mod respond;
 mod themes;
+mod tree;
 mod view;
 
 use std::sync::Arc;
@@ -77,6 +79,7 @@ struct KeyQuery {
 
 pub(crate) fn router(site: Arc<Site>) -> Router<Arc<Site>> {
     Router::new()
+        .merge(tree::routes())
         .merge(pages::routes())
         .merge(attachments::routes())
         .merge(themes::routes())
