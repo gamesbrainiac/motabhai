@@ -54,7 +54,7 @@
           {%- endfor %}
         </details>
       </div>
-      <div class="save"><button type="submit" name="_action" value="save" class="primary">Save</button></div>
+      <div class="save"><button type="submit" name="_action" value="save" class="primary" data-shortcut="mod+s">Save</button></div>
     </form>
     <section id="attachments">
       <h2>Attachments</h2>
@@ -64,7 +64,7 @@
         {%- for a in attachments %}
         <li>
           <a href="{{ a.url }}" target="_blank" rel="noopener">{{ a.name }}</a>
-          <form method="post" action="{{ remove }}" class="inline" onsubmit="return confirm('Delete {{ a.name }}?')">
+          <form method="post" action="{{ remove }}" class="inline" data-confirm="Delete {{ a.name }}?">
             <input type="hidden" name="name" value="{{ a.name }}">
             <button type="submit" class="danger small">Delete</button>
           </form>

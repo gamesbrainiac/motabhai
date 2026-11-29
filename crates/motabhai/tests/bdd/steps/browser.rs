@@ -1,0 +1,494 @@
+//! Driving a headless Chromium against the server `serve.rs` starts, for
+//! the behaviour that exists only in the browser (scripts, htmx).
+//!
+//! Scenarios that use these steps are tagged `@browser` and live in
+//! `features/browser/`. Chromium is found by [`chromium`]: without one they
+//! are skipped (see `main.rs`), unless `MOTABHAI_REQUIRE_BROWSER=1` asks for
+//! them to fail instead, as the container and CI do.
+//!
+//! Elements are named as a person would name them: buttons and links by
+//! their text, `aria-label` or `title`; inputs by their label. Checks read
+//! the page's visible text (`innerText`), and their "soon" forms wait for
+//! it, since scripts and htmx change the page after a step returns.
+
+use std::ffi::OsStr;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use cucumber::{then, when};
+use headless_chrome::browser::tab::point::Point;
+use headless_chrome::browser::tab::{ModifierKey, Tab};
+use headless_chrome::{Browser as Chrome, LaunchOptions};
+
+use crate::SiteWorld;
+
+/// How long a waiting step waits.
+const PATIENCE: Duration = Duration::from_secs(15);
+
+/// The names Chromium goes by on the PATH.
+const NAMES: &[&str] = &[
+    "chromium",
+    "chromium-browser",
+    "google-chrome",
+    "google-chrome-stable",
+    "chrome",
+];
+
+/// The Chromium to drive: `MOTABHAI_CHROMIUM` when set, or else the first
+/// of [`NAMES`] on the PATH.
+pub fn chromium() -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("MOTABHAI_CHROMIUM").filter(|p| !p.is_empty()) {
+        return Some(PathBuf::from(path));
+    }
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path)
+        .flat_map(|dir| {
+            NAMES.iter().flat_map(move |name| {
+                let file = dir.join(name);
+                [file.with_extension("exe"), file]
+            })
+        })
+        .find(|file| file.is_file())
+}
+
+/// Whether `@browser` scenarios must run, failing when there is no
+/// Chromium rather than being skipped.
+pub fn required() -> bool {
+    std::env::var("MOTABHAI_REQUIRE_BROWSER").is_ok_and(|v| v == "1")
+}
+
+/// A Chromium with one tab, closed when the scenario ends.
+pub struct Browser {
+    /// Kept so the browser lives as long as the tab.
+    _chrome: Chrome,
+    tab: Arc<Tab>,
+}
+
+impl std::fmt::Debug for Browser {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Browser")
+    }
+}
+
+impl Browser {
+    fn launch() -> Self {
+        let path = chromium().unwrap_or_else(|| {
+            panic!(
+                "no Chromium found: set MOTABHAI_CHROMIUM to its path, or put chromium on the PATH"
+            )
+        });
+        // The sandbox needs privileges a container does not have, and the
+        // browser only ever opens the scenario's own server.
+        let args = [
+            OsStr::new("--disable-dev-shm-usage"),
+            OsStr::new("--no-first-run"),
+        ];
+        let options = LaunchOptions::default_builder()
+            .path(Some(path.clone()))
+            .headless(true)
+            .sandbox(false)
+            .window_size(Some((1280, 900)))
+            .idle_browser_timeout(Duration::from_secs(600))
+            .args(args.to_vec())
+            .build()
+            .expect("invalid browser options");
+        let chrome = Chrome::new(options)
+            .unwrap_or_else(|e| panic!("could not start {}: {e:#}", path.display()));
+        let tab = chrome.new_tab().expect("could not open a tab");
+        tab.set_default_timeout(PATIENCE);
+        Self {
+            _chrome: chrome,
+            tab,
+        }
+    }
+
+    /// Runs `script` in the page and returns its value as JSON. Only
+    /// strings, numbers, booleans and null come back; return anything else
+    /// through `JSON.stringify`.
+    fn eval(&self, script: &str) -> serde_json::Value {
+        let result = self
+            .tab
+            .evaluate(script, true)
+            .unwrap_or_else(|e| panic!("the page could not run a script: {e:#}\n{script}"));
+        result.value.unwrap_or(serde_json::Value::Null)
+    }
+
+    /// Like [`eval`](Self::eval), but `None` while the page cannot run it,
+    /// as during a navigation.
+    fn try_eval(&self, script: &str) -> Option<serde_json::Value> {
+        self.tab
+            .evaluate(script, true)
+            .ok()
+            .map(|r| r.value.unwrap_or_default())
+    }
+
+    fn eval_str(&self, script: &str) -> String {
+        match self.eval(script) {
+            serde_json::Value::String(s) => s,
+            other => panic!("expected text from the page, got {other}"),
+        }
+    }
+
+    /// Waits until the page has loaded and its scripts have run.
+    fn settle(&self) {
+        wait_for("the page to load", || {
+            self.try_eval("document.readyState")
+                .is_some_and(|state| state == "complete")
+        });
+    }
+}
+
+/// Polls `check` until it holds, failing with `what` after [`PATIENCE`].
+fn wait_for(what: &str, mut check: impl FnMut() -> bool) {
+    let start = Instant::now();
+    while !check() {
+        assert!(start.elapsed() < PATIENCE, "timed out waiting for {what}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+fn browser(world: &SiteWorld) -> &Browser {
+    world
+        .browser
+        .as_ref()
+        .expect("no step opened a page in the browser")
+}
+
+/// A JavaScript string literal.
+fn js(text: &str) -> String {
+    serde_json::Value::from(text).to_string()
+}
+
+/// Script finding the control labelled `name`: by `<label>` (its whole
+/// text, or its text before any child element such as a `<code>`), by
+/// `aria-label`, or by `placeholder`. Evaluates to the element or null.
+fn labelled(name: &str) -> String {
+    format!(
+        "(() => {{
+          const name = {name};
+          const clean = (t) => (t || '').replace(/\\s+/g, ' ').trim();
+          for (const label of document.querySelectorAll('label')) {{
+            const own = [...label.childNodes]
+              .filter((n) => n.nodeType === Node.TEXT_NODE)
+              .map((n) => n.textContent).join(' ');
+            if (clean(label.textContent) === name || clean(own) === name) {{
+              const control = label.control;
+              if (control) return control;
+            }}
+          }}
+          return document.querySelector(`[aria-label=\"${{CSS.escape(name)}}\"]`)
+            || document.querySelector(`[placeholder=\"${{CSS.escape(name)}}\"]`);
+        }})()",
+        name = js(name)
+    )
+}
+
+/// Script finding the visible button or link named `name`, by its text,
+/// `aria-label`, `title` or (for inputs) value.
+fn clickable(name: &str) -> String {
+    format!(
+        "(() => {{
+          const name = {name};
+          const clean = (t) => (t || '').replace(/\\s+/g, ' ').trim();
+          const all = document.querySelectorAll(
+            'button, a, summary, [role=button], input[type=submit], input[type=button]');
+          for (const el of all) {{
+            const names = [el.innerText, el.getAttribute('aria-label'), el.title, el.value];
+            if (el.getClientRects().length && !el.disabled
+                && names.some((n) => clean(n) === name)) return el;
+          }}
+          return null;
+        }})()",
+        name = js(name)
+    )
+}
+
+/// Script finding the element whose own text is `text`: the innermost one
+/// whose whole visible text it is.
+fn by_text(text: &str) -> String {
+    format!(
+        "(() => {{
+          const text = {text};
+          const clean = (t) => (t || '').replace(/\\s+/g, ' ').trim();
+          let found = null;
+          for (const el of document.body.querySelectorAll('*')) {{
+            if (el.getClientRects().length && clean(el.innerText) === text) found = el;
+          }}
+          return found;
+        }})()",
+        text = js(text)
+    )
+}
+
+/// The middle of the element `find` evaluates to, scrolled into view.
+fn middle(browser: &Browser, find: &str, what: &str) -> Point {
+    let mut point = None;
+    wait_for(what, || {
+        let script = format!(
+            "(() => {{
+              const el = {find};
+              if (!el) return null;
+              el.scrollIntoView({{ block: 'center' }});
+              const r = el.getBoundingClientRect();
+              return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2]);
+            }})()"
+        );
+        // Only strings, numbers and booleans come back by value.
+        let xy = browser
+            .try_eval(&script)
+            .and_then(|v| v.as_str().and_then(|s| serde_json::from_str(s).ok()));
+        if let Some(serde_json::Value::Array(xy)) = xy {
+            point = Some(Point {
+                x: xy[0].as_f64().unwrap_or_default(),
+                y: xy[1].as_f64().unwrap_or_default(),
+            });
+        }
+        point.is_some()
+    });
+    point.unwrap()
+}
+
+// Steps.
+
+#[when(expr = "I open {string} in the browser")]
+fn open(world: &mut SiteWorld, path: String) {
+    let address = world
+        .server
+        .as_ref()
+        .expect("no server was started")
+        .address()
+        .to_owned();
+    let browser = world.browser.get_or_insert_with(Browser::launch);
+    browser
+        .tab
+        .navigate_to(&format!("http://{address}{path}"))
+        .and_then(|tab| tab.wait_until_navigated())
+        .unwrap_or_else(|e| panic!("could not open {path}: {e:#}"));
+    browser.settle();
+    // A mark that lasts until the page is replaced, for "has not reloaded".
+    browser.eval("window.__scenarioMark = true");
+}
+
+#[when(expr = "I click {string}")]
+fn click(world: &mut SiteWorld, name: String) {
+    let browser = browser(world);
+    let point = middle(
+        browser,
+        &clickable(&name),
+        &format!("a button or link {name:?}"),
+    );
+    browser
+        .tab
+        .click_point(point)
+        .unwrap_or_else(|e| panic!("could not click {name:?}: {e:#}"));
+}
+
+/// Focuses the input, selects what it holds and types over it, key by key.
+#[when(expr = "I type {string} into {string}")]
+fn type_into(world: &mut SiteWorld, text: String, name: String) {
+    let browser = browser(world);
+    let focused = browser.eval(&format!(
+        "(() => {{
+          const el = {find};
+          if (!el) return false;
+          el.focus();
+          if (typeof el.select === 'function') el.select();
+          else document.execCommand('selectAll');
+          return true;
+        }})()",
+        find = labelled(&name)
+    ));
+    assert_eq!(focused, true, "no input labelled {name:?}");
+    browser
+        .tab
+        .type_str(&text)
+        .unwrap_or_else(|e| panic!("could not type into {name:?}: {e:#}"));
+}
+
+#[when(expr = "I choose {string} in {string}")]
+fn choose(world: &mut SiteWorld, option: String, name: String) {
+    let chosen = browser(world).eval(&format!(
+        "(() => {{
+          const el = {find};
+          if (!el) return 'no select';
+          const option = [...el.options].find((o) => o.text.trim() === {option});
+          if (!option) return 'no option';
+          el.value = option.value;
+          el.dispatchEvent(new Event('input', {{ bubbles: true }}));
+          el.dispatchEvent(new Event('change', {{ bubbles: true }}));
+          return 'ok';
+        }})()",
+        find = labelled(&name),
+        option = js(&option)
+    ));
+    assert_eq!(chosen, "ok", "could not choose {option:?} in {name:?}");
+}
+
+/// Presses a key, or a combination written as `Control+S`, `Shift+Tab` or
+/// `Meta+K`, in whatever has the focus.
+#[when(expr = "I press {string}")]
+fn press(world: &mut SiteWorld, keys: String) {
+    let mut parts: Vec<&str> = keys.split('+').collect();
+    let key = parts.pop().expect("no key to press");
+    let modifiers: Vec<ModifierKey> = parts
+        .iter()
+        .map(|m| match m.to_ascii_lowercase().as_str() {
+            "control" | "ctrl" => ModifierKey::Ctrl,
+            "alt" | "option" => ModifierKey::Alt,
+            "meta" | "cmd" | "command" => ModifierKey::Meta,
+            "shift" => ModifierKey::Shift,
+            other => panic!("unknown modifier {other:?} in {keys:?}"),
+        })
+        .collect();
+    // Single letters are named in lower case in the key table.
+    let key = if key.chars().count() == 1 {
+        key.to_ascii_lowercase()
+    } else {
+        key.to_owned()
+    };
+    browser(world)
+        .tab
+        .press_key_with_modifiers(&key, Some(&modifiers))
+        .unwrap_or_else(|e| panic!("could not press {keys:?}: {e:#}"));
+}
+
+/// Drags the element showing `source` onto the one showing `target`, with
+/// the HTML drag and drop events a browser sends (`dragstart`, `dragenter`,
+/// `dragover`, `drop`, `dragend`) sharing one `DataTransfer`. Headless
+/// Chromium does not start a native drag from synthetic mouse events.
+#[when(expr = "I drag {string} onto {string}")]
+fn drag(world: &mut SiteWorld, source: String, target: String) {
+    let result = browser(world).eval(&format!(
+        "(() => {{
+          const found = {source};
+          const target = {target};
+          if (!found) return 'no source';
+          if (!target) return 'no target';
+          const source = found.closest('[draggable=true]') || found;
+          const data = new DataTransfer();
+          const fire = (el, type) => el.dispatchEvent(
+            new DragEvent(type, {{ bubbles: true, cancelable: true, dataTransfer: data }}));
+          fire(source, 'dragstart');
+          fire(target, 'dragenter');
+          fire(target, 'dragover');
+          fire(target, 'drop');
+          fire(source, 'dragend');
+          return 'ok';
+        }})()",
+        source = by_text(&source),
+        target = by_text(&target)
+    ));
+    assert_eq!(result, "ok", "could not drag {source:?} onto {target:?}");
+}
+
+const PAGE_TEXT: &str = "document.body ? document.body.innerText : ''";
+
+/// The visible text of the frame named `name` (its `name` or `title`).
+fn frame_text(name: &str) -> String {
+    format!(
+        "(() => {{
+          const name = {name};
+          const frame = [...document.querySelectorAll('iframe')]
+            .find((f) => f.name === name || f.title === name);
+          if (!frame) return null;
+          const doc = frame.contentDocument;
+          return doc && doc.body ? doc.body.innerText : '';
+        }})()",
+        name = js(name)
+    )
+}
+
+#[then(expr = "the page shows {string}")]
+fn page_shows(world: &mut SiteWorld, text: String) {
+    let shown = browser(world).eval_str(PAGE_TEXT);
+    assert!(shown.contains(&text), "{text:?} not on the page:\n{shown}");
+}
+
+#[then(expr = "the page does not show {string}")]
+fn page_lacks(world: &mut SiteWorld, text: String) {
+    let shown = browser(world).eval_str(PAGE_TEXT);
+    assert!(!shown.contains(&text), "{text:?} is on the page:\n{shown}");
+}
+
+#[then(expr = "the page soon shows {string}")]
+fn page_soon_shows(world: &mut SiteWorld, text: String) {
+    let browser = browser(world);
+    wait_for(&format!("{text:?} on the page"), || {
+        browser
+            .try_eval(PAGE_TEXT)
+            .is_some_and(|shown| shown.as_str().is_some_and(|s| s.contains(&text)))
+    });
+}
+
+#[then(expr = "the page soon stops showing {string}")]
+fn page_soon_lacks(world: &mut SiteWorld, text: String) {
+    let browser = browser(world);
+    wait_for(&format!("{text:?} to leave the page"), || {
+        browser
+            .try_eval(PAGE_TEXT)
+            .is_some_and(|shown| shown.as_str().is_some_and(|s| !s.contains(&text)))
+    });
+}
+
+#[then(expr = "the frame {string} shows {string}")]
+fn frame_shows(world: &mut SiteWorld, name: String, text: String) {
+    let shown = browser(world).eval(&frame_text(&name));
+    let shown = shown
+        .as_str()
+        .unwrap_or_else(|| panic!("there is no frame {name:?}"));
+    assert!(
+        shown.contains(&text),
+        "{text:?} not in the frame {name:?}:\n{shown}"
+    );
+}
+
+#[then(expr = "the frame {string} soon shows {string}")]
+fn frame_soon_shows(world: &mut SiteWorld, name: String, text: String) {
+    let browser = browser(world);
+    let script = frame_text(&name);
+    wait_for(&format!("{text:?} in the frame {name:?}"), || {
+        browser
+            .try_eval(&script)
+            .is_some_and(|shown| shown.as_str().is_some_and(|s| s.contains(&text)))
+    });
+}
+
+#[then(expr = "the input {string} holds {string}")]
+fn input_holds(world: &mut SiteWorld, name: String, value: String) {
+    let held = browser(world).eval(&format!(
+        "(() => {{ const el = {find}; return el ? el.value : null; }})()",
+        find = labelled(&name)
+    ));
+    assert_eq!(held, value.as_str(), "the input {name:?}");
+}
+
+/// The path and query of the page the browser shows.
+const LOCATION: &str = "location.pathname + location.search";
+
+#[then(expr = "the browser is soon at {string}")]
+fn soon_at(world: &mut SiteWorld, path: String) {
+    let browser = browser(world);
+    let mut last = String::new();
+    let start = Instant::now();
+    loop {
+        if let Some(serde_json::Value::String(at)) = browser.try_eval(LOCATION) {
+            if at == path && browser.try_eval("document.readyState") == Some("complete".into()) {
+                return;
+            }
+            last = at;
+        }
+        assert!(
+            start.elapsed() < PATIENCE,
+            "timed out waiting for the browser to be at {path:?}; it is at {last:?}"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// The page is the one `I open` loaded: no navigation or reload since.
+#[then("the page has not reloaded")]
+fn not_reloaded(world: &mut SiteWorld) {
+    let mark = browser(world).eval("window.__scenarioMark === true");
+    assert_eq!(mark, true, "the page was replaced since it was opened");
+}

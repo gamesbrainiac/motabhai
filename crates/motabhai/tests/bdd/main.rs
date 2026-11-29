@@ -58,6 +58,8 @@ pub struct SiteWorld {
     tools: Option<steps::tailwind::Tools>,
     /// A stand-in S3 server, for deploys.
     s3: Option<steps::deploy::S3>,
+    /// A headless Chromium, for `@browser` scenarios.
+    browser: Option<steps::browser::Browser>,
 }
 
 impl SiteWorld {
@@ -79,6 +81,7 @@ impl SiteWorld {
             saved: None,
             tools: None,
             s3: None,
+            browser: None,
         }
     }
 
@@ -230,11 +233,32 @@ impl Reported {
     }
 }
 
+/// Whether a scenario, its rule or its feature is tagged `@browser`.
+fn needs_browser(
+    feature: &cucumber::gherkin::Feature,
+    rule: Option<&cucumber::gherkin::Rule>,
+    scenario: &cucumber::gherkin::Scenario,
+) -> bool {
+    let browser = |tags: &[String]| tags.iter().any(|t| t == "browser");
+    browser(&feature.tags) || rule.is_some_and(|r| browser(&r.tags)) || browser(&scenario.tags)
+}
+
 fn main() {
     let features = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../features");
+    // Without a Chromium, `@browser` scenarios are left out, unless they
+    // are required, when their first step fails saying why.
+    let browsers = steps::browser::chromium().is_some() || steps::browser::required();
+    if !browsers {
+        println!(
+            "skipping @browser scenarios: no Chromium found \
+             (set MOTABHAI_CHROMIUM, or MOTABHAI_REQUIRE_BROWSER=1 to fail instead)"
+        );
+    }
     futures::executor::block_on(
         SiteWorld::cucumber()
             .fail_on_skipped()
-            .run_and_exit(features),
+            .filter_run_and_exit(features, move |feature, rule, scenario| {
+                browsers || !needs_browser(feature, rule, scenario)
+            }),
     );
 }

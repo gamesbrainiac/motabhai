@@ -1,3 +1,120 @@
+# Handover: admin plan phase 0 done
+
+Written 2026-11-29 at the end of phase 0 of `PLAN-admin.md` (foundations),
+on the branch `admin-foundations`. The project as a whole is still as
+described in "Phase 7 done" below. For the admin work, read
+`PLAN-admin.md` first: phase 0's boxes are ticked and its "Decisions" note
+is the detailed record; this section is the short version for whoever
+starts phase 1.
+
+## What phase 0 changed
+
+```
+crates/motabhai-server/build.rs           new: embeds static/ and templates/ as tables
+crates/motabhai-server/src/admin/
+  mod.rs          only the module list, shared URL helpers and router()
+  guard.rs        Host and same-origin checks (unchanged logic)
+  respond.rs      page(), see_other(), not_found(), load(), open(), REFUSED
+  pages.rs        tree, edit, new, slug, move, delete, jump
+  attachments.rs  upload and delete
+  themes.rs       the themes page
+  assets.rs       static files: table lookup, versioned URLs, caching
+  view/           mod.rs (template env, shared helpers), tree, pages, fields, themes
+  static/admin.js         the entry ES module
+  static/js/              one module per feature (features, shortcuts, confirm, submit-on-change)
+  static/css/NN-area.css  joined in name order into admin.css by build.rs
+  static/vendor/VENDOR.md versions and SHA-256 of vendored files (htmx so far)
+crates/motabhai/tests/bdd/steps/browser.rs  new: headless Chromium steps
+features/browser/admin.feature              new: the two @browser scenarios
+container/Containerfile, .circleci/config.yml   Chromium, MOTABHAI_CHROMIUM, MOTABHAI_REQUIRE_BROWSER
+```
+
+New dev-dependencies of `motabhai`: `headless_chrome` 1.0.22 and
+`serde_json` 1.0.154 (already in the lock file through other crates).
+The workspace `Cargo.toml` turns off debug info for `headless_chrome`;
+see "Pitfalls".
+
+## How to do the common things now
+
+- **A new screen:** an area module in `admin/` with `routes()`, merged in
+  `admin/mod.rs`; its context builder in `admin/view/`; its template in
+  `templates/` (picked up by `build.rs`, no list to edit). Link static
+  files with `{{ static }}/<path>` in templates.
+- **A new script:** `static/js/<feature>.js`, imported from `admin.js`.
+  Use `feature("[data-x]", (el) => ...)` from `js/features.js` so it
+  re-attaches after htmx swaps. Shortcuts on a button: `data-shortcut="mod+k"`.
+- **New styles:** `static/css/NN-area.css`; the number orders the cascade.
+- **A vendored library:** `static/vendor/`, with a row in `VENDOR.md`.
+- **A browser scenario:** tag it `@browser`, put it in `features/browser/`,
+  start the server with the usual step, then `I open "..." in the browser`.
+  The vocabulary is in `features/README.md` ("Browser scenarios"). Name
+  things by visible text or label, not selectors.
+
+## Running the browser scenarios
+
+Google Chrome is installed on the maintainer's Mac but is not on the PATH,
+so a plain `cargo test --test bdd` there still skips the `@browser`
+scenarios with one line. To run them on the host:
+
+```sh
+export MOTABHAI_CHROMIUM="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+MOTABHAI_REQUIRE_BROWSER=1 cargo test --test bdd -- --tags @browser   # only the browser ones
+MOTABHAI_REQUIRE_BROWSER=1 cargo test --workspace                     # everything
+```
+
+`--tags @browser` is cucumber-rs's tag filter and is the quickest loop when
+working on a browser scenario. Set `MOTABHAI_REQUIRE_BROWSER=1` whenever
+you mean to run them, so a wrong path fails loudly instead of skipping.
+They always run in `scripts/check` (Debian's `chromium`) and on CircleCI.
+Both setups pass, so a scenario that passes on one and not the other is
+a real difference between Chrome on macOS and Chromium on Linux, not a
+quirk of the harness.
+
+## Pitfalls
+
+- **Memory.** `headless_chrome` is mostly generated DevTools protocol code;
+  with debug info its rustc took about 2 GB, and the first container run
+  was killed (SIGKILL) compiling it alongside other crates in the 3.7 GB
+  Podman VM. `[profile.dev.package.headless_chrome] debug = false` (and
+  the same for `test`) in the workspace `Cargo.toml` is the fix. If CI's
+  4 GB medium machine still runs out, lower `CARGO_BUILD_JOBS` in the
+  check job before reaching for a bigger `resource_class`.
+- **Synthetic drags.** `I drag ... onto` dispatches HTML5 drag events from
+  script; native drags do not start from CDP mouse events in headless
+  Chromium. Phase 5's drag and drop must use `dragstart`/`dragover`/`drop`.
+- **innerText.** `the page shows` does not see input values or closed
+  `<details>`; use `the input ... holds`.
+- **Static URLs.** Never hard-code `/admin/static/...` in templates; use
+  `{{ static }}` so the file is cached for good under the versioned URL.
+
+## Checks at handover
+
+`scripts/check` passed in full in the Podman container (rustc 1.100.0,
+Debian trixie with its `chromium`): fmt, clippy with `-D warnings` for
+Linux and Windows, the unit tests (48 core, 2 deploy), `cargo doc`, and 32
+features with 790 scenarios. That is the 781 existing scenarios, unchanged,
+plus 7 new HTTP ones for the static files and the 2 `@browser` ones, which
+ran rather than being skipped.
+
+Then again on the host (macOS, Google Chrome through `MOTABHAI_CHROMIUM`,
+`MOTABHAI_REQUIRE_BROWSER=1`): `cargo test --workspace --locked` passed,
+with 790 of 790 scenarios and the unit tests, so the browser scenarios run
+alongside the rest of the suite without trouble. Nothing needed fixing.
+
+CircleCI has not run this branch yet: it is not pushed, and nothing is
+committed.
+
+## Left for phase 1 and later
+
+- The ID suggestion of the new record form (htmx) is still checked only as
+  markup; a `@browser` scenario for it would be cheap now.
+- `PLAN-admin.md` was untracked when phase 0 started; commit it with this
+  branch.
+- Have an Opus-like or Fable-like model review phase 0's diff before
+  merging, as `PLAN-admin.md` advises.
+
+---
+
 # Handover: phase 7 done, 0.1.0 released
 
 Written 2026-11-29 at the end of phase 7. Read `PLAN.md` first. The

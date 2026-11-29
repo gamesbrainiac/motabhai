@@ -1,5 +1,6 @@
 //! Step definitions, grouped by what they act on.
 
+pub mod browser;
 mod build;
 mod cli;
 pub mod deploy;

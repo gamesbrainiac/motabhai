@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}{% endblock %} · {{ site_name }} admin</title>
-<link rel="stylesheet" href="/admin/static/admin.css">
-<script src="/admin/static/htmx.min.js" defer></script>
-<script src="/admin/static/admin.js" defer></script>
+<link rel="stylesheet" href="{{ static }}/admin.css">
+<script src="{{ static }}/htmx.min.js" defer></script>
+<script type="module" src="{{ static }}/admin.js"></script>
 </head>
 <body>
 <header class="bar">

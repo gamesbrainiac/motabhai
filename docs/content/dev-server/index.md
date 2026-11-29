@@ -52,8 +52,8 @@ hooks do not run under `motabhai serve`; see [Build hooks](/hooks).
 The dev server also serves an admin UI at `/admin/`,
 <http://127.0.0.1:5000/admin/> by default. It is part of the binary, has
 no accounts, and is meant for one person editing their own site on their
-own machine. A build does not include it. Its forms work without
-JavaScript.
+own machine. A build does not include it. It needs JavaScript, which
+every browser has on by default.
 
 - **The admin bar** on every page leads to the tree (**Pages**), **New**,
   **Themes** and **View site**.

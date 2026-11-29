@@ -1,0 +1,6 @@
+.chooser { display: flex; gap: .5rem; align-items: center; margin: .75rem 0; max-width: 36rem; }
+.chooser label { font-weight: 600; }
+
+.shortcuts { list-style: none; margin: 1rem 0; padding: 0; }
+.shortcuts li { margin: .4rem 0; }
+.shortcuts a { font-weight: 600; }
