@@ -1,0 +1,166 @@
+//! What the admin templates show, and rendering them.
+//!
+//! The templates are every file in `templates/`, embedded by `build.rs`.
+//! Each area builds its pages' contexts in its own module: `tree`, `pages`
+//! (edit, new, choose, move, delete), `fields` (the inputs of a form) and
+//! `themes`.
+
+mod fields;
+mod pages;
+mod themes;
+mod tree;
+
+use std::sync::LazyLock;
+
+use minijinja::{AutoEscape, Environment, Value as Context};
+use motabhai_core::edit::EditProblem;
+use motabhai_core::{Database, Record, Value, record_key};
+use serde::Serialize;
+
+pub(crate) use pages::{choose, deleting, edit, moving, new};
+pub(crate) use themes::themes;
+pub(crate) use tree::tree;
+
+use super::{ADMIN_PATH, edit_url, query_value};
+
+static TEMPLATES: LazyLock<Environment<'static>> = LazyLock::new(|| {
+    let mut env = Environment::new();
+    for (name, source) in super::assets::TEMPLATES {
+        env.add_template(name, source)
+            .unwrap_or_else(|e| panic!("admin template {name}: {e:#}"));
+    }
+    env.add_filter("q", |text: &str| query_value(text));
+    env.add_global("static", super::assets::base());
+    // Escapes what HTML needs, leaving `/` in URLs readable.
+    env.set_formatter(|out, state, value| {
+        if *state.auto_escape() == AutoEscape::Html
+            && !value.is_safe()
+            && let Some(text) = value.as_str()
+        {
+            return out.write_str(&escape(text)).map_err(minijinja::Error::from);
+        }
+        minijinja::escape_formatter(out, state, value)
+    });
+    env
+});
+
+pub(crate) fn render(name: &str, context: &Context) -> Result<String, minijinja::Error> {
+    TEMPLATES.get_template(name)?.render(context)
+}
+
+pub(crate) fn escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct ProblemView {
+    field: String,
+    code: String,
+    message: String,
+}
+
+pub(crate) fn problems(problems: &[EditProblem]) -> Vec<ProblemView> {
+    problems
+        .iter()
+        .map(|p| ProblemView {
+            field: p.field.clone(),
+            code: p.code.clone(),
+            message: p.message.clone(),
+        })
+        .collect()
+}
+
+/// A record as links and lists show it: its title, or its ID.
+pub(super) fn label(record: &Record) -> String {
+    match record.get("title").as_deref().and_then(Value::as_str) {
+        Some(title) if !title.trim().is_empty() => title.to_owned(),
+        _ if record.is_root() => "Home".to_owned(),
+        _ => record.id().to_owned(),
+    }
+}
+
+/// A value as text in a form.
+pub(super) fn text(value: &Value) -> String {
+    match value {
+        Value::String(s) | Value::Markdown(s) | Value::Html(s) => s.clone(),
+        Value::Integer(i) => i.to_string(),
+        Value::Float(f) => f.to_string(),
+        Value::Boolean(b) => b.to_string(),
+        Value::Date(d) => d.to_string(),
+        Value::DateTime(dt) => dt.to_string(),
+        Value::List(items) => items.join("\n"),
+        _ => String::new(),
+    }
+}
+
+pub(super) fn site_name(db: &Database) -> String {
+    db.config().project.name.clone()
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct LanguageLink {
+    code: String,
+    name: String,
+    url: String,
+    exists: bool,
+    current: bool,
+}
+
+pub(super) fn languages(db: &Database, record: &Record) -> Vec<LanguageLink> {
+    let config = db.config();
+    if !config.is_multilingual() {
+        return Vec::new();
+    }
+    let primary = &config.primary().code;
+    config
+        .alternatives
+        .iter()
+        .map(|alt| {
+            let key = record_key(record.path(), &alt.code, primary);
+            let exists = alt.primary || db.by_key(&key).is_some_and(|r| r.alt_source().is_some());
+            LanguageLink {
+                code: alt.code.clone(),
+                name: alt.name.clone(),
+                url: edit_url(&key),
+                exists,
+                current: alt.code == record.alt(),
+            }
+        })
+        .collect()
+}
+
+/// The admin page creating a record under `parent`.
+pub(super) fn new_url(parent: &str) -> String {
+    format!("{ADMIN_PATH}new?parent={}", query_value(parent))
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct Crumb {
+    pub(super) label: String,
+    pub(super) url: String,
+}
+
+pub(super) fn breadcrumbs(db: &Database, record: &Record) -> Vec<Crumb> {
+    let mut crumbs = Vec::new();
+    let mut current = db.parent(record);
+    while let Some(r) = current {
+        crumbs.push(Crumb {
+            label: label(r),
+            url: edit_url(r.key()),
+        });
+        current = db.parent(r);
+    }
+    crumbs.reverse();
+    crumbs
+}

@@ -69,6 +69,45 @@ Feature: The admin UI
         | admin.css   | text/css; charset=utf-8         |
         | admin.js    | text/javascript; charset=utf-8  |
 
+    Scenario Outline: Pages link to the admin's files under a versioned URL, cached for good
+      When the server is started in the site
+      And I follow the link to "<file>" on "/admin/"
+      Then the response status is 200
+      And the response header "content-type" is "<type>"
+      And the response header "cache-control" is "public, max-age=31536000, immutable"
+
+      Examples:
+        | file        | type                            |
+        | admin.css   | text/css; charset=utf-8         |
+        | admin.js    | text/javascript; charset=utf-8  |
+        | htmx.min.js | text/javascript; charset=utf-8  |
+
+    Scenario: The admin's files without a version are checked again on every use
+      When the server is started in the site
+      And I request "/admin/static/admin.js"
+      Then the response header "cache-control" is "no-cache"
+
+    Scenario: The script modules the admin's script imports are served
+      When the server is started in the site
+      And I request "/admin/static/admin.js"
+      Then the response contains 'from "./js/features.js"'
+      When I request "/admin/static/js/features.js"
+      Then the response status is 200
+      And the response header "content-type" is "text/javascript; charset=utf-8"
+
+    Scenario: The stylesheets of each area are served joined as one
+      When the server is started in the site
+      And I request "/admin/static/admin.css"
+      Then the response contains "--accent"
+      And the response contains ".tree .label"
+      When I request "/admin/static/css/00-tokens.css"
+      Then the response status is 404
+
+    Scenario: A file the admin does not have is not found
+      When the server is started in the site
+      And I request "/admin/static/nothing.js"
+      Then the response status is 404
+
     Scenario: A build does not include the admin
       When I run "build" in the site
       Then the command succeeds

@@ -1,0 +1,508 @@
+# Admin modernisation: implementation plan
+
+Written 2026-11-29. This plans the next version of the admin UI and the
+editing experience. `PLAN.md` is the plan of the project as a whole, and its
+phase 6 built the admin this one replaces. Read `HANDOVER.md`,
+`features/README.md` and `docs/content/dev-server/index.md` before starting
+any phase.
+
+Each phase below is written to be carried out by one agent that has read
+only this file and the repository. A phase ends with the checks passing and
+its box ticked here, with a short "Decisions" note under it for the next
+agent.
+
+## What was decided
+
+| Question | Decision |
+|---|---|
+| Architecture | Stay server-rendered (Axum, MiniJinja, htmx). JavaScript may be required. No JS build step in the repo or CI: libraries are vendored as prebuilt files and embedded in the binary. |
+| Markdown editing | CodeMirror 6: highlighting, a toolbar, shortcuts. The file stays the Markdown that was typed. No WYSIWYG. |
+| Editing features | Live preview while typing, with a view toggle. |
+| Panel features | Sidebar tree with search and a command palette; drag-and-drop tree with rename and bulk actions; a media library; a databag editor; a build and deploy panel. |
+| Testing | Scenarios first, as always. JS behaviour is pinned by `@browser` scenarios that drive headless Chromium from cucumber-rs. Endpoints stay covered over HTTP. |
+| Deploy and git | The admin can run a configured deploy target after a confirmation. Git is read-only (status only, no commits). |
+| Databags | Edited as raw TOML in the code editor, refused when it does not parse. |
+| Look | A new app shell: sidebar, top bar, content. Hand-written CSS, light/dark/system toggle, usable on narrow screens. |
+
+### The Electron constraint
+
+motabhai is meant to become a standalone desktop app later, for people who
+have neither git nor a terminal. Nothing in this plan builds that, but
+every phase keeps to these rules so it stays possible:
+
+- **Git is optional.** Where git is not installed, or the site is not a
+  repository, the git parts of the UI are simply absent. Nothing else
+  depends on git.
+- **Nothing needs the terminal.** Whatever `motabhai serve` prints that a
+  user needs (build errors, build times, deploy output) is also visible in
+  the admin.
+- **Deploy targets are generic.** The deploy panel is generated from
+  `[deploy.*]`, whatever the `type`. A future "upload my site to this
+  space" target is then a new `DeployKind` in `motabhai-deploy`, not a
+  change to the admin.
+- **The server stays the whole backend.** The UI is pages served over
+  HTTP on loopback, so a desktop shell only has to start `motabhai serve`
+  and open a window on it.
+
+### Not in this plan
+
+Asked about and not chosen, so do not build them: unsaved-change warnings
+and draft recovery, conflict detection between tabs, pasting or dragging
+images into the editor, new field widgets (tag inputs, date-time pickers,
+link pickers), collapsible or draggable flow blocks, committing from the
+admin, a generated form for databags, and the Electron app itself.
+
+## Rules for every phase
+
+1. **Scenarios first.** Write the Gherkin scenarios before the code
+   (`features/README.md`). Server behaviour goes in HTTP-level scenarios;
+   behaviour that only exists in the browser goes in `@browser` scenarios.
+   No new unit tests for behaviour.
+2. **Writes stay plain form POSTs.** Every change to the site is a POST
+   endpoint that works with a form body and answers with a redirect or a
+   422 page, as now. JavaScript calls the same endpoints. This keeps
+   `admin.feature` meaningful and the server the source of truth.
+3. **Change an existing scenario only when its behaviour is meant to
+   change**, and list those in the phase's Decisions note. Markup-only
+   assertions that the redesign breaks may be reworded.
+4. **All new routes sit behind the existing `guard`** (local `Host`,
+   same-origin writes). Anything that takes a name or path from the
+   request validates it against the loaded site, never the file system
+   directly.
+5. **No new runtime dependencies on Node.** Vendored files are committed,
+   with their versions and SHA-256 recorded in
+   `crates/motabhai-server/src/admin/static/vendor/VENDOR.md`.
+6. **Finish properly:** `scripts/check` passes; `docs/content/dev-server/`
+   (split into more pages if it grows), `CHANGELOG.md` ("Unreleased") and
+   the table in `features/README.md` are updated; the phase's box here is
+   ticked.
+7. **One branch per phase**, merged before a dependent phase starts.
+
+## Order and dependencies
+
+```
+0 Foundations
+└─ 1 App shell
+   ├─ 2 Code editor ──┬─ 3 Live preview
+   │                  └─ 7 Databags
+   ├─ 4 Search and command palette
+   ├─ 5 Tree: drag and drop, rename, bulk actions
+   ├─ 6 Media library
+   └─ 8 Dashboard, build status and deploy
+9 Docs, screenshots and the exit check (last)
+```
+
+Phases 2, 4, 5, 6 and 8 need only phase 1 and can run in parallel in
+separate worktrees. Phase 0 arranges the code so that they mostly add files
+rather than edit shared ones; the shared files they all touch are the
+route table, `layout.html` and the navigation, so expect small merge
+conflicts there.
+
+## Which model for which phase
+
+Advice, not a rule. The level is the least capable class of model that
+should be trusted with the whole phase unsupervised; a stronger one is
+never wrong, only dearer. What decides it is how much the phase has to
+design rather than follow, and how costly a quiet mistake would be.
+
+| Phase | Recommended | Why |
+|---|---|---|
+| 0 Foundations | Opus-like | Sets the conventions every later phase copies: the browser harness, how scripts and styles are organised, the module split. A large refactor that must leave 780 scenarios passing, plus CI and container changes that are slow to debug. |
+| 1 App shell | Opus-like | The widest phase, and the one where taste matters: a design system, every screen restyled, accessibility, lazy tree loading. Weak judgement here shows on every page afterwards. |
+| 2 Code editor | Sonnet-like | Well specified and self-contained. The fiddly parts (vendoring, keeping editors alive across htmx swaps) are named above. Step up to Opus-like if the vendoring script or the swap handling goes round in circles. |
+| 3 Live preview | Fable-like | The hardest phase. It changes how `motabhai-core` saves and loads, reuses build knowledge in the server, and has a performance target and a named risk that calls for stopping and weighing options. A mistake in the save split could damage the round-trip guarantees of `editing.feature`. |
+| 4 Search and palette | Sonnet-like | One endpoint and one dialog, with clear behaviour and no core changes. |
+| 5 Tree management | Sonnet-like | Reuses the move endpoint; the new server work is one bulk endpoint. Drag and drop in a headless browser is fiddly rather than hard. |
+| 6 Media library | Sonnet-like | Mostly listing and filtering. Reading "used by" from the build state is the one part that needs care; step up to Opus-like if that turns into changes inside `motabhai-build`. |
+| 7 Databags | Sonnet-like | The smallest phase: file operations, TOML validation and one editor that phase 2 already provides. |
+| 8 Dashboard and deploy | Opus-like | Runs a child process that publishes the site, streams its output, and must not collide with dev-server rebuilds. It also carries the security-sensitive parts (a write that leaves the machine, not leaking credentials) and the "absent without git" behaviour. |
+| 9 Docs and exit check | Sonnet-like | Writing and screenshots against finished behaviour. The whole-cycle browser scenario only combines steps that already exist. |
+
+No phase is recommended for a Haiku-like model as a whole: each one
+includes writing scenarios first and making design choices this file
+leaves open. A Haiku-like model suits delegated pieces inside a phase,
+where the answer can be checked at a glance: rewording markup assertions
+in `admin.feature` after the redesign, the rows of `features/README.md`
+and the changelog entry, retaking screenshots, and searching the code for
+where something is used.
+
+Whatever runs a phase, have the diff of phases 0, 3 and 8 reviewed by an
+Opus-like or Fable-like model before merging, since later phases build on
+0 and the other two can lose or publish a user's work.
+
+---
+
+## Phase 0: foundations
+
+Goal: later phases can add a screen, a script or a browser scenario
+without first inventing how. No visible change to the admin.
+
+- [x] **Browser scenarios.** Add steps that drive headless Chromium over
+  the DevTools protocol (a Rust crate such as `chromiumoxide` or
+  `headless_chrome`; pick the one that fits cucumber-rs's step functions
+  best) against the server `steps/serve.rs` already starts. Vocabulary to
+  provide: open a path, click, type into a labelled input, press a key
+  combination, drag one element onto another, "the page shows", "the
+  frame {name} shows", and waiting versions of the assertions. Scenarios
+  are tagged `@browser` and live in `features/browser/`.
+- [x] **Finding Chromium.** Look at `MOTABHAI_CHROMIUM`, then the PATH.
+  Without one, `@browser` scenarios are skipped with one clear line of
+  output; with `MOTABHAI_REQUIRE_BROWSER=1` they fail instead. Install
+  Chromium in `container/Containerfile` and `.circleci/config.yml` and set
+  that variable in both, so CI can never skip them silently.
+- [x] **One `@browser` scenario for something that exists**: Ctrl+S saves
+  the form, and an htmx flow block button changes the form in place. This
+  proves the harness and closes the gap `PLAN.md` phase 6 notes.
+- [x] **Split `admin/mod.rs`** (660 lines) by area: `guard`, `respond`,
+  `pages` (tree, edit, new, move, delete), `attachments`, `themes`,
+  `assets`. Each area exposes its routes; `mod.rs` only merges them. Do the
+  same for `view.rs`.
+- [x] **Static files as a table**, not a `match`: every file under
+  `admin/static/` embedded with its content type (from
+  `motabhai_core::media`), served with a long cache lifetime under a URL
+  that carries a content hash or the version, so the admin stops
+  refetching 50 kB of htmx on every page.
+- [x] **Scripts as ES modules without a bundler.** `admin.js` becomes an
+  entry module that imports one module per feature from `static/js/`.
+  Features attach to `data-*` attributes and re-attach after
+  `htmx:afterSwap`. Styles are split into one file per area and joined at
+  compile time into the single `admin.css`.
+- [x] **Say so in the docs:** the admin now needs JavaScript. Remove "Its
+  forms work without JavaScript" from the docs, `PLAN.md`'s decision row
+  and the module comment.
+
+Exit check: every existing scenario passes unchanged, and the two
+`@browser` scenarios pass in the container and on CircleCI.
+
+### Decisions (phase 0, 2026-11-29)
+
+- **Browser driver:** `headless_chrome` 1.0.22 (dev-dependency of
+  `motabhai`). It is synchronous, like the HTTP steps of `serve.rs`, so it
+  needs no async runtime inside cucumber's `futures` executor.
+  `chromiumoxide` would have needed tokio. One Chromium per scenario, in
+  `SiteWorld::browser`, killed when the scenario ends; launched with
+  `--no-sandbox` (containers lack the privileges) and a 1280x900 window.
+- **Steps:** `crates/motabhai/tests/bdd/steps/browser.rs`; the vocabulary
+  is listed in `features/README.md` ("Browser scenarios"). Elements are
+  found by what a person sees (text, label, `aria-label`, `title`), never
+  by CSS selector, so markup changes in phase 1 should not break them.
+  `I type ... into` replaces what the input held. `I drag ... onto`
+  fires HTML5 drag events from script with one `DataTransfer`, because
+  headless Chromium does not start native drags from synthetic mouse
+  events; phase 5 should listen for `dragstart`/`dragover`/`drop`.
+- **Skipping:** `main.rs` filters out `@browser` scenarios (feature, rule
+  or scenario tag) when no Chromium is found and prints one line. With
+  `MOTABHAI_REQUIRE_BROWSER=1` they are kept and fail at their first
+  browser step. The container and CircleCI install Debian's `chromium`
+  and set `MOTABHAI_CHROMIUM=/usr/bin/chromium` and the variable.
+- **Module split:** `admin/{guard,respond,pages,attachments,themes,assets}.rs`,
+  each with `routes()`; `mod.rs` merges them. `view/` has
+  `{tree,pages,fields,themes}.rs`, with shared helpers (labels,
+  breadcrumbs, languages) in `view/mod.rs`. A new screen adds an area
+  module, a view module and a template, plus one `.merge()` line.
+- **Embedding:** `crates/motabhai-server/build.rs` generates the static
+  file table and the template list from the directories, so new files need
+  no Rust change. Markdown files and `css/` are not served; `css/*.css`
+  are joined in name order (numeric prefixes) into `admin.css`.
+  Content types come from `motabhai_core::media`.
+- **Versioned URLs:** pages link to `/admin/static/@<hash>/<path>` via the
+  `static` template global, where the hash is FNV-1a over all embedded
+  files. Those are `immutable` for a year. The same files without the
+  prefix (and with a stale hash) are served with `no-cache`, so the old
+  URLs and pages open across an upgrade keep working. Relative imports
+  between modules inherit the prefix.
+- **Scripts:** `static/admin.js` is the entry module; `js/features.js`
+  has `feature(selector, attach)`, run on load and after every
+  `htmx:afterSwap`, once per element. Ctrl/Cmd+S is now generic:
+  `data-shortcut="mod+s"` on a button clicks it (`js/shortcuts.js`). The
+  inline `onsubmit` confirm and `onchange` submit became `data-confirm`
+  and `data-submit-on-change`, and the `<noscript>` "Choose" button of
+  the new form went, since the admin now needs JavaScript.
+- **htmx** stays at `static/htmx.min.js` (so its URL and the existing
+  scenario are unchanged) and is recorded in `static/vendor/VENDOR.md`;
+  new vendored files go in `static/vendor/`.
+- **Scenarios:** no existing scenario changed. New: five in
+  `admin.feature` (versioned and unversioned static files, modules, the
+  joined stylesheet, a missing file) and two in
+  `features/browser/admin.feature`.
+
+## Phase 1: app shell and redesign
+
+Goal: every admin page lives in one modern shell, and the page tree is
+always at hand.
+
+- [ ] **Shell.** `layout.html` becomes sidebar + top bar + content. The
+  top bar holds the breadcrumbs, the page's actions, "View site" and the
+  theme toggle. The sidebar holds the site name, the navigation (Pages,
+  New, Themes, and slots later phases fill: Media, Databags, Dashboard)
+  and the page tree.
+- [ ] **Sidebar tree.** Collapsible, with the current page highlighted and
+  its ancestors open. Open/closed state is remembered per site in
+  `localStorage`. Children of a closed branch are fetched when it opens
+  (`GET /admin/tree/children?key=`), so a blog of 1,000 posts does not
+  put 1,000 rows on every page. A filter box above it narrows the tree as
+  you type (`GET /admin/tree/filter?q=`, matching title, ID and path, and
+  showing matches with their ancestors). Hidden pages, languages and the
+  "+" for a new child keep working as on today's tree.
+- [ ] **The Pages screen** stays at `/admin/` for now (phase 8 moves it to
+  `/admin/pages`), as a full-width table of the same tree: title, path,
+  model, hidden, languages.
+- [ ] **Design system.** Rework the tokens in `admin.css` (type scale,
+  spacing, radii, elevation, focus rings), then restyle every existing
+  screen: edit, new, chooser, move, delete, themes, messages, the broken
+  site page. Buttons, inputs, selects, tags, tables and dialogs are
+  defined once. Meet WCAG AA contrast in both schemes.
+- [ ] **Theme toggle:** light, dark or system, remembered in
+  `localStorage`, applied before first paint so nothing flashes.
+- [ ] **Toasts** replace the "Saved." paragraph and report refusals from
+  background requests. The `?saved` redirect stays; the toast is how it is
+  shown. Delete confirmations move from `confirm()` to a `<dialog>`.
+- [ ] **Narrow screens:** below about 900 px the sidebar becomes a drawer
+  behind a menu button, and the editor and preview stack.
+- [ ] **Edit page layout:** fields in the main column, a sticky Save,
+  "Page settings" and attachments as collapsible panels, the preview
+  beside the form on wide screens as now.
+
+Scenarios: HTTP ones for the two tree endpoints (laziness, filtering,
+hidden and translated pages) and that every page carries the shell;
+`@browser` ones for collapsing and remembering a branch, filtering, the
+theme toggle surviving a reload, the save toast and the drawer.
+
+Exit check: every screen of the old admin exists in the new shell, and the
+whole-cycle scenario at the end of `admin.feature` still passes.
+
+## Phase 2: code editor
+
+Goal: Markdown and HTML fields are edited in CodeMirror 6.
+
+- [ ] **Vendoring.** CodeMirror 6 ships only as modules, so add
+  `scripts/vendor-admin`, which builds one ES module from pinned package
+  versions with esbuild (through `npx`, on the maintainer's machine only)
+  and writes it to `static/vendor/codemirror.js` with its entry in
+  `VENDOR.md`. The bundle includes the Markdown, HTML and TOML languages
+  (TOML is for phase 7), the search panel and history. The built file is
+  committed; CI never runs the script.
+- [ ] **The textarea stays the form's value.** The editor replaces the
+  textarea on screen, copies every change back into it and fires `input`
+  on it. Forms, htmx requests and later phases read the textarea and need
+  to know nothing about CodeMirror. Editors are rebuilt after htmx swaps
+  `#fields` (the flow block buttons), keeping each one's text.
+- [ ] **Where:** `markdown` and `html` fields, at the top level and inside
+  flow blocks, on the edit and new forms. `text` and `strings` fields stay
+  textareas, now growing with their content.
+- [ ] **Editing:** syntax highlighting, soft wrap, list and quote
+  continuation, indent with Tab (Escape then Tab leaves the editor, for
+  keyboard users), undo history, find and replace, and a line and word
+  count. Colours follow the theme toggle.
+- [ ] **Toolbar and shortcuts** for Markdown fields: bold (Ctrl/Cmd+B),
+  italic (Ctrl/Cmd+I), link (Ctrl/Cmd+Shift+K; Ctrl/Cmd+K belongs to the
+  palette of phase 4), heading, quote, inline code, code block, bulleted
+  and numbered list, horizontal rule. Each wraps the selection or toggles
+  the line prefix. Ctrl/Cmd+S still saves from inside the editor.
+- [ ] **Labels and problems** stay tied to the editor: the label focuses
+  it, and a refused field shows its problem under it as now.
+
+Scenarios: HTTP ones that the markup marks the right fields; `@browser`
+ones for typing and saving writing exactly the typed text, each toolbar
+action, a shortcut, editors surviving a flow block being added, and Ctrl+S
+inside the editor.
+
+Exit check: saving a record edited in the editor passes the round-trip
+scenarios of `editing.feature` unchanged (what was not touched is not
+rewritten).
+
+## Phase 3: live preview while typing
+
+Goal: the preview shows the page as it would be if saved now, without
+writing anything. Needs phase 2 only for the `input` events it listens to.
+
+- [ ] **Core: the text a save would write.** Split `edit::save` into
+  computing the new file text (with the same validation) and writing it,
+  and expose the first half.
+- [ ] **Core: a database with one file replaced.** Let the database load
+  with an in-memory replacement for one content file, so the draft record
+  is seen by everything that reads it: its own page, flow blocks,
+  fallbacks of translations.
+- [ ] **Server: `POST /admin/preview?key=`** takes the same form body as
+  a save, and answers with the rendered page: the draft through
+  `motabhai_render::Renderer`, with the asset URLs of the last build (the
+  `Site` has to keep them), a `<base href>` of the page's real URL so
+  links and images resolve, and without the reload script or Edit button.
+  Refused input answers 422 with the problems as JSON. Nothing is written
+  and the site is not marked dirty.
+- [ ] **Client.** A debounced (about 300 ms) request on every `input`
+  within the form, including flow block changes; requests that are
+  overtaken are dropped. The result is shown in the preview frame without
+  a flash and with the scroll position kept (two stacked frames, swapped
+  when the new one has loaded, is one way). While input is refused the
+  last good preview stays, with a quiet badge naming the problem.
+- [ ] **View toggle:** split, editor only, preview only, remembered in
+  `localStorage`; on narrow screens it switches between the two.
+- [ ] **After a save** the preview is the built page again, as now. Hidden
+  records still have no preview, and the new record form has none.
+- [ ] **Speed.** The admin already loads the site on every request; this
+  does it on every pause in typing. Measure on the 1,000-post fixture of
+  `incremental.feature`. If one preview takes more than about 150 ms,
+  cache the loaded database between previews and invalidate it from the
+  file watcher, rather than raising the debounce.
+
+Scenarios: HTTP ones for the endpoint (draft title appears in the answer,
+the file is untouched, a translation falls back, invalid input is 422, a
+hidden record has none, links are based on the page's URL); `@browser`
+ones for typing updating the frame, the badge on invalid input, the toggle.
+
+Main risk: rendering needs what a build knows (fingerprinted stylesheet
+names, thumbnails). If the last build's asset map cannot be reused
+cleanly, stop and write up the options instead of rendering unstyled.
+
+## Phase 4: search and command palette
+
+Goal: reach any page or action from the keyboard.
+
+- [ ] **`GET /admin/search?q=`** answers ranked matches as an HTML
+  fragment: pages (by title, ID, path, with model and language), and
+  actions (New page and each "New <model>" shortcut, Pages, Themes, View
+  site, toggle theme, and whatever screens exist: Media, Databags,
+  Dashboard, Deploy). Actions are registered in one list that later
+  phases append to.
+- [ ] **Palette.** Ctrl/Cmd+K opens a dialog with an input and the
+  results; arrows move, Enter goes, Escape closes. With an empty query it
+  lists recent pages (kept in `localStorage`) and the actions. On an edit
+  page it also offers that page's actions: View, Add child, Move or
+  rename, Delete.
+- [ ] **Shortcuts:** `/` focuses the sidebar filter, `g p` goes to Pages,
+  `n` opens New, `?` lists the shortcuts. None fire while typing in an
+  input or the editor.
+
+Scenarios: HTTP ones for search (ranking of exact over partial matches,
+hidden pages marked, translations, no match); `@browser` ones for opening
+the palette, going to a page by keyboard alone, running an action.
+
+## Phase 5: tree drag and drop, rename and bulk actions
+
+Goal: reorganise the site from the tree. Uses the tree of phase 1.
+
+Note: children have no manual order (queries order them by a field), so
+dragging **moves a page under another parent**; it does not reorder.
+
+- [ ] **Drag and drop** in the sidebar and on the Pages screen. Dropping a
+  page on another posts the existing `/admin/move` with the new parent and
+  the same ID. Rows that cannot take children are not drop targets; the
+  server still decides, and a refused move is a toast with the problem and
+  nothing moved. A dialog confirms first, showing the old and new URL,
+  because a move changes URLs. Keyboard users keep "Move or rename".
+- [ ] **Inline rename** on the Pages screen (F2 or a rename button): edits
+  the page's **ID**, which is its directory and the end of its URL,
+  through the same endpoint, with the same URL warning. Titles are fields
+  and are changed in the form.
+- [ ] **Bulk actions** on the Pages screen: checkboxes, select all in a
+  branch, then Delete, Hide or Unhide. `POST /admin/bulk` takes an action
+  and keys. A page whose ancestor is also selected is skipped for Delete.
+  Hide and Unhide write only `_hidden`. Each page succeeds or fails on its
+  own; the answer lists what was done and each refusal. Delete confirms
+  with the count of pages, children and attachments that will go.
+
+Scenarios: HTTP ones for `/admin/bulk` (each action, nested selections,
+the root refused, partial failure, only `_hidden` changing in the file);
+`@browser` ones for a drag that moves, a drag that is refused, a rename,
+and a bulk hide.
+
+## Phase 6: media library
+
+Goal: see and manage every attachment of the site in one place.
+
+- [ ] **`/admin/media`**: every attachment of every page, as a grid or a
+  list, with thumbnail, name, owning page (linked), type, size, and for
+  images the dimensions. Filter by name and by kind (images, documents,
+  other); sort by name, size or page.
+- [ ] **Thumbnails** at `GET /admin/media/thumb?key=`, made on demand with
+  the image code `motabhai-build` already has and cached under
+  `.motabhai/`, keyed by the file's content. SVGs are served as they are;
+  other kinds get an icon by type.
+- [ ] **Used by.** For each attachment, the pages that reference it. The
+  build state already records `attachment` dependencies per page; use
+  that where there is a build, and say "not referenced by any built page"
+  rather than "unused".
+- [ ] **Actions:** upload to a chosen page (a picker of pages whose model
+  allows attachments, then the existing upload endpoint), delete (the
+  existing endpoint, with a warning when it is used), and copy a Markdown
+  link or image tag for use in that page's body.
+- [ ] **The edit page's attachments panel** uses the same component, so
+  it gains thumbnails, sizes and the copy button.
+
+Scenarios: HTTP ones for the listing, filters, thumbnails (an image, an
+SVG, a text file, a name that is not an attachment), used-by, and uploads
+refused as today; `@browser` ones for filtering and copying a link.
+
+## Phase 7: databag editor
+
+Goal: edit `databags/*.toml` without leaving the admin. Needs phase 2.
+
+- [ ] **Core:** list, read, write, create and delete databags by name,
+  refusing names that are not plain file names and text that is not valid
+  TOML, with the parse error's line, column and message as a problem
+  (`motabhai::admin::invalid_databag`).
+- [ ] **`/admin/databags`** lists them with their top-level keys;
+  **`/admin/databags/edit?name=`** is one CodeMirror editor in TOML mode
+  with Save. A refused save shows the text again with the error marked on
+  its line. What is written is exactly what was typed, with line endings
+  normalised and a final newline. Saving marks the site dirty, so pages
+  that use the bag rebuild.
+- [ ] **Create and delete**, the latter after a confirmation that names
+  the templates that call `bag("<name>")` (a text search of `templates/`
+  and the theme's).
+
+Scenarios: HTTP ones for each operation and refusal, comments surviving a
+save, and a page that uses the bag rebuilding; one `@browser` scenario for
+the error being marked in the editor.
+
+## Phase 8: dashboard, build status and deploy
+
+Goal: the admin shows what the terminal shows, and can publish the site.
+
+- [ ] **Build status everywhere.** The `Site` keeps the last build's
+  outcome: when, how long, rebuilt/unchanged/removed counts, or the error
+  report. `GET /admin/events` streams status changes; an indicator in the
+  top bar shows building, built or failed, and opens the report.
+- [ ] **Dashboard at `/admin/`**; the Pages screen moves to
+  `/admin/pages`. It shows the build status and any error, counts (pages,
+  hidden pages, translations missing per language), recently changed
+  pages (by file time), hidden pages, and the two panels below.
+- [ ] **Changes panel (git, read-only).** In a repository with git
+  installed: the branch, the last commit, and the content, model,
+  template and config files with uncommitted changes, each linked to its
+  form where it has one. Otherwise the panel is absent, with no error.
+  The admin never runs a git command that writes.
+- [ ] **Deploy panel.** One row per `[deploy.*]` target: name, type,
+  destination, and a Deploy button. The button opens a dialog naming the
+  target and destination; confirming posts `POST /admin/deploy?target=`.
+  The server runs `motabhai deploy <name>` (its own executable, in the
+  project root), so hooks, checks and the build are exactly the CLI's, and
+  streams its output to the page until it ends with success or the error.
+  One deploy at a time; dev-server rebuilds wait for it, and the site is
+  marked dirty afterwards. With no targets, the panel explains how to add
+  one and links to the docs.
+- [ ] **Do not read secrets into the page**: show a target's destination,
+  never credentials or environment values. A missing credential is
+  reported by the deploy's own error.
+
+Scenarios: HTTP ones for the dashboard's lists, the status stream after a
+failing and a fixed build, the changes panel in a repository, outside one
+and without git on the PATH, and deploys with the existing stand-ins of
+`cli/deploy.feature` (a local git remote, rsync to a directory, the S3
+stand-in): success, a failing target, an unknown target, a second deploy
+while one runs, a cross-site POST. One `@browser` scenario for confirm,
+stream, done.
+
+## Phase 9: docs, screenshots and exit check
+
+- [ ] Rewrite the admin documentation around the new screens, split from
+  the dev server page: the shell and navigation, editing and preview,
+  media, databags, the dashboard and deploying, shortcuts. Retake every
+  screenshot, including the quickstart's.
+- [ ] A final `@browser` scenario for the whole cycle: create a page from
+  the palette, write its body in the editor, watch the preview follow,
+  upload an image, save, move it by dragging, deploy to a local target,
+  delete it.
+- [ ] Update `PLAN.md`, `HANDOVER.md`, `README.md` and the changelog, and
+  review the binary's size (the vendored editor is the main addition).

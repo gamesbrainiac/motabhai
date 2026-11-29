@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The admin needs JavaScript. Its scripts are ES modules loaded without a
+  bundler, and its scripts and styles are served under a URL that carries
+  a hash of their contents, so browsers cache them until motabhai changes
+  instead of fetching them on every page. Nothing else about the admin
+  changes.
 - Highlighted code follows the light and dark colour scheme. Each token's
   inline colour is `light-dark(light, dark)`, from syntect's InspiredGitHub
   and base16-ocean.dark themes, and the page's `color-scheme` picks one.

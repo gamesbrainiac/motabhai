@@ -28,3 +28,12 @@ all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
 module_name_repetitions = "allow"
 missing_errors_doc = "allow"
+
+# The browser scenarios' DevTools client is mostly generated protocol code.
+# Without debug info it compiles in a fraction of the memory (about 2 GB
+# with it), which keeps `scripts/check` and CircleCI's 4 GB machines from
+# running out while other crates build alongside.
+[profile.dev.package.headless_chrome]
+debug = false
+[profile.test.package.headless_chrome]
+debug = false

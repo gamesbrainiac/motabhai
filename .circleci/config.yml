@@ -18,16 +18,20 @@ jobs:
       CARGO_TERM_COLOR: always
       RUSTFLAGS: -D warnings
       RUSTDOCFLAGS: -D warnings
+      # The `@browser` scenarios fail rather than skip without Chromium.
+      MOTABHAI_CHROMIUM: /usr/bin/chromium
+      MOTABHAI_REQUIRE_BROWSER: "1"
     steps:
-      # git and ssh are for the checkout, and git and rsync for the deploy
-      # scenarios; the MinGW-w64 C compiler is for
-      # crates with C code (SQLite, BLAKE3) when checking for Windows.
+      # git and ssh are for the checkout, git and rsync for the deploy
+      # scenarios, and Chromium for the `@browser` scenarios; the MinGW-w64
+      # C compiler is for crates with C code (SQLite, BLAKE3) when checking
+      # for Windows.
       - run:
           name: Install the toolchain
           command: |
             apt-get update
             apt-get install --yes --no-install-recommends \
-              git openssh-client rsync gcc-mingw-w64-x86-64
+              chromium git openssh-client rsync gcc-mingw-w64-x86-64
             rustup component add rustfmt clippy
             rustup target add x86_64-pc-windows-gnu
       - checkout

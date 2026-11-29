@@ -1,0 +1,64 @@
+.editor {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1rem;
+}
+.editor.narrow { max-width: 36rem; }
+
+.default-submit { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+
+.field { margin-bottom: 1rem; }
+.field > label { display: block; font-weight: 600; margin-bottom: .25rem; }
+.field > label.check { font-weight: 600; display: flex; align-items: center; gap: .5rem; }
+.field.invalid input, .field.invalid textarea, .field.invalid select { border-color: var(--danger); }
+.req { color: var(--danger); }
+
+input[type="text"], input[type="number"], input[type="date"], textarea, select {
+  width: 100%;
+  padding: .45rem .55rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+textarea { resize: vertical; }
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: .8; }
+input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+.choice { display: inline-flex; align-items: center; gap: .3rem; margin-right: 1rem; font-weight: normal; }
+
+button {
+  font: inherit;
+  padding: .4rem .8rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+}
+button:disabled { opacity: .4; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+button.danger { color: var(--danger); }
+button.danger.primary { background: var(--danger); border-color: var(--danger); color: #fff; }
+button.small { padding: .15rem .5rem; font-size: 13px; }
+
+.save { display: flex; justify-content: flex-end; align-items: center; gap: 1rem; margin-top: 1rem; }
+
+.system { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .75rem; }
+.system summary { cursor: pointer; font-weight: 600; margin-bottom: .75rem; }
+
+.blocks { list-style: none; padding: 0; margin: 0 0 .5rem; }
+.block {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: .6rem .75rem;
+  margin-bottom: .6rem;
+  background: var(--bg);
+}
+.block-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: .5rem; }
+.block-head .tools { display: flex; gap: .25rem; }
+.block-head .tools button { padding: .1rem .5rem; }
+.block-add { display: flex; gap: .5rem; }
+.block-add select { width: auto; }

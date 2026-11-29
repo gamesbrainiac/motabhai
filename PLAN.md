@@ -13,7 +13,7 @@ A static CMS in the spirit of [Lektor](https://www.getlektor.com/), written in R
 | Styling pipeline | Lightning CSS built in; Tailwind CSS v4 as an opt-in | Confirmed |
 | Hosting target | GitHub Pages first; rsync and S3-compatible storage too | Confirmed |
 | Extensibility | Build hooks (`[hooks]`: shell commands before and after a build); no plugin API yet | Confirmed in phase 7 |
-| Admin UI | Server-rendered with Axum + MiniJinja + htmx, under `/admin/` of `motabhai serve` | Confirmed |
+| Admin UI | Server-rendered with Axum + MiniJinja + htmx, under `/admin/` of `motabhai serve`. Needs JavaScript (htmx and the admin's own ES modules, with no build step); every write is still a plain form POST. See `PLAN-admin.md` | Confirmed |
 | Project format | Lektor-inspired but new: TOML config and models, Markdown content with TOML front matter | Confirmed |
 | Lektor compatibility | None, and no importer: there are no existing Lektor sites to migrate | Confirmed |
 | Testing | Behaviour-driven: Gherkin features in `features/`, run with cucumber-rs. Every behaviour gets a scenario first. | Confirmed |
@@ -219,7 +219,7 @@ Goal: manage content in the browser instead of editing files by hand.
 - [x] Add an edit button on served pages that jumps to that page's admin form.
 - [x] Embed all admin templates and static files in the binary.
 
-- [x] **Exit check:** a full create, edit, upload, preview and delete cycle works in the browser with no manual file editing. Covered over HTTP by the last scenario of `features/admin.feature`, with the rest of that file and `editing.feature` for the details. No scenario drives a real browser, so the htmx parts (block buttons and ID suggestion updating in place) are checked as markup only.
+- [x] **Exit check:** a full create, edit, upload, preview and delete cycle works in the browser with no manual file editing. Covered over HTTP by the last scenario of `features/admin.feature`, with the rest of that file and `editing.feature` for the details. The admin plan's phase 0 added `@browser` scenarios (`features/browser/`) that drive headless Chromium, and they check Ctrl+S and a block button updating the form in place; the ID suggestion is still checked as markup only.
 
 Front matter round-tripping is the main risk in this phase. Use `toml_edit` rather than `toml` for writes, so comments and ordering survive.
 

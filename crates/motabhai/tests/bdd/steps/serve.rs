@@ -74,6 +74,13 @@ fn wait_for(what: &str, mut check: impl FnMut() -> bool) {
     }
 }
 
+impl Server {
+    /// Where the server listens, as `127.0.0.1:<port>`.
+    pub fn address(&self) -> &str {
+        &self.address
+    }
+}
+
 fn server(world: &SiteWorld) -> &Server {
     world.server.as_ref().expect("no server was started")
 }
@@ -162,6 +169,20 @@ fn stylesheet_contains(world: &mut SiteWorld, page: String, text: String) {
         );
         std::thread::sleep(Duration::from_millis(50));
     }
+}
+
+/// Requests the URL that the page at `page` links to (in `href` or `src`)
+/// whose path ends with `/<file>`, as a browser loading the page would.
+#[when(expr = "I follow the link to {string} on {string}")]
+fn follow(world: &mut SiteWorld, file: String, page: String) {
+    let address = server(world).address.clone();
+    let html = get(&address, &page).body;
+    let url = html
+        .split(['"', '\''])
+        .find(|part| part.starts_with('/') && part.ends_with(&format!("/{file}")))
+        .unwrap_or_else(|| panic!("{page} links to no {file}:\n{html}"))
+        .to_owned();
+    world.response = Some(get(&address, &url));
 }
 
 fn get(address: &str, path: &str) -> Response {

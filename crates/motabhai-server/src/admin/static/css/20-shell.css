@@ -1,0 +1,14 @@
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .6rem 1.25rem;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.bar .brand { font-weight: 650; color: var(--text); text-decoration: none; }
+.bar nav { display: flex; gap: 1rem; }
+.bar nav a { text-decoration: none; }
+
+main { padding: 1.25rem; max-width: 1600px; margin: 0 auto; }

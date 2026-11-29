@@ -1,0 +1,261 @@
+//! The pages acting on one record: edit, new, choose (where a new record
+//! goes), move and delete.
+
+use minijinja::value::Serde;
+use minijinja::{Value as Context, context};
+use motabhai_core::edit::{self, Changes, EditProblem};
+use motabhai_core::{Database, Field, Record, Value};
+
+use super::fields::{field_views, other_problems, system_views};
+use super::{
+    ADMIN_PATH, Crumb, ProblemView, breadcrumbs, edit_url, label, languages, new_url, query_value,
+    site_name,
+};
+use crate::site::Site;
+
+pub(crate) fn edit(
+    site: &Site,
+    db: &Database,
+    key: &str,
+    changes: &Changes,
+    problems: &[EditProblem],
+    saved: bool,
+) -> Context {
+    let Some(record) = db.by_key(key) else {
+        return context! {};
+    };
+    let Some(model) = db.model(record.model()) else {
+        return context! {};
+    };
+    let primary = record.alt() == db.config().primary().code;
+    let primary_record = db.get(record.path());
+    let shown = |field: &Field| -> Option<Value> {
+        if primary {
+            field.default.clone()
+        } else {
+            primary_record
+                .and_then(|p| p.get(&field.name))
+                .map(std::borrow::Cow::into_owned)
+        }
+    };
+    let mut used = Vec::new();
+    let fields = field_views(db, model, changes, &shown, primary, &mut used, problems);
+    let system = system_views(Some(record), model, changes, &mut used, problems);
+    used.push("file".to_owned());
+    let attachment_problems: Vec<ProblemView> = super::problems(
+        &problems
+            .iter()
+            .filter(|p| p.field == "file" || p.field == "name")
+            .cloned()
+            .collect::<Vec<_>>(),
+    );
+    used.push("name".to_owned());
+    let base = site.base_path();
+    let preview = (!record.is_hidden())
+        .then(|| format!("{}{}", base.trim_end_matches('/'), record.url_path()));
+    let language = db
+        .config()
+        .alternative(record.alt())
+        .map_or_default(|a| a.name.clone());
+    let attachments: Vec<Context> = record
+        .attachments()
+        .iter()
+        .map(|a| {
+            context! {
+                name => a.id.as_str(),
+                url => format!("{}{}", base.trim_end_matches('/'), a.url_path),
+            }
+        })
+        .collect();
+    context! {
+        site_name => site_name(db),
+        view_url => base,
+        title => label(record),
+        key => key,
+        path => record.path(),
+        model => model.label.as_str(),
+        is_root => record.is_root(),
+        translation => !primary,
+        language => language,
+        has_translation => record.alt_source().is_some(),
+        hidden => record.is_hidden(),
+        preview => preview,
+        breadcrumbs => Context::from(Serde(breadcrumbs(db, record))),
+        languages => Context::from(Serde(languages(db, record))),
+        fields => Context::from(Serde(fields)),
+        system => Context::from(Serde(system)),
+        attachments => attachments,
+        attachments_enabled => model.attachments.enabled,
+        attachment_problems => Context::from(Serde(attachment_problems)),
+        children_enabled => model.children.enabled,
+        problems => Context::from(Serde(other_problems(problems, &used))),
+        saved => saved,
+        action => edit_url(key),
+        upload => format!("{ADMIN_PATH}attachments?key={}", query_value(key)),
+        remove => format!("{ADMIN_PATH}attachments/delete?key={}", query_value(key)),
+        new => new_url(record.path()),
+        move_url => format!("{ADMIN_PATH}move?key={}", query_value(record.path())),
+        delete => format!("{ADMIN_PATH}delete?key={}", query_value(key)),
+    }
+}
+
+pub(crate) fn new(
+    db: &Database,
+    parent_key: &str,
+    model_id: Option<&str>,
+    id: &str,
+    changes: &Changes,
+    problems: &[EditProblem],
+) -> Option<Context> {
+    let parent = db.by_key(parent_key)?;
+    let (models, default) = edit::child_models(db, parent);
+    let chosen = model_id.or(default)?;
+    let model = db.model(chosen)?;
+    let shown = |field: &Field| field.default.clone();
+    let mut used = vec!["_id".to_owned(), "_model".to_owned()];
+    let fields = field_views(db, model, changes, &shown, true, &mut used, problems);
+    let id_problems: Vec<String> = problems
+        .iter()
+        .filter(|p| p.field == "_id")
+        .map(|p| format!("{} ({})", p.message, p.code))
+        .collect();
+    let title = changes.text("title").unwrap_or_default();
+    let model_list: Vec<Context> = models
+        .iter()
+        .map(|m| context! { id => m.id.as_str(), label => m.label.as_str(), selected => m.id == chosen })
+        .collect();
+    let mut crumbs = breadcrumbs(db, parent);
+    crumbs.push(Crumb {
+        label: label(parent),
+        url: edit_url(parent.key()),
+    });
+    Some(context! {
+        site_name => site_name(db),
+        parent => context! {
+            key => parent.key(),
+            label => label(parent),
+            url => edit_url(parent.key()),
+        },
+        breadcrumbs => Context::from(Serde(crumbs)),
+        models => model_list,
+        model => model.id.as_str(),
+        model_label => model.label.as_str(),
+        has_title => model.field("title").is_some(),
+        id => id,
+        suggestion => motabhai_core::slugify(title),
+        id_problems => id_problems,
+        fields => Context::from(Serde(fields)),
+        problems => Context::from(Serde(other_problems(problems, &used))),
+        action => format!(
+            "{ADMIN_PATH}new?parent={}&model={}",
+            query_value(parent.key()),
+            query_value(&model.id)
+        ),
+        choose => format!("{ADMIN_PATH}new"),
+    })
+}
+
+/// The page choosing where a new record goes: a shortcut for each record
+/// whose model names its children's model, and every record that may have
+/// children as a parent.
+pub(crate) fn choose(db: &Database) -> Context {
+    let targets = edit::creation_targets(db);
+    let shortcuts: Vec<Context> = targets
+        .iter()
+        .filter(|t| t.named)
+        .filter_map(|t| {
+            let model = t.model?;
+            Some(context! {
+                url => new_url(t.parent.path()),
+                model => model.label.as_str(),
+                parent => label(t.parent),
+                path => t.parent.path(),
+            })
+        })
+        .collect();
+    let parents: Vec<Context> = targets
+        .iter()
+        .map(|t| {
+            context! {
+                key => t.parent.key(),
+                label => format!("{} ({})", label(t.parent), t.parent.path()),
+                selected => t.parent.path() == "/",
+            }
+        })
+        .collect();
+    context! {
+        site_name => site_name(db),
+        shortcuts => shortcuts,
+        parents => parents,
+        action => format!("{ADMIN_PATH}new"),
+    }
+}
+
+pub(crate) fn moving(
+    db: &Database,
+    key: &str,
+    parent: Option<&str>,
+    id: Option<&str>,
+    problems: &[EditProblem],
+) -> Option<Context> {
+    let record = db.by_key(key)?;
+    let current_parent = db.parent(record).map(|p| p.key().to_owned());
+    let chosen = parent.map(str::to_owned).or(current_parent);
+    let inside = format!("{}/", record.path());
+    let primary = &db.config().primary().code;
+    let parents: Vec<Context> = db
+        .records()
+        .filter(|r| r.alt() == primary)
+        .filter(|r| r.path() != record.path() && !r.path().starts_with(&inside))
+        .map(|r| {
+            context! {
+                key => r.key(),
+                label => format!("{} ({})", label(r), r.path()),
+                selected => chosen.as_deref() == Some(r.key()),
+            }
+        })
+        .collect();
+    Some(context! {
+        site_name => site_name(db),
+        title => label(record),
+        key => key,
+        path => record.path(),
+        is_root => record.is_root(),
+        breadcrumbs => Context::from(Serde(breadcrumbs(db, record))),
+        back => edit_url(key),
+        parents => parents,
+        id => id.unwrap_or(record.id()),
+        problems => Context::from(Serde(super::problems(problems))),
+        action => format!("{ADMIN_PATH}move?key={}", query_value(key)),
+    })
+}
+
+pub(crate) fn deleting(db: &Database, key: &str, problems: &[EditProblem]) -> Option<Context> {
+    let record = db.by_key(key)?;
+    let primary = record.alt() == db.config().primary().code;
+    let mut descendants = 0;
+    let mut stack: Vec<&Record> = db.child_records(record).collect();
+    while let Some(r) = stack.pop() {
+        descendants += 1;
+        stack.extend(db.child_records(r));
+    }
+    let language = db
+        .config()
+        .alternative(record.alt())
+        .map_or_default(|a| a.name.clone());
+    Some(context! {
+        site_name => site_name(db),
+        title => label(record),
+        key => key,
+        path => record.path(),
+        is_root => record.is_root(),
+        translation => !primary,
+        language => language,
+        descendants => descendants,
+        attachments => record.attachments().len(),
+        breadcrumbs => Context::from(Serde(breadcrumbs(db, record))),
+        back => edit_url(key),
+        problems => Context::from(Serde(super::problems(problems))),
+        action => format!("{ADMIN_PATH}delete?key={}", query_value(key)),
+    })
+}

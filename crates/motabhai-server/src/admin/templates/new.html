@@ -8,12 +8,11 @@
 <form method="get" action="{{ choose }}" class="chooser">
   <input type="hidden" name="parent" value="{{ parent.key }}">
   <label for="in-model">Model</label>
-  <select id="in-model" name="model" onchange="this.form.submit()">
+  <select id="in-model" name="model" data-submit-on-change>
     {%- for m in models %}
     <option value="{{ m.id }}"{% if m.selected %} selected{% endif %}>{{ m.label }}</option>
     {%- endfor %}
   </select>
-  <noscript><button type="submit">Choose</button></noscript>
 </form>
 {%- else %}
 <p class="meta">Model: {{ model_label }}</p>
@@ -32,6 +31,6 @@
     {{ field(f, action, slug=true) }}
     {%- endfor %}
   </div>
-  <div class="save"><button type="submit" name="_action" value="save" class="primary">Create</button></div>
+  <div class="save"><button type="submit" name="_action" value="save" class="primary" data-shortcut="mod+s">Create</button></div>
 </form>
 {% endblock %}

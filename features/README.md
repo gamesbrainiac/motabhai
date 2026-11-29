@@ -47,10 +47,43 @@ Podman.
 | `themes.feature` | themes: `theme` in the config, a theme's templates and assets, the site's own files replacing them, rebuilds, the admin's themes page |
 | `hooks.feature` | `[hooks]`: commands before and after `build` and `deploy`, not `serve` |
 | `incremental.feature` | what a second build redoes, pruning, build state, the 1,000-post exit check |
+| `browser/*.feature` | `@browser` scenarios: what the admin's scripts and htmx do, in a headless Chromium |
 | `cli/*.feature` | the `motabhai` binary, one file per command (`serve.feature` runs the dev server over HTTP; `deploy.feature` deploys to git repositories, rsync and a stand-in S3 server; `build.feature` also builds the docs site) |
 | `snapshots/` | expected build output, compared by `matches the snapshot` |
 
 Add a feature file per new area.
+
+## Browser scenarios
+
+Behaviour that exists only in the browser (the admin's scripts, htmx
+swapping markup in) is checked by scenarios tagged `@browser` in
+`features/browser/`, which drive a headless Chromium over the DevTools
+protocol (`tests/bdd/steps/browser.rs`) against the server that `When the
+server is started in the site` starts. What the server does stays covered
+over HTTP in the other features; a browser scenario checks only what the
+page does with it.
+
+- **Finding Chromium:** `MOTABHAI_CHROMIUM`, or else `chromium`,
+  `chromium-browser`, `google-chrome`, `google-chrome-stable` or `chrome`
+  on the PATH. On a Mac, set
+  `MOTABHAI_CHROMIUM="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"`.
+- **Without one**, the run prints `skipping @browser scenarios: ...` once
+  and leaves them out. With `MOTABHAI_REQUIRE_BROWSER=1` they run and fail
+  instead. The container of `scripts/check` and CircleCI install Chromium
+  and set both variables, so CI never skips them.
+- **Vocabulary:** `I open "<path>" in the browser`, `I click "<name>"`
+  (a button or link by its text, `aria-label` or `title`), `I type "<text>"
+  into "<label>"` (replacing what the input held), `I choose "<option>" in
+  "<label>"`, `I press "Control+S"` (also `Shift`, `Alt`, `Meta`, and keys
+  such as `Enter`, `Escape`, `Tab`), `I drag "<text>" onto "<text>"`
+  (HTML drag and drop events), `the page shows "<text>"`, `the frame
+  "<name or title>" shows "<text>"`, `the input "<label>" holds "<value>"`,
+  `the browser is soon at "<path?query>"` and `the page has not reloaded`.
+  `soon` versions (`the page soon shows`, `the page soon stops showing`,
+  `the frame "<name>" soon shows`) wait for scripts and requests to finish.
+- **Text is what a person sees:** `shows` reads the page's `innerText`, so
+  hidden elements and the values of inputs are not part of it; check inputs
+  with `the input ... holds`.
 
 ## Conventions
 
