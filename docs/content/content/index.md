@@ -19,12 +19,13 @@ follows the directory path:
 
 The page's path, such as `/blog/first-post`, is its **content path**:
 templates use it to look pages up (`site.get("/blog/first-post")`), and
-links in Markdown can use it. Its URL can differ from it; see `_slug`
-below.
+links in Markdown can use it. Leading and trailing slashes are optional in
+a lookup. Its URL can differ from it; see `_slug` below.
 
 Every directory under `content/` needs an `index.md`
 (`motabhai::content::missing_index`), and a site needs the root
-`content/index.md`.
+`content/index.md`. Files and directories whose names start with a dot are
+ignored.
 
 ## Front matter and body
 
@@ -45,10 +46,12 @@ The body is Markdown, and goes to the model's body field.
   field starting with `_`. Any other key is
   `motabhai::content::unknown_field`.
 - The body, trimmed, goes to the field marked `body = true`. An empty body
-  leaves that field unset.
+  leaves that field unset. A body on a page whose model has no body field
+  is `motabhai::content::unexpected_body`.
 - A file that does not start with `+++` is all body.
-- Front matter that is never closed is
-  `motabhai::content::unclosed_front_matter`.
+- Front matter ends at the next line holding only `+++`. Front matter that
+  is never closed is `motabhai::content::unclosed_front_matter`, and
+  front matter that is not valid TOML is `motabhai::toml`.
 
 Values are TOML, so strings are quoted, dates are not, and lists use
 brackets. See [Models and field types](/models) for what each type takes.
@@ -58,23 +61,25 @@ together.
 ## System fields
 
 Keys starting with `_` control how the page is treated. Templates read them
-like other fields, as in `this._slug`.
+like other fields, as in `this._slug`, and queries can filter and order by
+them; `_redirect_from` is the exception, and is not available to either.
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `_model` | string | the parent's `children.model`, else `page` | The page's model. |
 | `_template` | string | the model's `template` | The template the page renders with. |
-| `_slug` | string | the directory name | The page's URL segment(s), relative to its parent's URL. |
+| `_slug` | string | the directory name, or what the parent model's `children.slug_format` gives | The page's URL segment(s), relative to its parent's URL. |
 | `_hidden` | boolean | `false`, or the parent model's `children.hidden` | A hidden page, and everything below it, is not built. |
-| `_discoverable` | boolean | `true` | An undiscoverable page is built, but left out of `children` queries, tag pages, feeds and the sitemap. |
+| `_discoverable` | boolean | `true` | An undiscoverable page is built, but left out of `children` queries, and so of `prev` and `next`, paginated lists, tag pages and feeds, and of the sitemap. |
 | `_redirect_from` | list of strings | none | Old URLs that redirect to this page. |
 | `_id` | read-only | | The directory name; `""` for the root. |
 | `_path` | read-only | | The content path, such as `/blog/first-post`. |
 | `_alt` | read-only | | The page's language code; see [Translations](/translations). |
 
 Setting a read-only field is `motabhai::content::read_only_system_field`,
-and an unknown one, such as a misspelt `_hiden`, is
-`motabhai::content::unknown_system_field`.
+an unknown one, such as a misspelt `_hiden`, is
+`motabhai::content::unknown_system_field`, and a value of the wrong type,
+such as `_hidden = "yes"`, is `motabhai::field::wrong_type`.
 
 ### `_model`
 
@@ -82,6 +87,13 @@ The model comes from `_model` if set, then from the parent model's
 `children.model`, then is `page`. A model that does not exist is
 `motabhai::content::unknown_model`; a site with no `page` model and a page
 that needs one is `motabhai::content::no_model`.
+
+The parent's model can limit its children: a page under a parent whose
+model has `children.enabled = false` is
+`motabhai::content::children_not_allowed`, and a model outside the
+parent's `children.allowed_models` is
+`motabhai::content::model_not_allowed`. See
+[Models and field types](/models).
 
 ### `_slug`
 
@@ -92,8 +104,8 @@ Children follow it:
 _slug = "2026/11/post"     # served at /2026/11/post/
 ```
 
-A slug is clean URL segments separated by `/`: no spaces, no leading or
-trailing `/`, no empty, `.` or `..` segments, and no `?` or `#`
+A slug is clean URL segments separated by `/`: no whitespace, no leading or
+trailing `/`, no empty, `.` or `..` segments, and no `?`, `#` or `\`
 (`motabhai::content::invalid_slug`). The root page has no slug
 (`motabhai::content::slug_on_root`). Two pages, or a page and an
 attachment, cannot end up at the same URL
@@ -105,6 +117,10 @@ attachment, cannot end up at the same URL
 _hidden = true          # a draft: not built, not linked, not in the admin preview
 _discoverable = false   # built and reachable by URL, but not listed
 ```
+
+A page under a hidden page is hidden whatever it sets itself. Under a
+parent whose model has `children.hidden = true`, `_hidden = false` shows a
+page.
 
 Hidden pages can still be looked up directly in templates with `site.get`.
 Queries can include either kind with `include_hidden()` and
@@ -122,10 +138,13 @@ GitHub Pages has no server-side redirects, so this works there too. A path
 whose last segment ends in `.html` or `.htm` is written as that file; any
 other gets `index.html` inside it.
 
-Old URLs must be paths on the site starting with `/`, not `/` itself, and
-without `..` (`motabhai::content::invalid_redirect`). They cannot be URLs a
-page is served at. A redirect follows its page, so it stays right when the
-page's slug changes.
+Old URLs must be paths on the site starting with one `/`, not `/` itself,
+and without `.` or `..` segments, whitespace, `?`, `#` or `\`
+(`motabhai::content::invalid_redirect`). They cannot be URLs a page or an
+attachment is served at, or that another page redirects from
+(`motabhai::content::duplicate_url`). A redirect follows its page, so it
+stays right when the page's slug changes. A hidden page's redirects are not
+built.
 
 ## Attachments
 
@@ -145,9 +164,11 @@ content/blog/first-post/
 ```
 
 Files starting with a dot, and translations such as `index.de.md`, are not
-attachments. A model can forbid attachments with `[attachments] enabled =
-false`. Templates list them as `this.attachments`, and image attachments
-have sizes, EXIF data and thumbnails; see [Assets and images](/assets).
+attachments. A hidden page's attachments are not copied. A model can forbid
+attachments with `[attachments] enabled = false`
+(`motabhai::content::attachments_not_allowed`). Templates list them as
+`this.attachments`, in file name order, and image attachments have sizes,
+EXIF data and thumbnails; see [Assets and images](/assets).
 
 ## Order of pages
 

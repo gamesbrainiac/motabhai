@@ -6,13 +6,16 @@
   `assets/`, and `theme` in `[project]` names the one in use. The site's
   own templates and assets replace the theme's file by file.
   `motabhai::config::unknown_theme` and `invalid_theme` are the new errors.
+  Tailwind CSS scans the theme's templates too, and compiles the theme's
+  stylesheet when the site has none of its own at `tailwind.input`.
 - motabhai ships with two themes, `plain` and `engineering-fantasy`.
   `motabhai new` installs both in the new site's `themes/` and uses
   `plain`, or the one `--theme` names. A new site no longer has its own
   `templates/` and `assets/`, except with `--tailwind`, whose templates
   and stylesheet replace the plain theme's.
 - The admin has "Themes": it lists the installed themes and changes the
-  one in use, rewriting only `theme` in `motabhai.toml`.
+  one in use, rewriting only `theme` in `motabhai.toml`. It also lists
+  the site's own templates and assets, which replace any theme's.
 - The `engineering-fantasy` theme has a sidebar with the menu and an icon
   beside each item, post and project cards, the latest posts on the home
   page, a light bulb that switches between light and dark, and line

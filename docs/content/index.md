@@ -25,8 +25,8 @@ Everything ships in a single executable. There is no runtime to install, no
 - `motabhai serve` runs a dev server that rebuilds on every change, reloads
   the browser and shows build errors over the page.
 - The same dev server hosts an **admin UI** at `/admin/`, with edit forms
-  generated from your models, so pages can be written and rearranged in
-  the browser.
+  generated from your models and a live preview, so pages can be written
+  and rearranged in the browser.
 - `motabhai deploy` builds the site and publishes it to GitHub Pages, a
   server over rsync, or S3-compatible storage.
 
@@ -56,6 +56,12 @@ Everything ships in a single executable. There is no runtime to install, no
   and `thumbnail()` makes resized copies during the build.
 - **Flow blocks**, **translations**, **pagination**, **tag pages**, **Atom
   feeds**, a **sitemap**, a **404 page**, date-based URLs and redirects.
+- **Themes.** A theme is a directory of templates and assets in
+  `themes/`, and `theme` in `motabhai.toml` names the one in use. The
+  site's own templates and assets replace the theme's file by file. New
+  sites come with two, and the admin changes between them.
+- **Build hooks.** Shell commands run before and after a build, such as a
+  search indexer over the output.
 - **Errors you can act on.** Every error has a code such as
   `motabhai::content::unknown_field`, names its file, line and column, and
   shows the source around it. A build reports all of them at once.
@@ -84,7 +90,8 @@ your machine.
 - [Install motabhai](/installation), then follow the
   [quickstart](/quickstart) to make and preview a site.
 - [Project layout and configuration](/configuration) describes the files of
-  a site, and the guide pages after it go through each part in turn.
+  a site, and the guide pages after it go through each part in turn,
+  from [models](/models) and [content](/content) to [themes](/themes).
 - [Deploying](/deploy) covers publishing, and the
   [command-line reference](/cli) lists every command and option.
 

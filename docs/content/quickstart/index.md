@@ -37,7 +37,7 @@ page, a blog with one post and a projects page with one project. Every page the 
 Open <http://127.0.0.1:5000/admin/>. It lists every page of the site as a
 tree, with each page's path and model.
 
-![The admin's page tree: Welcome, About, Blog and the post Hello, world](quickstart-admin-tree.png)
+![The admin's page tree: Welcome, About, Blog with the post Hello, world, and Projects with An example project](quickstart-admin-tree.png)
 
 ## 4. Edit a page
 
@@ -74,7 +74,7 @@ targets.
 
 ```
 mysite/
-  motabhai.toml          # name, url, language, theme
+  motabhai.toml          # name, url, language, theme and the deploy target
   models/
     page.toml            # a page: title and body
     blog.toml            # the blog index: lists posts newest first, with a page per tag
@@ -99,7 +99,7 @@ mysite/
         ...
       assets/css/main.css
     engineering-fantasy/ # the other theme, to change to
-      templates/
+      templates/         # the same, and card.html for its cards
       assets/css/main.css
   .github/workflows/deploy.yml
   .gitignore

@@ -8,10 +8,13 @@ summary = "A model declares a page's fields, their types and defaults, and how t
 
 Every page has a model: a TOML file in `models/`, named after the model's
 ID. `models/blog-post.toml` is the model `blog-post`. IDs use lowercase
-letters, digits, `-` and `_` (`motabhai::model::invalid_id`).
+letters, digits, `-` and `_`, and start with a letter or a digit
+(`motabhai::model::invalid_id`). Files in `models/` that do not end in
+`.toml`, or whose names start with a dot, are ignored.
 
 Every table and key of a model is optional, so an empty file is a valid
-model. A page that does not say which model it uses gets one from its
+model. A table or key that is not described here, such as a misspelt
+`requird`, is `motabhai::toml`. A page that does not say which model it uses gets one from its
 parent, or else the model `page`; see [Content files](/content).
 
 ## A complete model
@@ -59,7 +62,7 @@ body = true
 | Key | Default | Meaning |
 |---|---|---|
 | `label` | the humanised ID (`blog-post` becomes "Blog post") | The name the admin UI shows. |
-| `template` | `<id>.html` | The template pages of this model render with, unless they set `_template`. It must not be empty. |
+| `template` | `<id>.html` | The template pages of this model render with, unless they set `_template`. It must not be empty (`motabhai::model::empty_template`). |
 
 ## Fields
 
@@ -79,11 +82,11 @@ from every page, so no field can use them
 | `type` | Required. One of the types below (`motabhai::model::unknown_field_type`). |
 | `label` | The label in the admin UI. Defaults to the humanised name: `pub_date` becomes "Pub date". |
 | `description` | Help text shown under the field in the admin UI. |
-| `required` | `true` if every page must set the field (`motabhai::content::missing_field`). A required field cannot also have a default. |
-| `default` | The value a page gets when it leaves the field out. It must be a valid value of the field's type (`motabhai::model::invalid_default`). |
+| `required` | `true` if every page must set the field (`motabhai::content::missing_field`). A required field cannot also have a default (`motabhai::model::required_with_default`). |
+| `default` | The value a page gets when it leaves the field out. It must be a valid value of the field's type (`motabhai::model::invalid_default`). A `flow` field has none. |
 | `body` | `true` for the one field that receives the Markdown after the front matter. |
-| `choices` | For `select` and `checkboxes` only: the allowed values, a non-empty list without repeats. |
-| `blocks` | For `flow` only: the flow block models the field allows. All of them if left out. |
+| `choices` | For `select` and `checkboxes`: the allowed values, a list of strings. Those types need a non-empty list (`motabhai::model::missing_choices`), and no other type takes one (`motabhai::model::unexpected_choices`). |
+| `blocks` | For `flow` only: the flow block models the field allows. All of them if left out. See [Flow blocks](/flow-blocks). |
 
 A field that a page leaves out, with no default, has no value: templates
 see `none`, which prints as nothing.
@@ -103,8 +106,8 @@ type when the site loads. A value of the wrong TOML type is
 | `integer` | An integer such as `-42` | A number |
 | `float` | A number such as `1.5`; integers are accepted | A number |
 | `boolean` | `true` or `false` | A boolean |
-| `date` | A TOML local date: `2026-11-29`, not quoted | ISO 8601 text, for `dateformat` |
-| `datetime` | A TOML date-time, with or without an offset: `2026-11-29T09:30:00+01:00` | ISO 8601 text |
+| `date` | A TOML local date, without a time: `2026-11-29`, not quoted | ISO 8601 text, for `dateformat` |
+| `datetime` | A TOML date-time, with a date and a time, with or without an offset: `2026-11-29T09:30:00+01:00` | ISO 8601 text |
 | `url` | A URL or a link such as `"https://example.com"` or `"/about/"`: not empty, no whitespace (`motabhai::field::invalid_url`) | Text; pass it through the `url` filter for a link |
 | `select` | One string out of `choices` (`motabhai::field::invalid_choice`) | Text |
 | `checkboxes` | A list of distinct strings out of `choices` (`motabhai::field::duplicate_choice`) | A list |
@@ -145,11 +148,14 @@ How the children of pages with this model behave.
 | Key | Default | Meaning |
 |---|---|---|
 | `enabled` | `true` | Whether pages with this model may have children at all (`motabhai::content::children_not_allowed`). |
-| `model` | none | The model of children that do not set `_model`. It must be one of `allowed_models`, if those are given. |
+| `model` | none | The model of children that do not set `_model`. It must be one of `allowed_models`, if those are given (`motabhai::model::default_not_allowed`). |
 | `allowed_models` | any | The only models children may use (`motabhai::content::model_not_allowed`). |
-| `order_by` | `_id` order | The default order of `this.children`: field names, each with a leading `-` for descending order. System fields such as `_id` may be used. |
+| `order_by` | `_id` order | The default order of `this.children`: field names, each with a leading `-` for descending order (`motabhai::model::invalid_order_by` for anything else). The system fields `_id`, `_path`, `_alt`, `_model`, `_template`, `_slug`, `_hidden` and `_discoverable` may be used. |
 | `hidden` | `false` | Whether children are hidden unless they set `_hidden = false`. |
 | `slug_format` | the child's `_id` | How children that do not set `_slug` get their URL; see [Listings, feeds and URLs](/listings). |
+
+`model` and `allowed_models` must name models that exist
+(`motabhai::model::unknown_model`).
 
 Ordering compares values of the field's type; pages without the field come
 first. Ties keep `_id` order.

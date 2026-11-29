@@ -8,9 +8,11 @@ A static CMS in the spirit of [Lektor](https://www.getlektor.com/), written
 in Rust. It is one binary with a build engine, a dev server and a
 browser-based admin UI.
 
-> **Status:** version 0.1.0, the first release, is ready to tag; every
-> phase of [`PLAN.md`](PLAN.md) is built. Formats may still change before
-> 1.0. The documentation is at
+> **Status:** version 0.1.0, the first release, is out; every phase of
+> [`PLAN.md`](PLAN.md) is built. Themes and `motabhai new --theme` are
+> newer than 0.1.0 (see [`CHANGELOG.md`](CHANGELOG.md)), so they need a
+> build from this repository until the next release. Formats may still
+> change before 1.0. The documentation is at
 > <http://nafiulis.me/motabhai/> (and in [`docs/`](docs/),
 > itself a motabhai site).
 
@@ -140,20 +142,22 @@ motabhai serve          # http://127.0.0.1:5000/
 ```
 
 **2. Open <http://127.0.0.1:5000/>.** The starter site has a home page, an
-about page, a blog with one post and a projects page. Every page the dev server serves has
-an Edit button in the corner.
+about page, a blog with one post and a projects page with one project.
+Every page the dev server serves has an Edit button in the corner.
 
 ![The starter site's first blog post, with the Edit button in the bottom right corner](docs/images/quickstart-site.png)
 
 **3. Open the admin at <http://127.0.0.1:5000/admin/>.** It lists every
 page of the site as a tree, with each page's path and model.
 
-![The admin's page tree: Welcome, About, Blog and the post Hello, world](docs/images/quickstart-admin-tree.png)
+![The admin's page tree: Welcome, About, Blog with the post Hello, world, and Projects with An example project](docs/images/quickstart-admin-tree.png)
 
 **4. Edit a page.** Click a page in the tree, or the Edit button on the
 page itself. The form comes from the page's model, and the preview beside
 it reloads after each save. Save with the button below the form or with
-Ctrl+S (Cmd+S on a Mac). "New" in the bar at the top, then "New Blog post", creates a new post.
+Ctrl+S (Cmd+S on a Mac). "New" in the bar at the top, then "New Blog
+post", creates a new post, and "Themes" changes the site to the other
+theme.
 
 ![The edit form for the post Hello, world, with its fields on the left and a live preview on the right](docs/images/quickstart-admin-edit.png)
 
@@ -190,7 +194,7 @@ directory for `motabhai.toml`, or takes `--project <path>`.
 
 ```
 mysite/
-  motabhai.toml          # name, url, language; [css], [tailwind], [deploy.*] and [hooks]
+  motabhai.toml          # name, url, language, theme; [css], [tailwind], [deploy.*] and [hooks]
   models/page.toml       # fields and child settings for each model
   content/
     index.md             # the root page
@@ -233,7 +237,7 @@ The workspace has six crates:
 | `motabhai-build` | Artifacts, incremental builds, build state, stylesheets, Tailwind, thumbnails |
 | `motabhai-server` | Dev server, file watching, live reload, the admin UI |
 | `motabhai-deploy` | Deploy targets: GitHub Pages, rsync, S3 |
-| `motabhai` | The command-line binary and the starter site |
+| `motabhai` | The command-line binary, the starter site and the themes it ships with |
 
 All behaviour is specified as Gherkin scenarios in [`features/`](features/)
 and run with [cucumber-rs](https://github.com/cucumber-rs/cucumber). New

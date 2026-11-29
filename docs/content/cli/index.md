@@ -50,7 +50,7 @@ in `themes/`, a `.gitignore`, a `[deploy.github-pages]` target and a
 GitHub Actions workflow in `.github/workflows/deploy.yml`. The site is
 named after the directory. The directory may exist if it is empty;
 otherwise the command fails with `motabhai::new::not_empty` and writes
-nothing.
+nothing. `new` makes a project, so `--project` has no effect on it.
 
 | Option | Meaning |
 |---|---|
@@ -71,6 +71,14 @@ ok: My Site (/home/me/mysite/motabhai.toml)
 3 models, 7 records (1 hidden), 1 attachment
 ```
 
+A site with flow blocks or more than one language has them in the
+summary too:
+
+```
+3 models, 2 flow blocks, 6 records in 2 languages (0 hidden), 1 attachment
+```
+
+Each record is counted once, however many languages it is written in.
 Template errors are only found by a build.
 
 ## motabhai build
@@ -82,11 +90,17 @@ motabhai build [-o DIR]
 Runs the `before_build` hooks, builds the site, then runs the `after_build`
 hooks. The build is incremental: it redoes only the outputs whose inputs
 changed since the last build into the same directory, and removes outputs
-whose source is gone.
+whose source is gone. It prints what the output holds and how much of it
+was redone, with redirects, thumbnails and removed files counted too when
+there are any:
+
+```
+built 7 pages, 0 attachments and 1 asset into public (8 rebuilt)
+```
 
 | Option | Meaning |
 |---|---|
-| `-o`, `--output <DIR>` | The output directory. Defaults to `public` in the project root. |
+| `-o`, `--output <DIR>` | The output directory. Defaults to `public` in the project root. A relative path is relative to the current directory, not the project. |
 
 The output directory cannot be the project root, a directory above it, or
 a source directory such as `content/` or anything inside one
@@ -100,14 +114,22 @@ motabhai serve [--port PORT] [--host ADDRESS] [-o DIR]
 ```
 
 Builds the site, serves it, rebuilds when files change and reloads the
-browser, and serves the admin UI at `/admin/`. Hooks are not run. See
-[Dev server and admin UI](/dev-server).
+browser, and serves the admin UI at `/admin/`. Hooks are not run. The
+site is served under its base path, the path of `url` in `motabhai.toml`.
+See [Dev server and admin UI](/dev-server).
+
+It prints where it listens:
+
+```
+serving at http://127.0.0.1:5000/
+admin at http://127.0.0.1:5000/admin/
+```
 
 | Option | Meaning |
 |---|---|
 | `--port <PORT>` | The port to listen on. `0` picks a free one. Default `5000`. |
-| `--host <ADDRESS>` | The address to listen on. Default `127.0.0.1`, so only this machine can connect. The admin UI is only served on a loopback address. |
-| `-o`, `--output <DIR>` | The directory to build into and serve. Defaults to `public` in the project root. |
+| `--host <ADDRESS>` | The IP address to listen on. Default `127.0.0.1`, so only this machine can connect. The admin UI is only served on a loopback address. |
+| `-o`, `--output <DIR>` | The directory to build into and serve. Defaults to `public` in the project root. It must be as safe to empty as the output of `motabhai build`. |
 
 ## motabhai deploy
 
@@ -117,7 +139,12 @@ motabhai deploy [TARGET] [-o DIR]
 
 Builds the site as `motabhai build` does, hooks included, then deploys the
 output to the `[deploy.TARGET]` table of `motabhai.toml`. `TARGET` can be
-left out when there is exactly one target. See [Deploying](/deploy).
+left out when there is exactly one target; with none or several the
+command fails with `motabhai::deploy::no_target`. A name that is not a
+target (`motabhai::deploy::unknown_target`) and missing S3 credentials
+(`motabhai::deploy::credentials`) are reported before anything is built.
+On success it prints `deployed to TARGET:` and what was published. See
+[Deploying](/deploy).
 
 | Option | Meaning |
 |---|---|
@@ -142,7 +169,7 @@ source directory is never removed.
 
 | Variable | Used by |
 |---|---|
-| `MOTABHAI_CACHE_DIR` | The per-user cache, where downloaded Tailwind executables are kept. |
+| `MOTABHAI_CACHE_DIR` | The per-user cache, where downloaded Tailwind executables are kept. By default it is `~/Library/Caches/motabhai` on macOS, `$XDG_CACHE_HOME/motabhai` or `~/.cache/motabhai` on Linux, and `%LOCALAPPDATA%\motabhai` on Windows. |
 | `MOTABHAI_TAILWIND_MIRROR` | Where Tailwind executables are downloaded from, in place of Tailwind's GitHub releases. |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | Credentials for `s3` deploy targets. |
 

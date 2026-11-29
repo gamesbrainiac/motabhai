@@ -92,6 +92,7 @@ A complete example:
 name = "My Site"
 url = "https://user.github.io/my-site/"
 language = "en"
+theme = "plain"
 
 [css]
 browsers = ["defaults", "safari >= 15"]
@@ -123,10 +124,10 @@ after_build = ["npx pagefind --site \"$MOTABHAI_OUTPUT\""]
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `name` | string | required | The site name, shown in templates as `config.name`. Must not be empty. |
-| `url` | string | none | The absolute `http` or `https` URL the site is published at. A trailing `/` is added if missing. It may not have a query or fragment. |
-| `language` | string | `"en"` | The primary language of the content, as a language tag such as `en`, `pt-BR` or `zh-Hant-TW`. |
-| `theme` | string | none | The [theme](/themes) in use: the name of a directory of `themes/`. Without it the site uses only its own `templates/` and `assets/`. |
+| `name` | string | required | The site name, shown in templates as `config.name`. Must not be empty (`motabhai::config::empty_name`). |
+| `url` | string | none | The absolute `http` or `https` URL the site is published at. A trailing `/` is added if missing. It may not have a query or fragment (`motabhai::config::invalid_url`). |
+| `language` | string | `"en"` | The primary language of the content, as a language tag such as `en`, `pt-BR` or `zh-Hant-TW` (`motabhai::config::invalid_language` otherwise). |
+| `theme` | string | none | The [theme](/themes) in use: the name of a directory of `themes/`. Without it the site uses only its own `templates/` and `assets/`. A name is letters, digits, `-`, `_` and `.`, and does not start with a `.` (`motabhai::config::invalid_theme`); a theme that is not installed is `motabhai::config::unknown_theme`. The admin's "Themes" page rewrites this key. |
 
 `url` matters in three ways:
 
@@ -147,7 +148,7 @@ How stylesheets in `assets/` are processed. See
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `browsers` | list of strings | `["defaults"]` | [Browserslist](https://browsersl.ist) queries naming the browsers to support. Vendor prefixes are added, and newer syntax such as nesting is rewritten, for exactly these. The list must not be empty. |
+| `browsers` | list of strings | `["defaults"]` | [Browserslist](https://browsersl.ist) queries naming the browsers to support. Vendor prefixes are added, and newer syntax such as nesting is rewritten, for exactly these. The list must not be empty, and each entry must be a query Browserslist knows (`motabhai::config::invalid_browsers`). |
 | `minify` | boolean | `true` | Whether stylesheets are minified. |
 | `fingerprint` | boolean | `true` | Whether built stylesheets get a hash of their content in their file name, such as `css/main.3f2a9c1b.css`. |
 
@@ -158,18 +159,19 @@ Present only for sites that use Tailwind CSS. See
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `version` | string | required | The pinned Tailwind CSS version, an exact 4.x version such as `"4.3.5"`. Ranges, `latest` and version 3 are refused. |
-| `input` | string | `"css/main.css"` | The stylesheet Tailwind compiles, as a `.css` path inside `assets/`. |
+| `version` | string | required | The pinned Tailwind CSS version: an exact version of Tailwind CSS 4 or later, such as `"4.3.5"`, or a pre-release such as `"4.0.0-beta.3"`. Ranges, `latest` and version 3 are refused (`motabhai::config::invalid_tailwind_version`). |
+| `input` | string | `"css/main.css"` | The stylesheet Tailwind compiles, as a `.css` path inside `assets/` (`motabhai::config::invalid_tailwind_input` otherwise). If the site's `assets/` has no such file, the theme's is compiled. |
 
 ### `[alternatives.<code>]`
 
-One table per language of the content. The table name is the language tag.
+One table per language of the content. The table name is the language tag
+(`motabhai::config::invalid_language` if it is not one).
 See [Translations](/translations).
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `name` | string | the code | The language's name, for a language switcher, such as `"Deutsch"`. |
-| `url_prefix` | string | `/` for the primary language, `/<code>/` otherwise | The URL path the language is served under. It starts and ends with `/`. Two languages cannot share one. |
+| `url_prefix` | string | `/` for the primary language, `/<code>/` otherwise | The URL path the language is served under. It starts and ends with `/` (`motabhai::config::invalid_url_prefix`). Two languages cannot share one (`motabhai::config::duplicate_url_prefix`). |
 
 The primary language is `project.language`. It may have a table too, to
 give it a name or move it under a prefix.
@@ -182,11 +184,48 @@ give it a name or move it under a prefix.
 
 ### `[deploy.<name>]`
 
-One table per place the site is published to, with a `type` of
-`github-pages`, `rsync` or `s3` and that type's settings. They are
-described in [Deploying](/deploy).
+One table per place the site is published to. The table's name is the
+target `motabhai deploy <name>` takes, and its `type` is `github-pages`,
+`rsync` or `s3` (`motabhai::config::invalid_deploy_type` otherwise). Each
+type takes only its own keys (`motabhai::config::invalid_deploy_key`).
+[Deploying](/deploy) describes what each type does.
+
+`type = "github-pages"`:
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `remote` | string | `"origin"` | A remote of the project's git repository, or a repository URL or path. |
+| `branch` | string | `"gh-pages"` | The branch to commit to. |
+| `cname` | string | none | A custom domain, such as `"www.example.com"` without `https://`, written to a `CNAME` file. |
+
+`type = "rsync"`:
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `target` | string | required | The destination, such as `"me@example.com:/var/www/site"` or a local directory. |
+| `delete` | boolean | `true` | Whether files the output no longer has are removed from the destination. |
+| `args` | list of strings | `[]` | Further arguments for `rsync`. |
+
+`type = "s3"`:
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `bucket` | string | required | The bucket's name. |
+| `region` | string | `"us-east-1"` | The bucket's region. |
+| `endpoint` | string | none | The `http` or `https` URL of a service other than Amazon S3 with the same API. The bucket is then addressed by path. |
+| `prefix` | string | none | The start of every key, to keep the site in part of the bucket. Slashes at its start and end are optional. |
+| `delete` | boolean | `true` | Whether objects under the prefix that the output no longer has are deleted. |
+
+A missing `target` or `bucket` is `motabhai::config::missing_deploy_key`,
+and a value that is empty or malformed is
+`motabhai::config::invalid_deploy_value`.
 
 ### `[hooks]`
 
-`before_build` and `after_build`, lists of shell commands run around
-`motabhai build` and `motabhai deploy`. See [Build hooks](/hooks).
+Shell commands run around `motabhai build` and `motabhai deploy`, but not
+by `motabhai serve`. See [Build hooks](/hooks).
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `before_build` | list of strings | `[]` | Commands run in order before the site is built. |
+| `after_build` | list of strings | `[]` | Commands run in order after the site is built. |

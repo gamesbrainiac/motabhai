@@ -5,6 +5,14 @@ decisions of phases 2 to 6 still hold and are pinned by scenarios; the
 phase 6 handover (writing records back, the admin UI) is in the git history
 of this file (`a811c70`), and phase 5's in `efca259`.
 
+**Since this was written** (2026-11-29, after 0.1.0; see "Unreleased" in
+`CHANGELOG.md`): themes (`themes/`, `theme` in `[project]`,
+`crates/motabhai/themes/` with `plain` and `engineering-fantasy`,
+`motabhai new --theme`, the admin's "Themes" and "New" pages,
+`features/themes.feature`), and a projects page and tag pages in the
+starter, whose templates and stylesheet moved into the plain theme. The
+suite is now 31 features with 780 scenarios; the unit tests are unchanged.
+
 ## State of the repo
 
 ```

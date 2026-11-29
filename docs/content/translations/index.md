@@ -67,10 +67,13 @@ Rules for translations:
 
 - A translation cannot set `_model`
   (`motabhai::content::alternative_model`), and has no required fields of
-  its own.
+  its own. The fields it does set are checked against the model like any
+  content.
 - `_slug`, `_template`, `_hidden`, `_discoverable` and `_redirect_from` may
-  differ per language. `_hidden` and `_discoverable` fall back to the
-  primary's own setting; `_redirect_from` does not.
+  differ per language. Each falls back to what the primary page set, except
+  `_redirect_from`: a translation redirects only from the URLs it lists
+  itself.
+- A translation with `_hidden = true` hides the page in that language only.
 - A file for a language the config does not have, or for the primary
   language, is `motabhai::content::unknown_alternative`.
 - Attachments are shared: they are copied beside the page in every
@@ -97,7 +100,8 @@ Templates see the language of the page being rendered:
 
 - `this._alt` is the page's language code.
 - `site.get`, `site.query` and `site.root` find pages in the page's
-  language. `site.get("/about", "en")` reaches another one.
+  language. `site.get("/about", "en")` reaches another one; a language the
+  site does not have is `motabhai::template::invalid_query`.
 - `"/about"|url`, and links in Markdown, lead to the page in the same
   language: `/de/about/` on a German page.
 - `config.alternatives` lists every language with `code`, `name`,
