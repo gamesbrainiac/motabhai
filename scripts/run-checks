@@ -1,0 +1,12 @@
+#!/bin/sh
+# The project's checks, run in an environment that already has the toolchain
+# (Rust with rustfmt and clippy). `scripts/check` runs this in a Podman
+# container, and `.woodpecker.yaml` runs it in CI. Set
+# RUSTFLAGS="-D warnings" and RUSTDOCFLAGS="-D warnings" to fail on warnings,
+# as both of them do.
+set -eux
+
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked
+cargo test --workspace --locked
+cargo doc -p motabhai-core -p motabhai-render -p motabhai-build -p motabhai-server --no-deps --locked

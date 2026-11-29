@@ -1,0 +1,22 @@
+# CI on Codeberg's Woodpecker (https://ci.codeberg.org): the same checks as
+# `scripts/check`, in the same toolchain image as `container/Containerfile`.
+
+when:
+  - event: [push, pull_request, manual]
+
+steps:
+  - name: check
+    # The workspace's minimum Rust version; keep in step with
+    # `rust-version` in Cargo.toml and `container/Containerfile`.
+    image: docker.io/library/rust:1.100.0-slim-trixie
+    environment:
+      CARGO_TERM_COLOR: always
+      RUSTFLAGS: -D warnings
+      RUSTDOCFLAGS: -D warnings
+      # No debug info: it is most of the memory linking takes and most of
+      # target/, and CI never runs a debugger.
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    commands:
+      - rustup component add rustfmt clippy
+      - sh scripts/run-checks

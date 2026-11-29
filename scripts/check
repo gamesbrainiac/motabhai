@@ -1,7 +1,7 @@
 #!/bin/sh
-# Runs the project's checks in a Linux container with Podman: formatting,
-# clippy, every test (unit tests and the BDD scenarios) and the docs, all
-# with warnings as errors.
+# Runs the project's checks (scripts/run-checks) in a Linux container with
+# Podman: formatting, clippy, every test (unit tests and the BDD scenarios)
+# and the docs, all with warnings as errors. CI runs the same script.
 #
 #   scripts/check                      # every check
 #   scripts/check cargo test --test bdd -- --name slug   # any command
@@ -20,13 +20,7 @@ image=localhost/motabhai-check
 podman build --quiet --tag "$image" "$root/container" >/dev/null
 
 if [ "$#" -eq 0 ]; then
-    set -- sh -c '
-        set -ex
-        cargo fmt --all --check
-        cargo clippy --workspace --all-targets --locked
-        cargo test --workspace --locked
-        cargo doc -p motabhai-core -p motabhai-render -p motabhai-build -p motabhai-server --no-deps --locked
-    '
+    set -- sh scripts/run-checks
 fi
 
 tty=
