@@ -1,0 +1,18 @@
+{% extends "layout.html" %}
+{% block body %}
+<article class="prose">
+  <h1>{{ this.title }}</h1>
+  <p class="post-meta">
+    <time datetime="{{ this.pub_date }}">{{ this.pub_date|dateformat("%B %-d, %Y") }}</time>
+    {%- for tag in this.tags %}
+    <span class="badge">{{ tag }}</span>
+    {%- endfor %}
+  </p>
+  <hr>
+  {{ this.body }}
+</article>
+<nav class="post-nav">
+  {% if this.next %}<a class="button" href="{{ this.next|url }}">← {{ this.next.title }}</a>{% else %}<span></span>{% endif %}
+  {% if this.prev %}<a class="button" href="{{ this.prev|url }}">{{ this.prev.title }} →</a>{% endif %}
+</nav>
+{% endblock %}

@@ -90,6 +90,53 @@ const TAILWIND_FILES: &[(&str, &str)] = &[
     ),
 ];
 
+/// A look for the starter site, chosen with `--theme`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub enum Theme {
+    /// A sidebar beside the content, post cards, and the latest posts on
+    /// the home page, in coral, navy and cream.
+    Coral,
+}
+
+impl Theme {
+    /// The theme's files: those with a path in [`FILES`] replace them, and
+    /// the rest are added.
+    fn files(self) -> &'static [(&'static str, &'static str)] {
+        match self {
+            Self::Coral => CORAL_FILES,
+        }
+    }
+}
+
+/// The files of `--theme coral`. They live in
+/// `crates/motabhai/starter-coral/`.
+const CORAL_FILES: &[(&str, &str)] = &[
+    (
+        "assets/css/main.css",
+        include_str!("../starter-coral/assets/css/main.css"),
+    ),
+    (
+        "templates/layout.html",
+        include_str!("../starter-coral/templates/layout.html"),
+    ),
+    (
+        "templates/page.html",
+        include_str!("../starter-coral/templates/page.html"),
+    ),
+    (
+        "templates/blog.html",
+        include_str!("../starter-coral/templates/blog.html"),
+    ),
+    (
+        "templates/blog-post.html",
+        include_str!("../starter-coral/templates/blog-post.html"),
+    ),
+    (
+        "templates/card.html",
+        include_str!("../starter-coral/templates/card.html"),
+    ),
+];
+
 /// The placeholder in `motabhai.toml` replaced by the quoted site name.
 const NAME_PLACEHOLDER: &str = "__SITE_NAME__";
 
@@ -107,8 +154,9 @@ pub const TAILWIND_VERSION: &str = "4.3.5";
 
 /// Writes the starter site to `dir`, which must not exist or be empty. The
 /// site is named after the directory. With `tailwind`, it is styled with
-/// Tailwind CSS instead of a plain stylesheet.
-pub fn create(dir: &Path, tailwind: bool) -> miette::Result<()> {
+/// Tailwind CSS instead of a plain stylesheet; with a `theme`, it has that
+/// theme's templates and stylesheet.
+pub fn create(dir: &Path, tailwind: bool, theme: Option<Theme>) -> miette::Result<()> {
     let not_empty = dir.exists()
         && (!dir.is_dir()
             || std::fs::read_dir(dir)
@@ -125,10 +173,18 @@ pub fn create(dir: &Path, tailwind: bool) -> miette::Result<()> {
     let name = absolute
         .file_name()
         .map_or_else(|| "My site".into(), |n| n.to_string_lossy());
-    for (path, text) in FILES {
-        let text = TAILWIND_FILES
+    let replacements = match theme {
+        Some(theme) => theme.files(),
+        None if tailwind => TAILWIND_FILES,
+        None => &[],
+    };
+    let added = replacements
+        .iter()
+        .filter(|(path, _)| FILES.iter().all(|(p, _)| p != path));
+    for (path, text) in FILES.iter().chain(added) {
+        let text = replacements
             .iter()
-            .find(|(p, _)| tailwind && p == path)
+            .find(|(p, _)| p == path)
             .map_or(*text, |(_, t)| t);
         let path = dir.join(path);
         if let Some(parent) = path.parent() {

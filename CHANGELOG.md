@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `motabhai new --theme coral` creates the starter site with the coral
+  theme: a sidebar beside the content, post cards, and the latest posts on
+  the home page. It follows the system's light or dark setting, and a
+  button in the sidebar switches between them. Code has line numbers,
+  which a button on each block turns off, beside one that copies the code.
 - The admin bar has "New": a page with a shortcut for each page whose model
   names its children's model ("New Blog post" in a blog), and a choice of
   parent for a page anywhere else. Each row of the tree has a "+" that adds
