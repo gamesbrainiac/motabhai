@@ -95,6 +95,20 @@ Feature: Markdown
       Then the result contains "<pre style="
       And the result contains ">fn </span>"
 
+    Scenario: Highlighted code has a light and a dark colour for each token
+      Given the file "content/post/index.md":
+        """
+        ```rust
+        fn main() {}
+        ```
+        """
+      When the record "/post" is rendered with:
+        """
+        {{ this.body }}
+        """
+      Then the result contains "background-color:light-dark(#ffffff,#2b303b)"
+      And the result contains '<span style="font-weight:bold;color:light-dark(#a71d5d,#b48ead);">fn </span>'
+
     Scenario: Code in an unknown language is escaped and left plain
       Given the file "content/post/index.md":
         """

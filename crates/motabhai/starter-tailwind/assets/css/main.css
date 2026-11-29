@@ -3,6 +3,12 @@
 /* Styles for the HTML that Markdown produces, which has no classes. Class
    names in templates and content work as usual. */
 @layer base {
+  /* Also picks the colours of highlighted code, which has a light and a
+     dark colour for each token. */
+  :root {
+    color-scheme: light dark;
+  }
+
   h1 {
     @apply mb-6 text-3xl font-bold tracking-tight;
   }

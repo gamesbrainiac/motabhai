@@ -26,7 +26,9 @@ browser-based admin UI.
   `bag()`. Queries chain, as in
   `this.children.filter(tags__contains="rust").order_by("-pub_date").limit(5)`.
 - **Markdown.** Rendering uses pulldown-cmark, with syntax highlighting and
-  relative links that resolve to the right URLs.
+  relative links that resolve to the right URLs. Highlighted code has a
+  light and a dark colour for each token and follows the page's
+  `color-scheme`, with no stylesheet needed.
 - **Base paths.** A site served from a subdirectory such as `/repo/` links
   correctly, because the base path comes from the configured `url`.
 - **Incremental builds.** Each output records what it read. The next build

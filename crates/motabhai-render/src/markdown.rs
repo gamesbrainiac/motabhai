@@ -1,14 +1,19 @@
 //! Markdown to HTML, with highlighted code and resolved links.
 
+use std::fmt::Write as _;
 use std::sync::OnceLock;
 
 use pulldown_cmark::{CodeBlockKind, CowStr, Event, Options, Parser, Tag, TagEnd};
-use syntect::highlighting::{Theme, ThemeSet};
-use syntect::parsing::SyntaxSet;
+use syntect::easy::ScopeRangeIterator;
+use syntect::highlighting::{Color, FontStyle, Highlighter, Style, Theme, ThemeSet};
+use syntect::parsing::{ParseState, ScopeStack, SyntaxReference, SyntaxSet};
+use syntect::util::LinesWithEndings;
 
-/// The theme for highlighted code. Its colours are inlined, so highlighted
-/// code needs no stylesheet.
-const THEME: &str = "InspiredGitHub";
+/// The themes for highlighted code in a light and in a dark colour scheme.
+/// Each colour is inlined as `light-dark(light, dark)`, so highlighted code
+/// needs no stylesheet and follows the page's `color-scheme`.
+const LIGHT_THEME: &str = "InspiredGitHub";
+const DARK_THEME: &str = "base16-ocean.dark";
 
 /// Renders Markdown to HTML. `resolve` rewrites every link and image target.
 pub(crate) fn to_html(source: &str, resolve: &dyn Fn(&str) -> String) -> String {
@@ -77,14 +82,92 @@ fn highlightable(info: &str) -> Option<&'static syntect::parsing::SyntaxReferenc
 
 fn highlight(info: &str, code: &str) -> String {
     let syntax = highlightable(info).unwrap_or_else(|| syntaxes().find_syntax_plain_text());
-    syntect::html::highlighted_html_for_string(code, syntaxes(), syntax, theme()).unwrap_or_else(
-        |_| {
-            format!(
-                "<pre><code>{}</code></pre>",
-                crate::filters::escape_html(code)
-            )
-        },
-    )
+    highlighted_html(code, syntax).unwrap_or_else(|_| {
+        format!(
+            "<pre><code>{}</code></pre>",
+            crate::filters::escape_html(code)
+        )
+    })
+}
+
+/// Highlights `code` once, styling every token with both themes.
+fn highlighted_html(code: &str, syntax: &SyntaxReference) -> Result<String, syntect::Error> {
+    let (light, dark) = themes();
+    let (light_hl, dark_hl) = (Highlighter::new(light), Highlighter::new(dark));
+    let background = |theme: &Theme| theme.settings.background.unwrap_or(Color::WHITE);
+    let foreground = |theme: &Theme| theme.settings.foreground.unwrap_or(Color::BLACK);
+    let mut html = format!(
+        "<pre style=\"background-color:{bg};background-color:light-dark({bg},{dark_bg});\
+         color:{fg};color:light-dark({fg},{dark_fg});\">\n",
+        bg = hex(background(light)),
+        dark_bg = hex(background(dark)),
+        fg = hex(foreground(light)),
+        dark_fg = hex(foreground(dark)),
+    );
+    let mut state = ParseState::new(syntax);
+    let mut stack = ScopeStack::new();
+    // The text waiting to be written, and its light and dark styles.
+    let mut pending: Option<(Style, Style, String)> = None;
+    for line in LinesWithEndings::from(code) {
+        let ops = state.parse_line(line, syntaxes())?;
+        for (range, op) in ScopeRangeIterator::new(&ops, line) {
+            let text = &line[range];
+            stack.apply(op)?;
+            if text.is_empty() {
+                continue;
+            }
+            let styles = (
+                light_hl.style_for_stack(stack.as_slice()),
+                dark_hl.style_for_stack(stack.as_slice()),
+            );
+            match &mut pending {
+                // Whitespace shows no colour, so it joins the run before it.
+                Some((l, d, buffer)) if (*l, *d) == styles || text.trim().is_empty() => {
+                    buffer.push_str(text);
+                }
+                _ => {
+                    if let Some(token) = pending.take() {
+                        push_span(&mut html, token);
+                    }
+                    pending = Some((styles.0, styles.1, text.to_owned()));
+                }
+            }
+        }
+    }
+    if let Some(token) = pending {
+        push_span(&mut html, token);
+    }
+    html.push_str("</pre>\n");
+    Ok(html)
+}
+
+/// Writes one run of text with its colour for each scheme. Weight, slant
+/// and underline come from the light theme, as CSS cannot switch them by
+/// scheme without a stylesheet.
+fn push_span(html: &mut String, (light, dark, text): (Style, Style, String)) {
+    html.push_str("<span style=\"");
+    let font = light.font_style;
+    if font.contains(FontStyle::BOLD) {
+        html.push_str("font-weight:bold;");
+    }
+    if font.contains(FontStyle::ITALIC) {
+        html.push_str("font-style:italic;");
+    }
+    if font.contains(FontStyle::UNDERLINE) {
+        html.push_str("text-decoration:underline;");
+    }
+    let _ = write!(
+        html,
+        "color:light-dark({},{});\">",
+        hex(light.foreground),
+        hex(dark.foreground)
+    );
+    html.push_str(&crate::filters::escape_html(&text));
+    html.push_str("</span>");
+}
+
+fn hex(color: Color) -> String {
+    format!("#{:02x}{:02x}{:02x}", color.r, color.g, color.b)
 }
 
 fn syntaxes() -> &'static SyntaxSet {
@@ -92,10 +175,14 @@ fn syntaxes() -> &'static SyntaxSet {
     SYNTAXES.get_or_init(SyntaxSet::load_defaults_newlines)
 }
 
-fn theme() -> &'static Theme {
-    static THEME_CELL: OnceLock<Theme> = OnceLock::new();
-    THEME_CELL.get_or_init(|| {
+/// The light and the dark theme.
+fn themes() -> &'static (Theme, Theme) {
+    static THEMES: OnceLock<(Theme, Theme)> = OnceLock::new();
+    THEMES.get_or_init(|| {
         let mut themes = ThemeSet::load_defaults().themes;
-        themes.remove(THEME).unwrap_or_default()
+        (
+            themes.remove(LIGHT_THEME).unwrap_or_default(),
+            themes.remove(DARK_THEME).unwrap_or_default(),
+        )
     })
 }

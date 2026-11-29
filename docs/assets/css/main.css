@@ -260,9 +260,8 @@ a {
   margin-top: 0.2rem;
 }
 
-/* Code. Highlighted blocks carry inline colours from syntect's
-   InspiredGitHub theme, which is a light theme; in dark mode they are
-   inverted, which keeps the hues readable on a dark background. */
+/* Code. Highlighted blocks carry an inline light and dark colour for each
+   token, and `color-scheme` on the root picks between them. */
 
 code,
 pre {
@@ -286,17 +285,6 @@ pre {
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--code-bg);
-}
-
-pre[style] {
-  background: #f6f8fa !important;
-}
-
-@media (prefers-color-scheme: dark) {
-  pre[style] {
-    filter: invert(1) hue-rotate(180deg);
-    border-color: #c2bbb2;
-  }
 }
 
 /* The home page */
