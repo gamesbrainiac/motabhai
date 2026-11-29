@@ -25,7 +25,52 @@ pub const CONFIG_FILE: &str = "motabhai.toml";
 pub struct Config {
     /// The `[project]` table.
     pub project: ProjectConfig,
+    /// The `[css]` table: how stylesheets in `assets/` are processed.
+    pub css: CssConfig,
+    /// The `[tailwind]` table, if the site uses Tailwind CSS.
+    pub tailwind: Option<TailwindConfig>,
 }
+
+/// The `[css]` table of `motabhai.toml`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct CssConfig {
+    /// [Browserslist](https://browsersl.ist) queries naming the browsers to
+    /// support. Stylesheets get vendor prefixes, and newer syntax such as
+    /// nesting is rewritten, for exactly these browsers.
+    pub browsers: Vec<String>,
+    /// Whether stylesheets are minified.
+    pub minify: bool,
+    /// Whether built stylesheets get a hash of their content in their name,
+    /// such as `css/main.3f2a9c1b.css`, so browsers can cache them forever.
+    pub fingerprint: bool,
+}
+
+impl Default for CssConfig {
+    fn default() -> Self {
+        Self {
+            browsers: vec![DEFAULT_BROWSERS.to_owned()],
+            minify: true,
+            fingerprint: true,
+        }
+    }
+}
+
+/// The default for `css.browsers`: Browserslist's own default set.
+pub const DEFAULT_BROWSERS: &str = "defaults";
+
+/// The `[tailwind]` table of `motabhai.toml`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct TailwindConfig {
+    /// The pinned Tailwind CSS version, such as `4.3.5`.
+    pub version: String,
+    /// The stylesheet Tailwind compiles, as a path in `assets/`.
+    pub input: String,
+}
+
+/// The default for `tailwind.input`.
+pub const DEFAULT_TAILWIND_INPUT: &str = "css/main.css";
 
 /// The `[project]` table of `motabhai.toml`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,6 +103,23 @@ pub const DEFAULT_LANGUAGE: &str = "en";
 #[serde(deny_unknown_fields)]
 struct RawConfig {
     project: RawProject,
+    css: Option<RawCss>,
+    tailwind: Option<RawTailwind>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawCss {
+    browsers: Option<Spanned<Vec<Spanned<String>>>>,
+    minify: Option<bool>,
+    fingerprint: Option<bool>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawTailwind {
+    version: Spanned<String>,
+    input: Option<Spanned<String>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -136,6 +198,13 @@ fn validate(file: &SourceFile, raw: RawConfig) -> Result<Config> {
         }
     };
 
+    let css = raw.css.map_or_else(CssConfig::default, |css| {
+        validate_css(file, css, &mut errors)
+    });
+    let tailwind = raw
+        .tailwind
+        .map(|tailwind| validate_tailwind(file, tailwind, &mut errors));
+
     Error::from_many(errors)?;
     Ok(Config {
         project: ProjectConfig {
@@ -143,7 +212,122 @@ fn validate(file: &SourceFile, raw: RawConfig) -> Result<Config> {
             url,
             language,
         },
+        css,
+        tailwind,
     })
+}
+
+fn validate_css(file: &SourceFile, raw: RawCss, errors: &mut Vec<Error>) -> CssConfig {
+    let defaults = CssConfig::default();
+    let browsers = match raw.browsers {
+        None => defaults.browsers,
+        Some(list) if list.get_ref().is_empty() => {
+            errors.push(
+                file.error(
+                    "motabhai::config::invalid_browsers",
+                    Some(list.span()),
+                    "`css.browsers` must name at least one query",
+                )
+                .with_help("use `[\"defaults\"]` for Browserslist's default browsers")
+                .into(),
+            );
+            Vec::new()
+        }
+        Some(list) => {
+            let list = list.into_inner();
+            for query in &list {
+                if let Err(e) =
+                    browserslist::resolve([query.get_ref()], &browserslist::Opts::default())
+                {
+                    errors.push(
+                        file.error(
+                            "motabhai::config::invalid_browsers",
+                            Some(query.span()),
+                            format!("`{}` is not a Browserslist query: {e}", query.get_ref()),
+                        )
+                        .with_help("see https://browsersl.ist for the query syntax")
+                        .into(),
+                    );
+                }
+            }
+            list.into_iter().map(Spanned::into_inner).collect()
+        }
+    };
+    CssConfig {
+        browsers,
+        minify: raw.minify.unwrap_or(defaults.minify),
+        fingerprint: raw.fingerprint.unwrap_or(defaults.fingerprint),
+    }
+}
+
+fn validate_tailwind(
+    file: &SourceFile,
+    raw: RawTailwind,
+    errors: &mut Vec<Error>,
+) -> TailwindConfig {
+    let version = raw.version.get_ref().trim();
+    if let Err(problem) = check_tailwind_version(version) {
+        errors.push(
+            file.error(
+                "motabhai::config::invalid_tailwind_version",
+                Some(raw.version.span()),
+                format!("`tailwind.version` is not a Tailwind CSS version: {version:?}"),
+            )
+            .with_label(problem)
+            .with_help("pin an exact release such as `4.3.5`")
+            .into(),
+        );
+    }
+    let input = match raw.input {
+        None => DEFAULT_TAILWIND_INPUT.to_owned(),
+        Some(input) => {
+            let path = input.get_ref().trim_start_matches('/');
+            // Stylesheets are `.css` files, exactly as the build sorts them.
+            #[allow(clippy::case_sensitive_file_extension_comparisons)]
+            let bad = !path.ends_with(".css")
+                || path.contains('\\')
+                || path.split('/').any(|s| matches!(s, "" | "." | ".."));
+            if bad {
+                errors.push(
+                    file.error(
+                        "motabhai::config::invalid_tailwind_input",
+                        Some(input.span()),
+                        format!(
+                            "`tailwind.input` is not a stylesheet in `assets/`: {:?}",
+                            input.get_ref()
+                        ),
+                    )
+                    .with_help("give a `.css` file's path inside `assets/`, such as `css/main.css`")
+                    .into(),
+                );
+            }
+            path.to_owned()
+        }
+    };
+    TailwindConfig {
+        version: version.to_owned(),
+        input,
+    }
+}
+
+/// Checks for an exact version, `4.3.5` or a pre-release such as
+/// `4.0.0-beta.3`, of Tailwind CSS 4 or later.
+fn check_tailwind_version(version: &str) -> std::result::Result<(), &'static str> {
+    let (release, pre) = version.split_once('-').unwrap_or((version, ""));
+    let parts: Vec<&str> = release.split('.').collect();
+    let numeric = |p: &&str| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit());
+    if parts.len() != 3 || !parts.iter().all(numeric) {
+        return Err("expected an exact version such as `4.3.5`");
+    }
+    if version.contains('-')
+        && (pre.is_empty() || !pre.chars().all(|c| c.is_ascii_alphanumeric() || c == '.'))
+    {
+        return Err("the pre-release part is not valid");
+    }
+    if parts[0].parse::<u32>().unwrap_or(0) < 4 {
+        return Err("motabhai needs Tailwind CSS 4 or later");
+    }
+    Ok(())
 }
 
 /// Checks a site URL and returns it with a trailing slash.

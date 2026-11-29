@@ -19,7 +19,7 @@ mod record;
 /// so other crates use the same version.
 pub use jiff;
 
-pub use config::{CONFIG_FILE, Config, ProjectConfig};
+pub use config::{CONFIG_FILE, Config, CssConfig, ProjectConfig, TailwindConfig};
 pub use db::{Attachment, Database, Record, Resolved};
 pub use error::{Error, Result, SourceDiagnostic, SourceFile};
 pub use field::{Field, FieldType, Value};

@@ -22,9 +22,9 @@ Feature: motabhai serve
       title = "Home"
       +++
       """
-    And the file "assets/css/main.css":
+    And the file "assets/js/site.js":
       """
-      body { margin: 0 }
+      console.log("hello");
       """
 
   Rule: The output directory is served
@@ -40,10 +40,10 @@ Feature: motabhai serve
 
     Scenario: Other files are served as they are
       When the server is started in the site
-      And I request "/css/main.css"
+      And I request "/js/site.js"
       Then the response status is 200
-      And the response header "content-type" is "text/css; charset=utf-8"
-      And the response is a copy of "assets/css/main.css"
+      And the response header "content-type" is "text/javascript; charset=utf-8"
+      And the response is a copy of "assets/js/site.js"
 
     Scenario: A missing page is not found, and still reloads
       When the server is started in the site
@@ -167,3 +167,49 @@ Feature: motabhai serve
       When I request "/"
       Then the response contains "Fixed: Home"
       And the response does not contain "motabhai-error"
+
+  Rule: Tailwind CSS runs in watch mode
+
+    Background:
+      Given Tailwind CSS 4.3.5 is on the PATH
+      And the file "motabhai.toml":
+        """
+        [project]
+        name = "Tailwind"
+
+        [tailwind]
+        version = "4.3.5"
+        """
+      And the file "templates/page.html":
+        """
+        <link rel="stylesheet" href="{{ 'css/main.css'|asseturl }}">
+        <body class="font-bold">{{ this.title }}</body>
+        """
+      And the file "assets/css/main.css":
+        """
+        @import "tailwindcss";
+        """
+
+    Scenario: A new class in a template reaches the stylesheet
+      When the server is started in the site
+      Then the stylesheet linked from "/" soon contains ".font-bold"
+      When the file "templates/page.html" now contains:
+        """
+        <link rel="stylesheet" href="{{ 'css/main.css'|asseturl }}">
+        <body class="font-bold italic">{{ this.title }}</body>
+        """
+      Then the stylesheet linked from "/" soon contains ".italic"
+      And Tailwind CSS ran 1 time
+
+    Scenario: Without the pinned Tailwind, the error is shown over the page
+      Given the file "motabhai.toml":
+        """
+        [project]
+        name = "Tailwind"
+
+        [tailwind]
+        version = "4.2.0"
+        """
+      When the server is started in the site
+      And I request "/"
+      Then the response contains "motabhai::tailwind::unavailable"

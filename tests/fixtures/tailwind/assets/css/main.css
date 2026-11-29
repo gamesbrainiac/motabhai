@@ -1,0 +1,11 @@
+@import "tailwindcss";
+
+@theme {
+  --color-accent: #0969da;
+}
+
+body {
+  & h1 {
+    margin-top: 0;
+  }
+}

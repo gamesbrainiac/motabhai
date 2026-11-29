@@ -2,12 +2,14 @@
 
 mod build;
 mod cli;
+mod images;
 mod project;
 mod queries;
 mod records;
 mod render;
 pub mod serve;
 mod site;
+pub mod tailwind;
 
 use cucumber::gherkin::Step;
 use motabhai_core::Value;

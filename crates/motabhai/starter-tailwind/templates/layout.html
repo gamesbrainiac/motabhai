@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="{{ config.language }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ this.title }}{% endblock %} · {{ config.name }}</title>
+  <link rel="stylesheet" href="{{ '/css/main.css'|asseturl }}">
+</head>
+<body class="mx-auto max-w-2xl bg-white px-4 py-6 leading-relaxed text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+  <header class="mb-8 flex flex-wrap items-baseline justify-between gap-4">
+    <a class="font-semibold text-zinc-900 no-underline dark:text-zinc-100" href="{{ '/'|url }}">{{ config.name }}</a>
+    <nav class="flex gap-4">
+      {%- for item in bag("menu").items %}
+      <a href="{{ item.path|url }}"{% if item.path|url == this|url %} aria-current="page"{% endif %}>{{ item.label }}</a>
+      {%- endfor %}
+    </nav>
+  </header>
+  <main>
+    {% block body %}{% endblock %}
+  </main>
+</body>
+</html>

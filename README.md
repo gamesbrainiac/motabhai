@@ -8,9 +8,9 @@ A static CMS in the spirit of [Lektor](https://www.getlektor.com/), written
 in Rust. It is one binary with a build engine and a dev server, and a
 browser-based admin UI is planned.
 
-> **Status:** early development, version 0.0.0. Phases 0 to 3 of
+> **Status:** early development, version 0.0.0. Phases 0 to 4 of
 > [`PLAN.md`](PLAN.md) are done: the content model, rendering, incremental
-> builds and the dev server with live reload. Asset processing, flow
+> builds, the dev server with live reload, and the asset pipeline. Flow
 > blocks, translations, the admin UI and deployment are still to come.
 > Nothing is released yet, and formats may change.
 
@@ -32,6 +32,16 @@ browser-based admin UI is planned.
   is gone, so the output always matches a clean build.
 - **Dev server.** `motabhai serve` rebuilds when files change and reloads
   the browser. Build errors appear in the terminal and over the page.
+- **Stylesheets.** [Lightning CSS](https://lightningcss.dev) bundles
+  `@import`s, adds vendor prefixes and rewrites newer syntax for the
+  browsers you name, minifies, and puts a content hash in each stylesheet's
+  name. `asseturl` links to the hashed name.
+- **Tailwind CSS, if you want it.** A `[tailwind]` table pins a version.
+  motabhai finds `tailwindcss` on your PATH or downloads the pinned
+  standalone executable once, checks its checksum, and runs it in watch
+  mode under `motabhai serve`.
+- **Images.** Image attachments expose their size, format and EXIF data,
+  and `image.thumbnail(320)` makes a resized copy as part of the build.
 - **Errors.** Every error names its file, line and column and shows the
   source around it, and a build reports all of them at once.
 
@@ -54,8 +64,8 @@ but not built yet, in the given phase of [`PLAN.md`](PLAN.md).
 | Alternatives (translations) | ✅ | 🔜 phase 5 |
 | Pagination | ✅ | 🔜 phase 5 |
 | Feeds, sitemap and tag pages | Not built in; the docs show a hand-made sitemap | 🔜 phase 5 |
-| Image thumbnails and EXIF | ✅ | 🔜 phase 4 |
-| CSS pipeline | Through the webpack plugin | 🔜 phase 4: Lightning CSS built in, Tailwind optional |
+| Image thumbnails and EXIF | ✅ | ✅ Fit, crop or stretch; EXIF orientation applied |
+| CSS pipeline | Through the webpack plugin | ✅ Lightning CSS built in, fingerprinted names, Tailwind optional |
 | Browser admin UI | ✅ | 🔜 phase 6 |
 | Deploy command | ✅ rsync, FTP, GitHub Pages | 🔜 phase 7: GitHub Pages, then rsync and S3 |
 | Plugins | ✅ Python packages | 🔜 phase 7, mechanism not decided yet |
@@ -79,7 +89,7 @@ motabhai serve          # http://127.0.0.1:5000/
 
 | Command | What it does |
 |---|---|
-| `motabhai new <dir>` | Creates a site from the starter template |
+| `motabhai new <dir> [--tailwind]` | Creates a site from the starter template, optionally styled with Tailwind CSS |
 | `motabhai check` | Loads and validates the project without building it |
 | `motabhai build [-o DIR]` | Builds into `public/` or `DIR`, redoing only what changed |
 | `motabhai serve [--port N] [--host ADDR] [-o DIR]` | Builds, serves on localhost, rebuilds and reloads on changes |
@@ -92,7 +102,7 @@ directory for `motabhai.toml`, or takes `--project <path>`.
 
 ```
 mysite/
-  motabhai.toml          # name, url, language
+  motabhai.toml          # name, url, language; [css] and [tailwind] settings
   models/page.toml       # fields and child settings for each model
   content/
     index.md             # the root page
@@ -103,7 +113,7 @@ mysite/
         photo.jpg        # an attachment
   templates/layout.html
   databags/menu.toml     # data any template can read with bag("menu")
-  assets/css/main.css    # copied to the output as-is
+  assets/css/main.css    # bundled, minified and fingerprinted; other assets are copied as-is
 ```
 
 A content file looks like this:
@@ -130,7 +140,7 @@ The workspace has five crates:
 |---|---|
 | `motabhai-core` | Config, models, field types, content database, queries |
 | `motabhai-render` | MiniJinja environment, Markdown, template objects and filters |
-| `motabhai-build` | Artifacts, incremental builds, build state |
+| `motabhai-build` | Artifacts, incremental builds, build state, stylesheets, Tailwind, thumbnails |
 | `motabhai-server` | Dev server, file watching, live reload |
 | `motabhai` | The command-line binary |
 

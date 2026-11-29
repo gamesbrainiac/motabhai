@@ -7,11 +7,11 @@ use minijinja::{AutoEscape, Environment, Error as TemplateError};
 use motabhai_core::Value;
 use motabhai_core::jiff::fmt::strtime::BrokenDownTime;
 
-use crate::context::Ctx;
+use crate::context::{Ctx, Shared};
 use crate::deps::Dependency;
 use crate::links;
 use crate::markdown;
-use crate::objects::{AttachmentObject, RecordObject};
+use crate::objects::{AttachmentObject, RecordObject, ThumbnailObject};
 
 /// The directory `asseturl` looks in, relative to the project root.
 pub const ASSETS_DIR: &str = "assets";
@@ -48,6 +48,9 @@ fn url(ctx: &Ctx, value: &TemplateValue) -> Result<String, TemplateError> {
         let url_path = record.get().map(|r| links::encode(r.url_path()));
         return Ok(links::under_base(ctx, &url_path.unwrap_or_default()));
     }
+    if let Some(thumbnail) = value.downcast_object_ref::<ThumbnailObject>() {
+        return Ok(thumbnail.url());
+    }
     if let Some(attachment) = value.downcast_object_ref::<AttachmentObject>() {
         let url_path = attachment.url_path().map(|u| links::encode(&u));
         return Ok(links::under_base(ctx, &url_path.unwrap_or_default()));
@@ -58,21 +61,41 @@ fn url(ctx: &Ctx, value: &TemplateValue) -> Result<String, TemplateError> {
         }
         _ => Err(ctx.fail(
             "motabhai::template::invalid_url",
-            format!("`url` takes a record, an attachment or a path, not {value}"),
+            format!("`url` takes a record, an attachment, a thumbnail or a path, not {value}"),
         )),
     }
 }
 
 fn asset_url(ctx: &Ctx, path: &str) -> Result<String, TemplateError> {
     let relative = path.trim_start_matches('/');
-    ctx.record(Dependency::Asset(relative.to_owned()));
-    if !ctx.shared.root.join(ASSETS_DIR).join(relative).is_file() {
-        return Err(ctx.fail(
+    ctx.record(Dependency::AssetUrl(relative.to_owned()));
+    match asset_output(&ctx.shared, relative) {
+        Some(output) => Ok(links::under_base(ctx, &links::encode(&output))),
+        None if ctx.shared.root.join(ASSETS_DIR).join(relative).is_file() => Err(ctx.fail(
+            "motabhai::template::missing_asset",
+            format!(
+                "`{ASSETS_DIR}/{relative}` is not built on its own: stylesheets whose name starts with `_` are only imported into others"
+            ),
+        )),
+        None => Err(ctx.fail(
             "motabhai::template::missing_asset",
             format!("there is no file `{ASSETS_DIR}/{relative}`"),
-        ));
+        )),
     }
-    Ok(links::under_base(ctx, &links::encode(relative)))
+}
+
+/// Where the file `path` of `assets/` is built to, if it is built.
+pub(crate) fn asset_output(shared: &Shared, path: &str) -> Option<String> {
+    let path = path.trim_start_matches('/');
+    match shared.assets.get() {
+        Some(outputs) => outputs.get(path).cloned(),
+        None => shared
+            .root
+            .join(ASSETS_DIR)
+            .join(path)
+            .is_file()
+            .then(|| path.to_owned()),
+    }
 }
 
 fn bag(ctx: &Ctx, name: &str) -> Result<TemplateValue, TemplateError> {

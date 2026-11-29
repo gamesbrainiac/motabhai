@@ -166,19 +166,19 @@ Feature: Incremental builds
         """
 
     Scenario: Editing an asset copies it again, and nothing else
-      Given the file "assets/css/main.css":
+      Given the file "assets/js/site.js":
         """
-        body { margin: 0 }
+        console.log(1);
         """
       When the site is built
-      And the file "assets/css/main.css" now contains:
+      And the file "assets/js/site.js" now contains:
         """
-        body { margin: 1em }
+        console.log(2);
         """
       And the site is built again
       Then these outputs were rebuilt:
-        | css/main.css |
-      And the built file "css/main.css" is a copy of "assets/css/main.css"
+        | js/site.js |
+      And the built file "js/site.js" is a copy of "assets/js/site.js"
 
     Scenario: Editing an attachment copies it again, and nothing else
       Given the file "content/about/cv.txt":
@@ -384,16 +384,16 @@ Feature: Incremental builds
         | stale.html |
 
     Scenario: Removing an asset removes its copy
-      Given the file "assets/css/main.css":
+      Given the file "assets/js/site.js":
         """
-        body { margin: 0 }
+        console.log(1);
         """
       When the site is built
-      And the directory "assets/css" is removed
+      And the directory "assets/js" is removed
       And the site is built again
       Then nothing was rebuilt
       And these files were removed from the output:
-        | css/main.css |
+        | js/site.js |
       And the output is the same as a clean build
 
   Rule: A failed build changes nothing

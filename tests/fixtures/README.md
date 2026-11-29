@@ -26,7 +26,14 @@
   `features/cli/check.feature` asserts each code and location, and the total
   count, so adding a file here means adding a row there.
 
+- `tailwind/`: a small site with `[tailwind]` in its config, two pages, and
+  class names in both templates and content. Scenarios build it with a
+  stand-in for the Tailwind executable, so they never need the network.
+
+Since phase 4, the main fixture's stylesheet imports a partial
+(`_typography.css`) and uses nesting, and `hero.png` is a 160×120 image
+that the blog post template shows through thumbnails in a `srcset`.
+
 Most scenarios build a throwaway site in the scenario itself (`Given a new
 site`), so add a new fixture only when many scenarios share it, or when it
-must be read by the CLI as a whole, as the broken fixtures are (for example, the Tailwind fixture planned for
-phase 4).
+must be read by the CLI as a whole, as the broken fixtures are.

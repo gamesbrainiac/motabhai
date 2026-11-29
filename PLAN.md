@@ -161,18 +161,18 @@ Goal: edit a file and see the browser update almost instantly.
 
 Goal: modern CSS and images with no external tools by default, and Tailwind for sites that ask for it.
 
-- [ ] Bundle and minify CSS with Lightning CSS: `@import` resolution, nesting, vendor prefixing and browser targets set in `motabhai.toml`.
-- [ ] Fingerprint assets and resolve the hashed names through `asseturl`.
-- [ ] Add the opt-in Tailwind integration, enabled by a `[tailwind]` section in `motabhai.toml` that names the input stylesheet and a pinned Tailwind version.
-- [ ] Locate the Tailwind standalone executable on `PATH`, or download the pinned version into a per-user cache and verify its checksum. This also covers CI runners with no extra workflow steps.
-- [ ] Run Tailwind once during `build` and in watch mode during `serve`, scanning `templates/` and `content/` so classes typed into content fields still produce CSS.
-- [ ] Treat the Tailwind output as a single artifact that depends on all templates and content, then pass it through the same fingerprinting as other stylesheets.
-- [ ] Add a `--tailwind` flag to `motabhai new` that scaffolds the starter site with Tailwind enabled.
-- [ ] Add image attachment support: dimensions and format exposed to templates, plus a `thumbnail(width, height, mode)` method.
-- [ ] Generate thumbnails as build artifacts, so they are cached and tracked like pages.
-- [ ] Read EXIF data for image attachments.
+- [x] Bundle and minify CSS with Lightning CSS: `@import` resolution, nesting, vendor prefixing and browser targets set in `motabhai.toml`.
+- [x] Fingerprint assets and resolve the hashed names through `asseturl`.
+- [x] Add the opt-in Tailwind integration, enabled by a `[tailwind]` section in `motabhai.toml` that names the input stylesheet and a pinned Tailwind version.
+- [x] Locate the Tailwind standalone executable on `PATH`, or download the pinned version into a per-user cache and verify its checksum. This also covers CI runners with no extra workflow steps.
+- [x] Run Tailwind once during `build` and in watch mode during `serve`, scanning `templates/` and `content/` so classes typed into content fields still produce CSS.
+- [x] Treat the Tailwind output as a single artifact that depends on all templates and content, then pass it through the same fingerprinting as other stylesheets.
+- [x] Add a `--tailwind` flag to `motabhai new` that scaffolds the starter site with Tailwind enabled.
+- [x] Add image attachment support: dimensions and format exposed to templates, plus a `thumbnail(width, height, mode)` method.
+- [x] Generate thumbnails as build artifacts, so they are cached and tracked like pages.
+- [x] Read EXIF data for image attachments.
 
-- [ ] **Exit check:** the fixture site ships one minified, fingerprinted stylesheet and responsive images, all rebuilt incrementally, and a second fixture builds the same way with Tailwind enabled.
+- [x] **Exit check:** the fixture site ships one minified, fingerprinted stylesheet and responsive images, all rebuilt incrementally, and a second fixture builds the same way with Tailwind enabled. Covered by `features/cli/build.feature` (the fixture blog, its incremental rebuilds, and `tests/fixtures/tailwind/`), with `css.feature`, `images.feature` and `tailwind.feature` for the details. Tailwind is exercised with a stand-in executable; the real one has not been run by the test suite.
 
 ### Phase 5: rich content features
 

@@ -8,7 +8,11 @@
 //! - a query: the content paths it returns, in order;
 //! - a template or databag: its source;
 //! - the config: the loaded `motabhai.toml`;
-//! - an asset or attachment: the file's bytes.
+//! - an asset or attachment: the file's bytes;
+//! - an asset URL: where the asset is built to;
+//! - a directory: every file's name and bytes;
+//! - a thumbnail: where it is served and its size;
+//! - Tailwind's watched output: its bytes.
 //!
 //! Anything missing hashes to a fixed "missing" value, so a page that looked
 //! for something that did not exist is rebuilt once it does.
@@ -19,7 +23,7 @@ use std::sync::{Mutex, PoisonError};
 
 use motabhai_core::model::MODELS_DIR;
 use motabhai_core::{Database, Query, Record};
-use motabhai_render::{ASSETS_DIR, Dependency, Renderer};
+use motabhai_render::{ASSETS_DIR, Dependency, Renderer, ThumbnailSpec};
 
 /// A BLAKE3 hash.
 pub(crate) type Hash = [u8; 32];
@@ -27,15 +31,17 @@ pub(crate) type Hash = [u8; 32];
 /// Hashes inputs against one loaded project, remembering each.
 pub(crate) struct Inputs<'a> {
     root: &'a Path,
+    tailwind_watch: Option<&'a Path>,
     db: &'a Database,
     renderer: &'a Renderer,
     memo: Mutex<HashMap<Dependency, Hash>>,
 }
 
 impl<'a> Inputs<'a> {
-    pub fn new(root: &'a Path, renderer: &'a Renderer) -> Self {
+    pub fn new(root: &'a Path, renderer: &'a Renderer, tailwind_watch: Option<&'a Path>) -> Self {
         Self {
             root,
+            tailwind_watch,
             db: renderer.database(),
             renderer,
             memo: Mutex::new(HashMap::new()),
@@ -74,6 +80,30 @@ impl<'a> Inputs<'a> {
             Dependency::Databag(name) => h.optional(self.renderer.databag_source(name)),
             Dependency::Config => h.text(&format!("{:?}", self.db.config())),
             Dependency::Asset(path) => h.file(&self.root.join(ASSETS_DIR).join(path)),
+            Dependency::AssetUrl(path) => h.optional(self.renderer.asset_output(path).as_deref()),
+            Dependency::Directory(name) => {
+                let mut errors = Vec::new();
+                for (relative, path) in motabhai_render::walk(&self.root.join(name), &mut errors) {
+                    h.text(&relative);
+                    h.file(&path);
+                }
+                if !errors.is_empty() {
+                    h.missing();
+                }
+            }
+            Dependency::Tailwind => match self.tailwind_watch {
+                Some(file) => h.file(file),
+                None => h.missing(),
+            },
+            Dependency::Thumbnail(key) => {
+                match ThumbnailSpec::from_key(key).and_then(|s| self.renderer.thumbnail(&s)) {
+                    Some(thumbnail) => {
+                        h.text(&thumbnail.url_path);
+                        h.text(&format!("{}x{}", thumbnail.width, thumbnail.height));
+                    }
+                    None => h.missing(),
+                }
+            }
             Dependency::Attachment(path) => {
                 let (parent, name) = path.rsplit_once('/').unwrap_or(("/", path));
                 let attachment = self

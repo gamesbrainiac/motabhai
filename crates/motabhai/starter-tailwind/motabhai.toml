@@ -1,0 +1,15 @@
+# Site settings. `url` is where the site is published; on a GitHub Pages
+# project site such as https://you.github.io/repo/, links get the `/repo/`
+# base path automatically.
+
+[project]
+name = __SITE_NAME__
+# url = "https://example.com/"
+language = "en"
+
+# Tailwind CSS compiles assets/css/main.css, finding class names in
+# templates/ and content/. motabhai uses `tailwindcss` from your PATH if it
+# is this version, and otherwise downloads it once into a per-user cache.
+[tailwind]
+version = "__TAILWIND_VERSION__"
+input = "css/main.css"

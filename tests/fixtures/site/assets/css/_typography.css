@@ -1,0 +1,5 @@
+/* A partial: built only into the stylesheets that import it. */
+body {
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}

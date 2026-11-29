@@ -6,8 +6,10 @@
 {%- for tag in this.tags %}, #{{ tag }}{% endfor %}</p>
 {% if this.summary %}<p class="summary">{{ this.summary }}</p>{% endif %}
 {{ this.body }}
-{%- for image in this.attachments %}
-<img src="{{ image|url }}" alt="">
+{%- for image in this.attachments if image.format %}
+{%- set small = image.thumbnail(80) %}
+<a href="{{ image|url }}"><img src="{{ small }}" srcset="{{ small }} 80w, {{ image.thumbnail(120) }} 120w, {{ image|url }} {{ image.width }}w" sizes="(max-width: 40rem) 100vw, 40rem" width="{{ small.width }}" height="{{ small.height }}" alt=""></a>
+<img src="{{ image.thumbnail(48, 48, "crop") }}" width="48" height="48" alt="">
 {%- endfor %}
 </article>
 <p>

@@ -1,7 +1,7 @@
 Feature: Building a site
   A build renders every served record to `<URL path>index.html`, copies each
   record's attachments beside it, and copies `assets/` to the root of the
-  output directory, `public/` unless another is given. Each output records
+  output directory (processing stylesheets on the way; see `css.feature`), `public/` unless another is given. Each output records
   the inputs it read, so later builds can redo only what changed.
 
   Background:
@@ -59,12 +59,12 @@ Feature: Building a site
       And the built files are:
         | about-us/cv.pdf     |
         | about-us/index.html |
-        | css/main.css        |
+        | css/main.{hash}.css |
         | index.html          |
         | robots.txt          |
         | secret/index.html   |
       And the built file "about-us/cv.pdf" is a copy of "content/about/cv.pdf"
-      And the built file "css/main.css" is a copy of "assets/css/main.css"
+      And the built file "robots.txt" is a copy of "assets/robots.txt"
 
     Scenario: The output directory is emptied first
       Given the file "public/stale.html":
@@ -170,18 +170,18 @@ Feature: Building a site
       And the empty file "content/about/index.md"
       When the site is built
       Then the inputs of "index.html" are:
-        | asset css/main.css |
-        | config             |
-        | databag menu       |
-        | record /           |
-        | record /about      |
-        | template page.html                  |
+        | asseturl css/main.css |
+        | config                |
+        | databag menu          |
+        | record /              |
+        | record /about         |
+        | template page.html    |
 
     Scenario: Attachments and assets depend on their file
       Given the empty file "content/photo.jpg"
-      And the empty file "assets/css/main.css"
+      And the empty file "assets/robots.txt"
       When the site is built
       Then the inputs of "photo.jpg" are:
         | attachment /photo.jpg |
-      And the inputs of "css/main.css" are:
-        | asset css/main.css |
+      And the inputs of "robots.txt" are:
+        | asset robots.txt |

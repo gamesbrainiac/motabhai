@@ -8,10 +8,14 @@ publish.workspace = true
 
 [dependencies]
 blake3 = "1.8.8"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+lightningcss = { version = "1.0.0-alpha.72", default-features = false, features = ["bundler", "browserslist"] }
 motabhai-core.workspace = true
 motabhai-render.workspace = true
 rayon = "1.12.0"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
+sha2 = "0.11.2"
+ureq = "3.5.2"
 
 [lints]
 workspace = true

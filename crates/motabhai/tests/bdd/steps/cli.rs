@@ -10,7 +10,9 @@ use super::site::expected_errors;
 use crate::{SiteWorld, fixtures};
 
 fn run(world: &mut SiteWorld, dir: &Path, args: &str) {
+    let env = world.tools().env();
     let output = Command::new(env!("CARGO_BIN_EXE_motabhai"))
+        .envs(env)
         .args(args.split_whitespace())
         .current_dir(dir)
         .env("NO_COLOR", "1")

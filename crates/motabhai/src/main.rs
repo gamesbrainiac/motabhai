@@ -47,6 +47,9 @@ enum Command {
     New {
         /// Directory to create.
         path: PathBuf,
+        /// Style the starter site with Tailwind CSS.
+        #[arg(long)]
+        tailwind: bool,
     },
     /// Load and validate the project without building it.
     Check,
@@ -76,7 +79,7 @@ fn run(cli: &Cli) -> miette::Result<()> {
         Command::Check => check(project),
         Command::Build { output } => build(project, output.as_deref()),
         Command::Serve { port, host, output } => serve(project, *host, *port, output.as_deref()),
-        Command::New { path } => starter::create(path),
+        Command::New { path, tailwind } => starter::create(path, *tailwind),
         Command::Clean { output } => clean(project, output.as_deref()),
     }
 }
@@ -116,18 +119,26 @@ fn build(path: Option<&Path>, output: Option<&Path>) -> miette::Result<()> {
     Ok(())
 }
 
-/// `built 6 pages, 1 attachment and 1 asset into public (2 rebuilt)`.
+/// `built 6 pages, 1 attachment and 1 asset into public (2 rebuilt)`, with
+/// thumbnails too if there are any.
 fn summary(build: &motabhai_build::Build, output: &Path) -> String {
-    let (pages, attachments, assets) = build.counts();
+    let counts = build.counts();
     let mut changes = format!("{} rebuilt", build.rebuilt().count());
     if !build.removed.is_empty() {
         let _ = write!(changes, ", {} removed", build.removed.len());
     }
+    let mut kinds = vec![
+        plural(counts.pages, "page"),
+        plural(counts.attachments, "attachment"),
+    ];
+    if counts.thumbnails > 0 {
+        kinds.push(plural(counts.thumbnails, "thumbnail"));
+    }
+    kinds.push(plural(counts.assets, "asset"));
+    let last = kinds.pop().unwrap_or_default();
     format!(
-        "built {}, {} and {} into {} ({changes})",
-        plural(pages, "page"),
-        plural(attachments, "attachment"),
-        plural(assets, "asset"),
+        "built {} and {last} into {} ({changes})",
+        kinds.join(", "),
         output.display()
     )
 }

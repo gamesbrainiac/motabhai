@@ -65,12 +65,42 @@ const FILES: &[(&str, &str)] = &[
     ),
 ];
 
+/// The files `--tailwind` uses in place of those in [`FILES`] with the same
+/// path. They live in `crates/motabhai/starter-tailwind/`.
+const TAILWIND_FILES: &[(&str, &str)] = &[
+    (
+        "motabhai.toml",
+        include_str!("../starter-tailwind/motabhai.toml"),
+    ),
+    (
+        "assets/css/main.css",
+        include_str!("../starter-tailwind/assets/css/main.css"),
+    ),
+    (
+        "templates/layout.html",
+        include_str!("../starter-tailwind/templates/layout.html"),
+    ),
+    (
+        "templates/blog-post.html",
+        include_str!("../starter-tailwind/templates/blog-post.html"),
+    ),
+];
+
 /// The placeholder in `motabhai.toml` replaced by the quoted site name.
 const NAME_PLACEHOLDER: &str = "__SITE_NAME__";
 
+/// The placeholder in the Tailwind `motabhai.toml` replaced by
+/// [`TAILWIND_VERSION`].
+const VERSION_PLACEHOLDER: &str = "__TAILWIND_VERSION__";
+
+/// The Tailwind CSS version new sites pin: the latest release when this
+/// version of motabhai was made.
+pub const TAILWIND_VERSION: &str = "4.3.5";
+
 /// Writes the starter site to `dir`, which must not exist or be empty. The
-/// site is named after the directory.
-pub fn create(dir: &Path) -> miette::Result<()> {
+/// site is named after the directory. With `tailwind`, it is styled with
+/// Tailwind CSS instead of a plain stylesheet.
+pub fn create(dir: &Path, tailwind: bool) -> miette::Result<()> {
     let not_empty = dir.exists()
         && (!dir.is_dir()
             || std::fs::read_dir(dir)
@@ -88,11 +118,17 @@ pub fn create(dir: &Path) -> miette::Result<()> {
         .file_name()
         .map_or_else(|| "My site".into(), |n| n.to_string_lossy());
     for (path, text) in FILES {
+        let text = TAILWIND_FILES
+            .iter()
+            .find(|(p, _)| tailwind && p == path)
+            .map_or(*text, |(_, t)| t);
         let path = dir.join(path);
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|e| Error::io(parent, e))?;
         }
-        let text = text.replace(NAME_PLACEHOLDER, &toml_string(&name));
+        let text = text
+            .replace(NAME_PLACEHOLDER, &toml_string(&name))
+            .replace(VERSION_PLACEHOLDER, TAILWIND_VERSION);
         std::fs::write(&path, text).map_err(|e| Error::io(&path, e))?;
     }
     println!("created {}", dir.display());

@@ -51,6 +51,9 @@ pub struct SiteWorld {
     reloads: Option<steps::serve::Shared>,
     /// How many reload events earlier steps have accounted for.
     reloads_seen: usize,
+    /// Where this scenario's Tailwind CSS stand-in, cache and download
+    /// mirror are.
+    tools: Option<steps::tailwind::Tools>,
 }
 
 impl SiteWorld {
@@ -69,6 +72,7 @@ impl SiteWorld {
             response: None,
             reloads: None,
             reloads_seen: 0,
+            tools: None,
         }
     }
 
@@ -211,6 +215,7 @@ impl Reported {
                         }
                     }
                     Error::OutputConflict { output, .. } => output.clone(),
+                    Error::TailwindInput { input } => format!("assets/{input}"),
                     _ => String::new(),
                 };
                 Self { code, location }

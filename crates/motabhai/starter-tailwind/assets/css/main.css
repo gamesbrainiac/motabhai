@@ -1,0 +1,41 @@
+@import "tailwindcss";
+
+/* Styles for the HTML that Markdown produces, which has no classes. Class
+   names in templates and content work as usual. */
+@layer base {
+  h1 {
+    @apply mb-6 text-3xl font-bold tracking-tight;
+  }
+
+  h2 {
+    @apply mt-10 mb-3 text-xl font-semibold;
+  }
+
+  p {
+    @apply my-4;
+  }
+
+  a {
+    @apply text-sky-700 underline-offset-2 hover:underline dark:text-sky-400;
+  }
+
+  ul {
+    @apply my-4 list-disc pl-6;
+  }
+
+  ol {
+    @apply my-4 list-decimal pl-6;
+  }
+
+  pre {
+    @apply my-4 overflow-x-auto rounded-md px-4 py-3 text-sm;
+  }
+
+  time {
+    @apply text-zinc-500 dark:text-zinc-400;
+  }
+
+  [aria-current="page"] {
+    @apply font-semibold;
+  }
+}

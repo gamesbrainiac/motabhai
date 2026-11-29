@@ -1,13 +1,14 @@
 //! State shared by every render, and the state of one render.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use minijinja::{Error as TemplateError, ErrorKind};
 use motabhai_core::{Database, SourceFile};
 
 use crate::deps::{Dependency, Recorder};
+use crate::images::{self, ImageInfo};
 
 /// What every render reads: the database, templates and databags, all
 /// loaded once per build.
@@ -19,6 +20,24 @@ pub(crate) struct Shared {
     pub templates: HashMap<String, SourceFile>,
     /// Parsed databags by name, with their source.
     pub databags: HashMap<String, (SourceFile, minijinja::Value)>,
+    /// Where each built file of `assets/` is written, by its path there,
+    /// once the build knows. Until then `asseturl` links to the path itself.
+    pub assets: OnceLock<HashMap<String, String>>,
+    /// Image files read so far, by path.
+    pub images: Mutex<HashMap<PathBuf, Option<Arc<ImageInfo>>>>,
+}
+
+impl Shared {
+    /// The image at `path`, read once per build.
+    pub fn image(&self, path: &Path) -> Option<Arc<ImageInfo>> {
+        let lock = || self.images.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(info) = lock().get(path) {
+            return info.clone();
+        }
+        let info = images::read_info(path).map(Arc::new);
+        lock().insert(path.to_path_buf(), info.clone());
+        info
+    }
 }
 
 /// One render: what it has read so far, and the page it renders.

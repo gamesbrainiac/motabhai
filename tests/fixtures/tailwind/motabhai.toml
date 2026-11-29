@@ -1,0 +1,9 @@
+# A site styled with Tailwind CSS. Scenarios build it with a stand-in for
+# the Tailwind executable (see crates/motabhai/tests/bdd/steps/tailwind.rs).
+
+[project]
+name = "Tailwind Fixture"
+url = "https://example.github.io/tailwind/"
+
+[tailwind]
+version = "4.3.5"

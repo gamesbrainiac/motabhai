@@ -16,8 +16,10 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::hash::Hash;
 
-/// Bumped whenever the tables change; an older file is started afresh.
-const SCHEMA_VERSION: i64 = 1;
+/// Bumped whenever the tables change, or what is stored in them means
+/// something new; an older file is started afresh. Version 2: pages depend
+/// on asset URLs rather than asset bytes.
+const SCHEMA_VERSION: i64 = 2;
 
 const SCHEMA: &str = "
     CREATE TABLE meta (key TEXT PRIMARY KEY, value BLOB NOT NULL);

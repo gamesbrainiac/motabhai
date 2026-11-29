@@ -35,6 +35,9 @@ Podman.
 | `links.feature` | `url` and `asseturl`, base paths, encoding |
 | `markdown.feature` | Markdown rendering, highlighting, link resolution |
 | `build.feature` | what a build writes, output safety, recorded inputs |
+| `css.feature` | stylesheets: bundling, partials, browsers, minifying, fingerprinting |
+| `tailwind.feature` | `[tailwind]`: finding, downloading and running Tailwind CSS, and when it runs again |
+| `images.feature` | image attachments: size, format, EXIF, thumbnails and their rebuilds |
 | `incremental.feature` | what a second build redoes, pruning, build state, the 1,000-post exit check |
 | `cli/*.feature` | the `motabhai` binary, one file per command (`serve.feature` runs the dev server over HTTP) |
 | `snapshots/` | expected build output, compared by `matches the snapshot` |
@@ -59,6 +62,12 @@ Add a feature file per new area.
   to `templates/scenario.html`), so `Then the result is "..."` checks one
   behaviour without a full build. Use `When the site is built` and `Then the
   built file "..." is:` when the build itself matters.
+- **Fingerprinted names.** `{hash}` in a built file's path or in expected
+  text stands for the 8 hex digits of a content hash, as in
+  `the built file "css/main.{hash}.css" contains ".card"`.
+- **No network, no real Tailwind.** Tailwind steps install a shell stand-in
+  (see `tests/bdd/steps/tailwind.rs`) in a per-scenario PATH and cache, and
+  downloads go to a local server a step starts, or nowhere.
 - **Built files and site files are different steps.** "Built file" paths
   are relative to the output directory (`public/` unless the scenario built
   elsewhere); "file" paths are relative to the site root.

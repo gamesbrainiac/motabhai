@@ -16,6 +16,8 @@ use motabhai_core::{Filter, OrderKey, Query, Record};
 
 use crate::context::Ctx;
 use crate::deps::Dependency;
+use crate::images::{Mode, Thumbnail, ThumbnailSpec};
+use crate::links;
 use crate::values::{from_template, to_template};
 
 const INVALID_QUERY: &str = "motabhai::template::invalid_query";
@@ -103,7 +105,9 @@ impl Object for RecordObject {
     }
 }
 
-/// A file beside a record: `id`, `path`, `url_path` and `record`.
+/// A file beside a record: `id`, `path`, `url_path` and `record`, plus
+/// `width`, `height`, `format` and `exif` (all `none` unless it is an
+/// image) and the method `thumbnail(width, height, mode)`.
 #[derive(Debug)]
 pub(crate) struct AttachmentObject {
     ctx: Arc<Ctx>,
@@ -138,19 +142,164 @@ impl Object for AttachmentObject {
         self.ctx.record(Dependency::Record(self.record.clone()));
         let record = self.ctx.db().get(&self.record)?;
         let attachment = record.attachments().get(self.index)?;
-        Some(match key.as_str()? {
+        let key = key.as_str()?;
+        Some(match key {
             "id" => TemplateValue::from(attachment.id.as_str()),
             "path" => TemplateValue::from(attachment.path.as_str()),
             "url_path" => TemplateValue::from(attachment.url_path.as_str()),
             "record" => RecordObject::value(&self.ctx, record),
+            "width" | "height" | "format" | "exif" => {
+                // What the file holds, so its bytes are the dependency.
+                self.ctx
+                    .record(Dependency::Attachment(attachment.path.clone()));
+                let Some(info) = self.ctx.shared.image(&attachment.file) else {
+                    return Some(TemplateValue::from(()));
+                };
+                match key {
+                    "width" => TemplateValue::from(info.width),
+                    "height" => TemplateValue::from(info.height),
+                    "format" => TemplateValue::from(info.format),
+                    _ => info.exif.clone().unwrap_or_default().to_template(),
+                }
+            }
             _ => return None,
         })
+    }
+
+    fn call_method(
+        self: &Arc<Self>,
+        _state: &mut State<'_, '_>,
+        method: &str,
+        args: &[TemplateValue],
+    ) -> Result<TemplateValue, TemplateError> {
+        const CODE: &str = "motabhai::template::invalid_thumbnail";
+        if method != "thumbnail" {
+            return Err(self
+                .ctx
+                .fail(CODE, format!("attachments have no method `{method}`")));
+        }
+        self.ctx.record(Dependency::Record(self.record.clone()));
+        let record = self.ctx.db().get(&self.record);
+        let Some(attachment) = record.and_then(|r| r.attachments().get(self.index)) else {
+            return Err(self.ctx.fail(CODE, "the attachment no longer exists"));
+        };
+        let spec = thumbnail_spec(&attachment.path, args).map_err(|m| self.ctx.fail(CODE, m))?;
+        if let Some(problem) = spec.problem() {
+            return Err(self.ctx.fail(CODE, problem));
+        }
+        self.ctx.record(Dependency::Thumbnail(spec.key()));
+        let Some(info) = self.ctx.shared.image(&attachment.file) else {
+            return Err(self.ctx.fail(
+                CODE,
+                format!(
+                    "`{}` is not a PNG, JPEG, GIF or WebP image, so it has no thumbnails",
+                    attachment.path
+                ),
+            ));
+        };
+        let thumbnail = spec
+            .resolve(&info, &attachment.url_path)
+            .ok_or_else(|| self.ctx.fail(CODE, "this thumbnail cannot be made"))?;
+        Ok(TemplateValue::from_object(ThumbnailObject {
+            ctx: self.ctx.clone(),
+            thumbnail,
+        }))
     }
 
     fn render(self: &Arc<Self>, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let record = self.ctx.db().get(&self.record);
         let path = record.and_then(|r| r.attachments().get(self.index));
         f.write_str(path.map_or("", |a| a.path.as_str()))
+    }
+}
+
+/// Reads `thumbnail(width, height, mode)`: positional or keyword
+/// arguments, each of which may be left out or `none`.
+fn thumbnail_spec(attachment: &str, args: &[TemplateValue]) -> Result<ThumbnailSpec, String> {
+    const NAMES: [&str; 3] = ["width", "height", "mode"];
+    let (positional, kwargs) = match args.split_last() {
+        Some((last, rest)) if last.is_kwargs() => (
+            rest,
+            Some(Kwargs::try_from(last.clone()).map_err(|e| e.to_string())?),
+        ),
+        _ => (args, None),
+    };
+    if positional.len() > NAMES.len() {
+        return Err("`thumbnail` takes a width, a height and a mode".into());
+    }
+    let mut values: [Option<TemplateValue>; 3] = [None, None, None];
+    for (slot, value) in values.iter_mut().zip(positional) {
+        *slot = Some(value.clone());
+    }
+    if let Some(kwargs) = &kwargs {
+        for key in kwargs.args() {
+            let index = NAMES
+                .iter()
+                .position(|n| *n == key)
+                .ok_or_else(|| format!("`thumbnail` has no argument `{key}`"))?;
+            if values[index].is_some() {
+                return Err(format!("`{key}` is given twice"));
+            }
+            values[index] = Some(kwargs.get(key).map_err(|e| e.to_string())?);
+        }
+    }
+    let [width, height, mode] = values.map(|v| v.filter(|v| !v.is_none()));
+    let size = |name: &str, value: Option<TemplateValue>| match value {
+        None => Ok(None),
+        Some(v) => v
+            .as_i64()
+            .filter(|_| v.is_integer())
+            .and_then(|n| u32::try_from(n).ok())
+            .map(Some)
+            .ok_or_else(|| {
+                format!("the thumbnail {name} must be a whole number of pixels, not {v}")
+            }),
+    };
+    let mode = match mode {
+        None => Mode::Fit,
+        Some(m) => m.as_str().and_then(Mode::parse).ok_or_else(|| {
+            format!("unknown thumbnail mode {m}; use \"fit\", \"crop\" or \"stretch\"")
+        })?,
+    };
+    Ok(ThumbnailSpec {
+        attachment: attachment.to_owned(),
+        width: size("width", width)?,
+        height: size("height", height)?,
+        mode,
+    })
+}
+
+/// A thumbnail of an image attachment: `url_path`, `width` and `height`.
+/// It prints as its URL, so `<img src="{{ image.thumbnail(320) }}">` works.
+#[derive(Debug)]
+pub(crate) struct ThumbnailObject {
+    ctx: Arc<Ctx>,
+    thumbnail: Thumbnail,
+}
+
+impl ThumbnailObject {
+    /// The thumbnail's URL, under the base path.
+    pub fn url(&self) -> String {
+        links::under_base(&self.ctx, &links::encode(&self.thumbnail.url_path))
+    }
+}
+
+impl Object for ThumbnailObject {
+    fn repr(self: &Arc<Self>) -> ObjectRepr {
+        ObjectRepr::Plain
+    }
+
+    fn get_value(self: &Arc<Self>, key: &TemplateValue) -> Option<TemplateValue> {
+        Some(match key.as_str()? {
+            "url_path" => TemplateValue::from(self.thumbnail.url_path.as_str()),
+            "width" => TemplateValue::from(self.thumbnail.width),
+            "height" => TemplateValue::from(self.thumbnail.height),
+            _ => return None,
+        })
+    }
+
+    fn render(self: &Arc<Self>, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.url())
     }
 }
 

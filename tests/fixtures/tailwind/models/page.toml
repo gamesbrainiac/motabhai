@@ -1,0 +1,6 @@
+[fields.title]
+type = "string"
+
+[fields.body]
+type = "markdown"
+body = true

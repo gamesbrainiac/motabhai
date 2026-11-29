@@ -76,7 +76,9 @@ fn server(world: &SiteWorld) -> &Server {
 
 fn start(world: &mut SiteWorld, args: &str) {
     let root = world.root();
+    let env = world.tools().env();
     let mut child = Command::new(env!("CARGO_BIN_EXE_motabhai"))
+        .envs(env)
         .args(["serve", "--port", "0"])
         .args(args.split_whitespace())
         .current_dir(&root)
@@ -129,7 +131,37 @@ pub struct Response {
 #[when(expr = "I request {string}")]
 fn request(world: &mut SiteWorld, path: String) {
     let address = server(world).address.clone();
-    let mut stream = TcpStream::connect(&address).expect("cannot connect to the server");
+    world.response = Some(get(&address, &path));
+}
+
+/// Polls the page at `page` until the stylesheet it links to contains
+/// `text`: Tailwind in watch mode writes it a moment after a change.
+#[then(expr = "the stylesheet linked from {string} soon contains {string}")]
+fn stylesheet_contains(world: &mut SiteWorld, page: String, text: String) {
+    let address = server(world).address.clone();
+    let mut last = String::new();
+    let start = Instant::now();
+    loop {
+        let html = get(&address, &page).body;
+        let marker = "rel=\"stylesheet\" href=\"";
+        if let Some(at) = html.find(marker) {
+            let rest = &html[at + marker.len()..];
+            let href = &rest[..rest.find('"').unwrap_or(rest.len())];
+            last = get(&address, href).body;
+            if last.contains(&text) {
+                return;
+            }
+        }
+        assert!(
+            start.elapsed() < PATIENCE,
+            "timed out waiting for {text:?} in the stylesheet of {page}:\n{html}\n{last}"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+fn get(address: &str, path: &str) -> Response {
+    let mut stream = TcpStream::connect(address).expect("cannot connect to the server");
     stream.set_read_timeout(Some(PATIENCE)).unwrap();
     write!(
         stream,
@@ -142,14 +174,14 @@ fn request(world: &mut SiteWorld, path: String) {
     let (head, body) = raw.split_once("\r\n\r\n").expect("a malformed response");
     let mut lines = head.split("\r\n");
     let status = lines.next().unwrap().split(' ').nth(1).unwrap();
-    world.response = Some(Response {
+    Response {
         status: status.parse().unwrap(),
         headers: lines
             .filter_map(|l| l.split_once(':'))
             .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_owned()))
             .collect(),
         body: body.to_owned(),
-    });
+    }
 }
 
 fn response(world: &SiteWorld) -> &Response {

@@ -17,7 +17,13 @@
 //! - `config`: `name`, `url`, `language` and `base_path` from
 //!   `motabhai.toml`.
 //! - `bag("name")`: the parsed `databags/name.toml`.
+//! - Attachments: `id`, `path`, `url_path`, `record`, and for images
+//!   `width`, `height`, `format`, `exif` and `thumbnail(width, height,
+//!   mode)` (see [`images`]).
 //! - Filters: `url`, `asseturl`, `markdown` and `dateformat(format)`.
+//!   `asseturl` links to where a file of `assets/` is built, which for a
+//!   fingerprinted stylesheet is a name with a hash in it (see
+//!   [`Renderer::set_asset_urls`]).
 //!
 //! Templates ending in `.html`, `.htm` or `.xml` are HTML-escaped. Using an
 //! undefined name or field is an error (strict undefined), while a declared
@@ -34,6 +40,7 @@
 mod context;
 mod deps;
 mod filters;
+pub mod images;
 mod links;
 mod markdown;
 mod objects;
@@ -41,7 +48,7 @@ mod values;
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use minijinja::value::Value as TemplateValue;
 use minijinja::{Environment, ErrorKind, UndefinedBehavior};
@@ -50,6 +57,7 @@ use motabhai_core::{Database, Error, Project, Record, Result, SourceFile};
 use crate::context::{Ctx, Shared};
 pub use crate::deps::Dependency;
 pub use crate::filters::ASSETS_DIR;
+pub use crate::images::{ImageInfo, Thumbnail, ThumbnailSpec};
 use crate::objects::{ConfigObject, RecordObject, SiteObject};
 
 /// The directory holding templates, relative to the project root.
@@ -91,6 +99,8 @@ impl Renderer {
                 root,
                 templates,
                 databags,
+                assets: OnceLock::new(),
+                images: Mutex::new(HashMap::new()),
             }),
         })
     }
@@ -111,6 +121,44 @@ impl Renderer {
     #[must_use]
     pub fn databag_source(&self, name: &str) -> Option<&str> {
         self.shared.databags.get(name).map(|(file, _)| file.text())
+    }
+
+    /// Sets where each file of `assets/` is built to, by its path there,
+    /// such as `css/main.css` → `css/main.3f2a9c1b.css`. A file left out is
+    /// not built, so `asseturl` refuses it. Only the first call counts.
+    pub fn set_asset_urls(&self, outputs: HashMap<String, String>) {
+        let _ = self.shared.assets.set(outputs);
+    }
+
+    /// Where the file `path` of `assets/` is built to, relative to the
+    /// output directory, or `None` if it is not built. Before
+    /// [`set_asset_urls`](Self::set_asset_urls), every existing file is
+    /// built to its own path.
+    #[must_use]
+    pub fn asset_output(&self, path: &str) -> Option<String> {
+        filters::asset_output(&self.shared, path)
+    }
+
+    /// The image attachment at `path`, a content path, if it is one.
+    #[must_use]
+    pub fn image(&self, path: &str) -> Option<Arc<ImageInfo>> {
+        let (parent, name) = path.rsplit_once('/')?;
+        let parent = if parent.is_empty() { "/" } else { parent };
+        let record = self.shared.db.get(parent)?;
+        let attachment = record.attachments().iter().find(|a| a.id == name)?;
+        self.shared.image(&attachment.file)
+    }
+
+    /// The thumbnail `spec` makes, if its attachment is an image and the
+    /// spec is valid.
+    #[must_use]
+    pub fn thumbnail(&self, spec: &ThumbnailSpec) -> Option<Thumbnail> {
+        let info = self.image(&spec.attachment)?;
+        let (parent, name) = spec.attachment.rsplit_once('/')?;
+        let parent = if parent.is_empty() { "/" } else { parent };
+        let record = self.shared.db.get(parent)?;
+        let attachment = record.attachments().iter().find(|a| a.id == name)?;
+        spec.resolve(&info, &attachment.url_path)
     }
 
     /// Renders `record` with its template (`_template`, else its model's).

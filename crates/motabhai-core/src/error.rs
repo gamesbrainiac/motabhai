@@ -103,6 +103,61 @@ pub enum Error {
         second: String,
     },
 
+    /// The stylesheet `[tailwind]` names as its input does not exist.
+    #[error("the Tailwind CSS input `assets/{input}` does not exist")]
+    #[diagnostic(
+        code(motabhai::tailwind::missing_input),
+        help(
+            "create it with `@import \"tailwindcss\";`, or set `tailwind.input` in `motabhai.toml`"
+        )
+    )]
+    TailwindInput {
+        /// The input, as a path in `assets/`.
+        input: String,
+    },
+
+    /// The pinned Tailwind CSS executable is not on `PATH`, not cached, and
+    /// could not be downloaded.
+    #[error("Tailwind CSS {version} is not available: {reason}")]
+    #[diagnostic(
+        code(motabhai::tailwind::unavailable),
+        help(
+            "connect to the internet once so motabhai can download it, or put the `tailwindcss` {version} standalone executable on your PATH"
+        )
+    )]
+    TailwindUnavailable {
+        /// The pinned version.
+        version: String,
+        /// What went wrong.
+        reason: String,
+    },
+
+    /// A downloaded Tailwind CSS executable does not match its published
+    /// checksum.
+    #[error(
+        "the downloaded Tailwind CSS {version} ({asset}) does not match its published SHA-256 checksum"
+    )]
+    #[diagnostic(
+        code(motabhai::tailwind::checksum),
+        help("the download was not kept; try again, and check the mirror if this keeps happening")
+    )]
+    TailwindChecksum {
+        /// The pinned version.
+        version: String,
+        /// The release file that was downloaded.
+        asset: String,
+    },
+
+    /// Tailwind CSS ran and reported an error.
+    #[error("Tailwind CSS failed ({status}):\n{output}")]
+    #[diagnostic(code(motabhai::tailwind::failed))]
+    TailwindFailed {
+        /// How the process ended.
+        status: String,
+        /// What it printed.
+        output: String,
+    },
+
     /// `motabhai new` was pointed at a directory that already has files.
     #[error("{} already exists and is not empty", display_path(.dir))]
     #[diagnostic(

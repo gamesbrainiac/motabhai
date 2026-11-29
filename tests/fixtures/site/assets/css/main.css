@@ -1,5 +1,13 @@
+@import "_typography.css";
+
 body {
   max-width: 40rem;
   margin: 0 auto;
-  font-family: system-ui, sans-serif;
+}
+
+article {
+  & img {
+    max-width: 100%;
+    height: auto;
+  }
 }

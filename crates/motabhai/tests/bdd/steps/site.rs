@@ -106,13 +106,17 @@ fn generated_blog(world: &mut SiteWorld, count: usize) {
 }
 
 pub(super) fn write(world: &mut SiteWorld, path: &str, text: &str) {
+    write_bytes(world, path, text.as_bytes());
+}
+
+pub(super) fn write_bytes(world: &mut SiteWorld, path: &str, bytes: &[u8]) {
     assert!(
         !matches!(world.site, Some(Site::Fixture(_))),
         "fixtures are read-only; start from `Given a new site`"
     );
     let path = world.root().join(path);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, text).unwrap();
+    std::fs::write(path, bytes).unwrap();
 }
 
 #[when("the site is loaded")]

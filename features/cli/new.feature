@@ -1,7 +1,8 @@
 Feature: motabhai new
   `motabhai new <path>` creates a starter site: a config, models for pages
   and a blog, templates, a stylesheet and some content. The starter site
-  checks and builds without changes.
+  checks and builds without changes. With `--tailwind`, it is styled with
+  Tailwind CSS, pinned to the latest version this motabhai knows.
 
   Background:
     Given an empty directory
@@ -25,7 +26,20 @@ Feature: motabhai new
     Then the command succeeds
     And the file "mysite/public/index.html" contains "<!doctype html>"
     And the file "mysite/public/blog/hello-world/index.html" exists
-    And the file "mysite/public/css/main.css" exists
+    And the file "mysite/public/css/main.{hash}.css" exists
+
+  Scenario: A new site with Tailwind CSS
+    Given Tailwind CSS 4.3.5 is on the PATH
+    When I run "new mysite --tailwind" in the site
+    Then the command succeeds
+    And the file "mysite/motabhai.toml" contains "[tailwind]"
+    And the file "mysite/motabhai.toml" contains 'version = "4.3.5"'
+    And the file "mysite/assets/css/main.css" contains '@import "tailwindcss";'
+    And the file "mysite/templates/layout.html" contains 'class="mx-auto max-w-2xl'
+    When I run "build --project mysite" in the site
+    Then the command succeeds
+    And the file "mysite/public/css/main.{hash}.css" exists
+    And the file "mysite/public/index.html" contains "<!doctype html>"
 
   Scenario: The site name comes from the directory name
     When I run "new My-Blog" in the site

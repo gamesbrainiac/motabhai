@@ -7,7 +7,9 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 indexmap = "2.14.2"
+kamadak-exif = "0.6.2"
 minijinja = { version = "3.1.0", features = ["preserve_order"] }
 motabhai-core.workspace = true
 percent-encoding = "2.3.2"

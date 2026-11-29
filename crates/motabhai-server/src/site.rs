@@ -7,6 +7,7 @@ use std::sync::{Mutex, PoisonError, RwLock};
 use std::time::Instant;
 
 use miette::{Diagnostic, GraphicalReportHandler, GraphicalTheme};
+use motabhai_build::{Options, Tailwind, Watch};
 use motabhai_core::{CONFIG_FILE, Project};
 use tokio::sync::broadcast;
 
@@ -26,6 +27,10 @@ pub(crate) struct Site {
     /// The project root, with symlinks resolved, as file events name it.
     root: PathBuf,
     output_dir: PathBuf,
+    /// The stylesheet `tailwindcss --watch` writes, relative to `root`.
+    tailwind_output: PathBuf,
+    /// The running `tailwindcss --watch`, for a site that uses Tailwind.
+    tailwind: Mutex<Option<Watch>>,
     base_path: RwLock<String>,
     status: RwLock<Status>,
     /// Set by every relevant file event, cleared when a build starts.
@@ -42,9 +47,14 @@ impl Site {
             .root()
             .canonicalize()
             .unwrap_or_else(|_| project.root().to_path_buf());
+        let tailwind_output = motabhai_build::tailwind_watch_path(project, &output_dir)
+            .strip_prefix(project.root())
+            .map_or_else(|_| PathBuf::new(), Path::to_path_buf);
         Self {
             root,
             output_dir,
+            tailwind_output,
+            tailwind: Mutex::new(None),
             base_path: RwLock::new(project.config().project.base_path().to_owned()),
             status: RwLock::new(Status::Pending),
             // The first build is still to come.
@@ -81,11 +91,16 @@ impl Site {
         self.reloads.subscribe()
     }
 
-    /// Whether a change to `path` can change the build.
+    /// Whether a change to `path` can change the build: anything under the
+    /// input directories, `motabhai.toml`, and the stylesheet Tailwind
+    /// writes.
     pub fn is_input(&self, path: &Path) -> bool {
         let Ok(relative) = path.strip_prefix(&self.root) else {
             return false;
         };
+        if relative == self.tailwind_output {
+            return true;
+        }
         let Some(first) = relative.components().next() else {
             return false;
         };
@@ -113,7 +128,11 @@ impl Site {
                     .write()
                     .unwrap_or_else(PoisonError::into_inner),
             );
-            motabhai_build::build(&project, &self.output_dir)
+            let mut options = Options::new();
+            if let Some(watched) = self.watch_tailwind(&project)? {
+                options = options.with_tailwind_watch(watched);
+            }
+            motabhai_build::build_with(&project, &self.output_dir, &options)
         });
         let elapsed = started.elapsed().as_millis();
         let mut status = self.status.write().unwrap_or_else(PoisonError::into_inner);
@@ -145,6 +164,30 @@ impl Site {
             // No receivers is fine: no browser is open.
             let _ = self.reloads.send(());
         }
+    }
+}
+
+impl Site {
+    /// Keeps `tailwindcss --watch` running while the site uses Tailwind,
+    /// restarting it if its config changed or it stopped. Returns the file
+    /// it writes.
+    fn watch_tailwind(&self, project: &Project) -> motabhai_core::Result<Option<PathBuf>> {
+        let mut watch = self.tailwind.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(config) = &project.config().tailwind else {
+            *watch = None;
+            return Ok(None);
+        };
+        if let Some(running) = watch.as_mut()
+            && running.serves(config)
+        {
+            return Ok(Some(running.output().to_path_buf()));
+        }
+        // Stop the old one before the new one takes over its output.
+        *watch = None;
+        let output = self.root.join(&self.tailwind_output);
+        let started = Watch::start(&Tailwind::from_env(), project, config, &output)?;
+        *watch = Some(started);
+        Ok(Some(output))
     }
 }
 

@@ -19,7 +19,10 @@ workspace = true
 [dev-dependencies]
 cucumber = "0.23.0"
 futures = "0.3.34"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
+kamadak-exif = "0.6.2"
 motabhai-render.workspace = true
+sha2 = "0.11.2"
 tempfile = "3.27.0"
 toml = "1.2.3"
 
