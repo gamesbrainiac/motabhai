@@ -1,0 +1,7 @@
+# Deliberately broken content: `motabhai check` must report one error per
+# content rule, each with its line and column. The models are valid.
+# features/cli/check.feature asserts the exact locations, so keep line
+# numbers stable when editing files here.
+
+[project]
+name = "Broken Content"

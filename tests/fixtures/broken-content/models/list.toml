@@ -1,0 +1,7 @@
+[children]
+model = "post"
+allowed_models = ["post"]
+
+[fields.title]
+type = "string"
+required = true

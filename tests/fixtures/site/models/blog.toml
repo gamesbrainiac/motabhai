@@ -1,0 +1,14 @@
+[model]
+label = "Blog"
+
+[children]
+model = "blog-post"
+allowed_models = ["blog-post"]
+order_by = ["-pub_date", "title"]
+
+[attachments]
+enabled = false
+
+[fields.title]
+type = "string"
+required = true

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="{{ config.language }}">
+<head>
+<meta charset="utf-8">
+<title>{% block title %}{{ this.title }}{% endblock %} | {{ config.name }}</title>
+<link rel="stylesheet" href="{{ '/css/main.css'|asseturl }}">
+</head>
+<body>
+<nav>
+{%- for item in bag("menu").items %}
+<a href="{{ item.path|url }}"{% if item.path|url == this|url %} aria-current="page"{% endif %}>{{ item.label }}</a>
+{%- endfor %}
+</nav>
+<main>
+{% block body %}{% endblock %}
+</main>
+</body>
+</html>

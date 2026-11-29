@@ -1,0 +1,10 @@
+{% extends "layout.html" %}
+{% block body %}
+<h1>{{ this.title }}</h1>
+<ul>
+{%- for post in this.children %}
+<li><a href="{{ post|url }}">{{ post.title }}</a> <time datetime="{{ post.pub_date }}">{{ post.pub_date|dateformat("%-d %B %Y") }}</time></li>
+{%- endfor %}
+</ul>
+<p>Tagged rust: {% for post in this.children.filter(tags__contains="rust") %}{{ post.title }}{% endfor %}</p>
+{% endblock %}

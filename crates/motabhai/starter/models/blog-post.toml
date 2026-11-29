@@ -1,0 +1,25 @@
+[model]
+label = "Blog post"
+
+[children]
+enabled = false
+
+[fields.title]
+type = "string"
+required = true
+
+[fields.pub_date]
+type = "date"
+label = "Publication date"
+required = true
+
+[fields.summary]
+type = "text"
+
+[fields.tags]
+type = "strings"
+default = []
+
+[fields.body]
+type = "markdown"
+body = true

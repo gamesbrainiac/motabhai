@@ -1,0 +1,2 @@
+# ".." keeps clippy's default list of names.
+doc-valid-idents = ["MiniJinja", "GitHub", ".."]

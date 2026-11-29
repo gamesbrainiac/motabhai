@@ -1,0 +1,7 @@
+# The shared fixture site. Later phases extend it rather than adding new sites,
+# unless a feature needs a separate configuration (see tests/fixtures/README.md).
+
+[project]
+name = "Fixture Site"
+url = "https://example.github.io/fixture/"
+language = "en"

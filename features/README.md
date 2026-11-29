@@ -1,0 +1,98 @@
+# Behaviour specs
+
+All testing in motabhai is behaviour-driven. Each behaviour is a Gherkin
+scenario in this directory, and new work starts by writing its scenarios.
+The step definitions live in `crates/motabhai/tests/bdd/`, and the runner is
+[cucumber-rs](https://github.com/cucumber-rs/cucumber).
+
+```sh
+cargo test --test bdd                                  # every feature
+cargo test --test bdd -- --name "slug"                 # scenarios by name (a regex)
+UPDATE_SNAPSHOTS=1 cargo test --test bdd               # rewrite changed snapshots
+```
+
+cucumber-rs's `--input <glob>` does not find files outside the crate
+directory, so pick scenarios with `--name` rather than by file.
+
+`cargo test --workspace` runs the specs too, and so does `scripts/check`,
+which runs every check (fmt, clippy, tests, docs) in a Linux container with
+Podman.
+
+## Layout
+
+| File | Covers |
+|---|---|
+| `project.feature` | `motabhai.toml` validation, project discovery |
+| `models.feature` | model files: defaults, field declarations, model errors |
+| `field_types.feature` | every field type, choices, defaults |
+| `content_files.feature` | front matter, body, system fields, content errors |
+| `record_tree.feature` | parents, children, siblings, attachments, hidden inheritance |
+| `urls.feature` | URL paths, slugs, `resolve_url`, duplicate URLs |
+| `queries.feature` | children queries: order, filters, visibility, slicing |
+| `templates.feature` | template lookup, layouts, escaping, strict undefined, template errors |
+| `template_objects.feature` | `this` and `site`: fields, the tree, queries in templates |
+| `template_globals.feature` | `config`, `bag()`, dates and `dateformat` |
+| `links.feature` | `url` and `asseturl`, base paths, encoding |
+| `markdown.feature` | Markdown rendering, highlighting, link resolution |
+| `build.feature` | what a build writes, output safety, recorded inputs |
+| `incremental.feature` | what a second build redoes, pruning, build state, the 1,000-post exit check |
+| `cli/*.feature` | the `motabhai` binary, one file per command (`serve.feature` runs the dev server over HTTP) |
+| `snapshots/` | expected build output, compared by `matches the snapshot` |
+
+Add a feature file per new area.
+
+## Conventions
+
+- **Describe behaviour, not code.** Write scenarios in terms of sites, files,
+  records and URLs. Avoid function names in step text where a plain phrase
+  works. A scenario should still read correctly after a refactor.
+- **One behaviour per scenario.** When a rule needs many examples (field
+  types, URL spellings, invalid slugs), use a `Scenario Outline` with an
+  `Examples` table instead of copying scenarios.
+- **Group with `Rule:`** when a feature has several distinct rules.
+- **Build the site in the scenario.** Start from `Given a new site` and add
+  files with `Given the file "<path>":` and a doc string, so everything the
+  scenario depends on is visible. Use `Given the fixture site "site"` only
+  for behaviour of the shared fixture blog. Fixtures are read-only in steps.
+- **Render templates in the scenario.** `When the record "/x" is rendered
+  with:` and a doc string renders one record with that template (written
+  to `templates/scenario.html`), so `Then the result is "..."` checks one
+  behaviour without a full build. Use `When the site is built` and `Then the
+  built file "..." is:` when the build itself matters.
+- **Built files and site files are different steps.** "Built file" paths
+  are relative to the output directory (`public/` unless the scenario built
+  elsewhere); "file" paths are relative to the site root.
+- **Snapshots are for whole pages of the fixture blog.** A missing snapshot
+  is written and the step fails until it has been reviewed. Prefer `is:` or
+  `contains` for everything else.
+- **Errors are asserted by code and location**, never by message text, with
+  a `| code | location |` table where the location is `path:line:column`
+  relative to the site root. `loading fails with these errors:` requires
+  exactly the listed errors, in any order.
+- **Values in steps are TOML literals**, as in front matter: `"text"`, `42`,
+  `true`, `2026-11-29`, `["a", "b"]`.
+- **Gherkin gotchas:**
+  - Placeholder names in outlines cannot contain spaces (`<base_path>`).
+  - A `{string}` argument cannot contain its own quote character. Use
+    single quotes (`'url = "x"'`) when the text has double quotes.
+  - Table cells unescape `\n`, `\|` and `\\`, so a TOML string with a
+    literal `\n` escape is written `"Two\\nlines"` in a cell. Doc strings
+    are not unescaped.
+  - A doc string cannot contain a `"""` line. Use a `` ``` `` fence for
+    content with TOML multi-line strings.
+  - `And` and `But` take the keyword of the step before them, so a step
+    used in a `Background` after `Given` must be a `given` step. An example
+    is `Given the site has been loaded`.
+- **Steps stay small and generic.** Before adding a step, check
+  `tests/bdd/steps/` for one that already says it. Group new steps by what
+  they act on (`site.rs`, `records.rs`, `queries.rs`, `cli.rs`, …).
+  `fail_on_skipped` is on, so a step with no definition fails the run.
+
+## Unit tests
+
+The `#[cfg(test)]` modules in `motabhai-core` predate this convention. They
+cover private helpers that scenarios cannot reach, such as the front matter
+splitter, slug checks and TOML entry ordering. Keep them passing, but put new
+behaviour in scenarios. A unit test is acceptable only for a private helper
+that no scenario can reach, and even then, check first whether a scenario
+would cover it.

@@ -1,0 +1,13 @@
+# The navigation, read by templates/layout.html with `bag("menu")`.
+
+[[items]]
+label = "Home"
+path = "/"
+
+[[items]]
+label = "Blog"
+path = "/blog"
+
+[[items]]
+label = "About"
+path = "/about"

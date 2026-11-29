@@ -1,0 +1,8 @@
+# Deliberately broken: `motabhai check` must report every problem below with
+# its line and column. features/cli/check.feature asserts the exact locations, so keep the
+# line numbers stable when editing this file.
+
+[project]
+name = ""
+url = "example.com/blog"
+language = "English"

@@ -1,0 +1,17 @@
+{% extends "layout.html" %}
+{% block body %}
+<article>
+<h1>{{ this.title }}</h1>
+<p><time datetime="{{ this.pub_date }}">{{ this.pub_date|dateformat("%-d %B %Y") }}</time> in {{ this.category }}
+{%- for tag in this.tags %}, #{{ tag }}{% endfor %}</p>
+{% if this.summary %}<p class="summary">{{ this.summary }}</p>{% endif %}
+{{ this.body }}
+{%- for image in this.attachments %}
+<img src="{{ image|url }}" alt="">
+{%- endfor %}
+</article>
+<p>
+{%- if this.next %}<a href="{{ this.next|url }}">Older: {{ this.next.title }}</a>{% endif %}
+{%- if this.prev %}<a href="{{ this.prev|url }}">Newer: {{ this.prev.title }}</a>{% endif %}
+</p>
+{% endblock %}

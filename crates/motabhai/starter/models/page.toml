@@ -1,0 +1,12 @@
+# A plain page. Records that do not set `_model` use this model.
+
+[model]
+label = "Page"
+
+[fields.title]
+type = "string"
+required = true
+
+[fields.body]
+type = "markdown"
+body = true

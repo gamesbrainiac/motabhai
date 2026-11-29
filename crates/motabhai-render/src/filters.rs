@@ -1,0 +1,147 @@
+//! motabhai's template filters, functions and output formatter.
+
+use std::sync::Arc;
+
+use minijinja::value::{Value as TemplateValue, ValueKind};
+use minijinja::{AutoEscape, Environment, Error as TemplateError};
+use motabhai_core::Value;
+use motabhai_core::jiff::fmt::strtime::BrokenDownTime;
+
+use crate::context::Ctx;
+use crate::deps::Dependency;
+use crate::links;
+use crate::markdown;
+use crate::objects::{AttachmentObject, RecordObject};
+
+/// The directory `asseturl` looks in, relative to the project root.
+pub const ASSETS_DIR: &str = "assets";
+
+/// The default `dateformat` format.
+const DEFAULT_DATE_FORMAT: &str = "%Y-%m-%d";
+
+pub(crate) fn register(env: &mut Environment<'_>, ctx: &Arc<Ctx>) {
+    let c = ctx.clone();
+    env.add_filter("url", move |value: TemplateValue| url(&c, &value));
+    let c = ctx.clone();
+    env.add_filter("asseturl", move |path: &str| asset_url(&c, path));
+    let c = ctx.clone();
+    env.add_filter("markdown", move |text: &str| {
+        let page = c.page_url.clone();
+        TemplateValue::from_safe_string(markdown::to_html(text, &|target| {
+            links::resolve(&c, target, &page)
+        }))
+    });
+    let c = ctx.clone();
+    env.add_filter(
+        "dateformat",
+        move |value: TemplateValue, format: Option<&str>| {
+            dateformat(&c, &value, format.unwrap_or(DEFAULT_DATE_FORMAT))
+        },
+    );
+    let c = ctx.clone();
+    env.add_function("bag", move |name: &str| bag(&c, name));
+    env.set_formatter(format);
+}
+
+fn url(ctx: &Ctx, value: &TemplateValue) -> Result<String, TemplateError> {
+    if let Some(record) = value.downcast_object_ref::<RecordObject>() {
+        let url_path = record.get().map(|r| links::encode(r.url_path()));
+        return Ok(links::under_base(ctx, &url_path.unwrap_or_default()));
+    }
+    if let Some(attachment) = value.downcast_object_ref::<AttachmentObject>() {
+        let url_path = attachment.url_path().map(|u| links::encode(&u));
+        return Ok(links::under_base(ctx, &url_path.unwrap_or_default()));
+    }
+    match value.as_str() {
+        Some(target) if value.kind() == ValueKind::String => {
+            Ok(links::resolve(ctx, target, &ctx.page_url))
+        }
+        _ => Err(ctx.fail(
+            "motabhai::template::invalid_url",
+            format!("`url` takes a record, an attachment or a path, not {value}"),
+        )),
+    }
+}
+
+fn asset_url(ctx: &Ctx, path: &str) -> Result<String, TemplateError> {
+    let relative = path.trim_start_matches('/');
+    ctx.record(Dependency::Asset(relative.to_owned()));
+    if !ctx.shared.root.join(ASSETS_DIR).join(relative).is_file() {
+        return Err(ctx.fail(
+            "motabhai::template::missing_asset",
+            format!("there is no file `{ASSETS_DIR}/{relative}`"),
+        ));
+    }
+    Ok(links::under_base(ctx, &links::encode(relative)))
+}
+
+fn bag(ctx: &Ctx, name: &str) -> Result<TemplateValue, TemplateError> {
+    ctx.record(Dependency::Databag(name.to_owned()));
+    ctx.shared
+        .databags
+        .get(name)
+        .map(|(_, value)| value.clone())
+        .ok_or_else(|| {
+            ctx.fail(
+                "motabhai::template::unknown_databag",
+                format!("there is no databag `{name}`; create `databags/{name}.toml`"),
+            )
+        })
+}
+
+fn dateformat(ctx: &Ctx, value: &TemplateValue, format: &str) -> Result<String, TemplateError> {
+    const CODE: &str = "motabhai::template::invalid_date";
+    let parsed = value
+        .as_str()
+        .filter(|_| value.kind() == ValueKind::String)
+        .and_then(Value::parse_date);
+    let time = match parsed {
+        Some(Value::Date(date)) => BrokenDownTime::from(date),
+        Some(Value::DateTime(datetime)) => {
+            let mut time = BrokenDownTime::from(datetime.datetime);
+            time.set_offset(datetime.offset);
+            time
+        }
+        _ => {
+            return Err(ctx.fail(
+                CODE,
+                format!("`dateformat` takes a date such as \"2026-11-29\", not {value}"),
+            ));
+        }
+    };
+    time.to_string(format)
+        .map_err(|e| ctx.fail(CODE, format!("cannot format {value} with {format:?}: {e}")))
+}
+
+/// Writes values into the output. `none` writes nothing. HTML escaping
+/// leaves `/` alone (MiniJinja's default escapes it), so URLs read normally.
+fn format(
+    out: &mut minijinja::Output<'_>,
+    state: &mut minijinja::State<'_, '_>,
+    value: &TemplateValue,
+) -> Result<(), TemplateError> {
+    if value.is_none() {
+        return Ok(());
+    }
+    if value.is_safe() || *state.auto_escape() != AutoEscape::Html {
+        return minijinja::escape_formatter(out, state, value);
+    }
+    out.write_str(&escape_html(&value.to_string()))
+        .map_err(TemplateError::from)
+}
+
+/// Escapes `&`, `<`, `>`, `"` and `'`.
+pub(crate) fn escape_html(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            '"' => escaped.push_str("&quot;"),
+            '\'' => escaped.push_str("&#x27;"),
+            c => escaped.push(c),
+        }
+    }
+    escaped
+}

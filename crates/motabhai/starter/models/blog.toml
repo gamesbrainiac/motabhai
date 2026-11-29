@@ -1,0 +1,13 @@
+# The blog index. Its children are posts, newest first.
+
+[model]
+label = "Blog"
+
+[children]
+model = "blog-post"
+allowed_models = ["blog-post"]
+order_by = ["-pub_date", "title"]
+
+[fields.title]
+type = "string"
+required = true

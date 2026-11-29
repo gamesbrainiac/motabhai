@@ -1,0 +1,20 @@
+[package]
+name = "motabhai-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum = "0.8.9"
+miette = { version = "7.6.0", features = ["fancy"] }
+motabhai-build.workspace = true
+motabhai-core.workspace = true
+notify = "9.0.0"
+percent-encoding = "2.3.2"
+tokio = { version = "1.54.1", features = ["fs", "net", "rt-multi-thread", "sync", "time"] }
+tokio-stream = { version = "0.1.19", features = ["sync"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,24 @@
+[children]
+enabled = false
+
+[attachments]
+enabled = false
+
+[fields.title]
+type = "string"
+required = true
+
+[fields.date]
+type = "date"
+required = true
+
+[fields.kind]
+type = "select"
+choices = ["note", "essay"]
+
+[fields.flags]
+type = "checkboxes"
+choices = ["draft", "pinned"]
+
+[fields.link]
+type = "url"

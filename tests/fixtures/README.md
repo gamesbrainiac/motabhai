@@ -1,0 +1,32 @@
+# Test fixtures
+
+- `site/`: the main fixture site. Every phase extends this one site, so it
+  grows into the blog described in `PLAN.md`. Since phase 1 it has three
+  models (`page`, `blog`, `blog-post`) and seven records, chosen so queries
+  have something to sort, filter and hide:
+  - `/about` sets `_slug` and `_template`;
+  - `/blog/first-post` has an attachment (`hero.png`, a 1×1 PNG);
+  - `/blog/second-post` omits `_model`, inheriting it from the blog model;
+  - `/blog/draft` is `_hidden`, `/blog/unlisted` is not `_discoverable`.
+
+  Since phase 2 it builds: `templates/` has a layout and a template per
+  model (plus `about.html`), `databags/menu.toml` drives the navigation, and
+  `assets/css/main.css` is the one asset. The site URL has a `/fixture/`
+  path, so every link in the output shows the base path at work.
+
+  Scenarios in `features/` (and unit tests in `motabhai-core/src/db.rs`)
+  assert on this content, and `features/snapshots/site/` holds the expected
+  HTML of every page. Update them when changing the fixture; run
+  `UPDATE_SNAPSHOTS=1 cargo test --test bdd` and review the diff.
+  Scenarios build a copy of the fixture, so it never gets a `public/`.
+- `broken-config/`: a config with one error per validation rule.
+  `features/cli/check.feature` asserts the reported line and column of each.
+- `broken-content/`: valid models, and one content error per content and
+  field rule, one directory per rule (named after it).
+  `features/cli/check.feature` asserts each code and location, and the total
+  count, so adding a file here means adding a row there.
+
+Most scenarios build a throwaway site in the scenario itself (`Given a new
+site`), so add a new fixture only when many scenarios share it, or when it
+must be read by the CLI as a whole, as the broken fixtures are (for example, the Tailwind fixture planned for
+phase 4).

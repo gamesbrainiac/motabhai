@@ -1,0 +1,8 @@
+# Site settings. `url` is where the site is published; on a GitHub Pages
+# project site such as https://you.github.io/repo/, links get the `/repo/`
+# base path automatically.
+
+[project]
+name = __SITE_NAME__
+# url = "https://example.com/"
+language = "en"

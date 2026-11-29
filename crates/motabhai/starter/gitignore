@@ -1,0 +1,5 @@
+# Build output from `motabhai build`.
+/public/
+
+# Build state, a cache of what the last build made from what.
+/.motabhai/

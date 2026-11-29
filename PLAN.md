@@ -1,0 +1,229 @@
+# motabhai: implementation plan
+
+A static CMS in the spirit of [Lektor](https://www.getlektor.com/), written in Rust. It ships as a single binary containing the build engine, a dev server and a browser-based admin UI.
+
+"motabhai" is the working name, taken from the project directory.
+
+## Decisions
+
+| Area | Choice | Status |
+|---|---|---|
+| Templating | MiniJinja (runtime, Jinja2-compatible) | Confirmed |
+| Styling pipeline | Lightning CSS built in; Tailwind CSS v4 as an opt-in | Confirmed |
+| Hosting target | GitHub Pages first | Confirmed |
+| Admin UI | Server-rendered with Axum + MiniJinja + htmx, in a later phase | Confirmed |
+| Project format | Lektor-inspired but new: TOML config and models, Markdown content with TOML front matter | Confirmed |
+| Lektor compatibility | None, and no importer: there are no existing Lektor sites to migrate | Confirmed |
+| Testing | Behaviour-driven: Gherkin features in `features/`, run with cucumber-rs. Every behaviour gets a scenario first. | Confirmed |
+
+The first user is a single developer editing their own content. That is why the admin UI favours simplicity over rich editing, and why it runs only locally with no accounts or permissions.
+
+## What is carried over from Lektor
+
+- **Models**: every page has a model declaring its fields, their types and how its children behave.
+- **Content as a file tree**: one directory per record; the directory path is the URL path by default.
+- **Attachments**: files that live beside a record and belong to it.
+- **Flow blocks**: a field made of an ordered list of typed blocks, each with its own model and template.
+- **Databags**: structured data files available to every template.
+- **Alternatives**: per-language variants of a record.
+- **Query API in templates**: `site.get('/blog').children.filter(...).order_by(...).limit(5)`.
+- **Dependency-tracked incremental builds**: only artifacts whose inputs changed are rebuilt.
+- **Admin UI**: edit forms generated from the models, with live preview.
+
+## Project layout on disk
+
+```
+mysite/
+  motabhai.toml            # site config: name, url, alternatives, deploy targets
+  models/
+    page.toml              # fields, child config, pagination
+    blog-post.toml
+  flowblocks/
+    image.toml
+  content/
+    index.md               # the root record
+    blog/
+      index.md
+      first-post/
+        index.md
+        index.de.md        # alternative
+        hero.jpg           # attachment
+  templates/
+    layout.html
+    page.html
+    blocks/image.html
+  databags/
+    menu.toml
+  assets/
+    css/main.css
+```
+
+A content file is TOML front matter followed by a Markdown body. The body maps to the model field marked `body = true`; every other field lives in the front matter.
+
+```
++++
+_model = "blog-post"
+title = "First post"
+pub_date = 2026-11-29
+tags = ["rust", "cms"]
++++
+
+Markdown body goes here.
+```
+
+## Testing
+
+All testing is behaviour-driven. Each phase's work starts with Gherkin
+scenarios in `features/`, and is done when they pass. The step definitions
+live in `crates/motabhai/tests/bdd/`. Conventions are in `features/README.md`.
+Wherever an exit check below says "tests", read it as "scenarios". Snapshot
+comparisons of build output belong inside scenarios too, for example
+`Then the file "public/index.html" matches the snapshot "index"`.
+
+## Crate layout
+
+A Cargo workspace, so the engine can be tested and reused without the server.
+
+| Crate | Responsibility |
+|---|---|
+| `motabhai-core` | Config, models, field types, content database, query API |
+| `motabhai-render` | MiniJinja environment, Markdown, template globals and filters |
+| `motabhai-build` | Artifacts, dependency graph, build state, asset pipeline |
+| `motabhai-server` | Dev server, live reload, admin UI and its API |
+| `motabhai` | The CLI binary |
+
+Expected dependencies: `clap`, `serde`, `toml`, `minijinja`, `pulldown-cmark`, `syntect`, `lightningcss`, `image`, `axum`, `tokio`, `notify`, `rayon`, `rusqlite`, `miette`. Versions are pinned when each is first added.
+
+## Phases
+
+Each phase ends with something usable, and later phases do not require rewriting earlier ones.
+
+### Phase 0: foundations
+
+Goal: a workspace that builds, tests and reports errors well.
+
+- [x] Set up the Cargo workspace, the five crates, `rustfmt`, `clippy` and CI. (CI was later replaced by `scripts/check`, which runs every check locally in a Podman container.)
+- [x] Build the CLI skeleton with `clap`: `build`, `serve`, `new`, `check`, `clean`.
+- [x] Load and validate `motabhai.toml`, discovering the project root by walking up from the current directory.
+- [x] Establish the error type using `miette`, so every user-facing error shows file, line and a source snippet.
+- [x] Create a fixture site under `tests/fixtures/` that later phases extend.
+
+- [x] **Exit check:** `motabhai check` loads the fixture's config and reports a deliberately broken config with a precise location.
+
+### Phase 1: content model and database
+
+Goal: load a project into memory and query it. No HTML yet.
+
+- [x] Parse models: fields, labels, defaults, required flags, child model constraints, ordering, `body` marker.
+- [x] Implement the field types: `string`, `text`, `markdown`, `html`, `integer`, `float`, `boolean`, `date`, `datetime`, `url`, `select`, `checkboxes`, `strings`.
+- [x] Parse content files, validate them against their model, and collect all errors rather than stopping at the first.
+- [x] Implement system fields: `_model`, `_template`, `_slug`, `_hidden`, `_discoverable`, `_id`, `_path`.
+- [x] Build the record tree with parent, children, siblings and attachments.
+- [x] Resolve URLs in both directions: record to URL path, and URL path to record.
+- [x] Implement the query API: `get`, `children`, `filter`, `order_by`, `limit`, `offset`, `first`, `count`, `include_hidden`.
+
+- [x] **Exit check:** `motabhai check` validates the whole fixture site, and unit tests cover queries and URL resolution. BDD scenarios now cover all phase 0 and 1 behaviour.
+
+### Phase 2: rendering and full builds
+
+Goal: `motabhai build` produces a working site.
+
+- [x] Configure the MiniJinja environment with a template loader, auto-escaping and strict undefined handling.
+- [x] Expose records to templates as MiniJinja objects, so fields are read lazily and queries chain naturally.
+- [x] Add the globals `this`, `site`, `config`, `bag()` and the filters `url`, `asseturl`, `markdown`, `dateformat`.
+- [x] Make `url` and `asseturl` honour a configurable base path, because a GitHub Pages project site is served from `username.github.io/repo/` rather than the domain root.
+- [x] Render Markdown with `pulldown-cmark`, with syntax highlighting via `syntect` and correct rewriting of relative links.
+- [x] Define the artifact abstraction: each source produces one or more output files.
+- [x] Record every input a render touches (records, templates, databags, config) from the start, even though only phase 3 consumes it.
+- [x] Copy attachments and `assets/` to the output directory.
+- [x] Render pages in parallel with `rayon`.
+- [x] Add `motabhai new` to scaffold a starter site.
+
+- [x] **Exit check:** the fixture blog builds to static HTML, and snapshot tests cover the output. `features/cli/build.feature` builds it and compares every page with `features/snapshots/site/`.
+
+Recording dependencies here rather than in phase 3 is the most important sequencing decision in the plan. Retrofitting it means touching every template global.
+
+### Phase 3: dev server and incremental builds
+
+Goal: edit a file and see the browser update almost instantly.
+
+- [x] Persist build state in SQLite: each artifact, its inputs and a content hash for each input. One file per output directory under `.motabhai/`.
+- [x] Rebuild only artifacts with a changed input, and prune output for deleted sources.
+- [x] Handle query dependencies: a page listing `children` must rebuild when a child is added or removed, not just edited. Queries are recorded as themselves and hashed by their ordered result, so `prev`/`next` and listings rebuild only when what they return changes.
+- [x] Serve the output directory with Axum, building pages on demand when requested. A request waits for any pending or running incremental build rather than rendering a single page.
+- [x] Watch the project with `notify`, debounce events and trigger incremental rebuilds.
+- [x] Push live reload over server-sent events via a small injected script.
+- [x] Show build errors as an overlay in the browser as well as in the terminal.
+
+- [x] **Exit check:** editing one post in a 1,000-page generated fixture rebuilds only the affected pages, and the browser reloads on its own. Covered by `features/incremental.feature` (the post, its two neighbours and the blog index, compared with a clean build) and `features/cli/serve.feature`.
+
+### Phase 4: asset pipeline
+
+Goal: modern CSS and images with no external tools by default, and Tailwind for sites that ask for it.
+
+- [ ] Bundle and minify CSS with Lightning CSS: `@import` resolution, nesting, vendor prefixing and browser targets set in `motabhai.toml`.
+- [ ] Fingerprint assets and resolve the hashed names through `asseturl`.
+- [ ] Add the opt-in Tailwind integration, enabled by a `[tailwind]` section in `motabhai.toml` that names the input stylesheet and a pinned Tailwind version.
+- [ ] Locate the Tailwind standalone executable on `PATH`, or download the pinned version into a per-user cache and verify its checksum. This also covers CI runners with no extra workflow steps.
+- [ ] Run Tailwind once during `build` and in watch mode during `serve`, scanning `templates/` and `content/` so classes typed into content fields still produce CSS.
+- [ ] Treat the Tailwind output as a single artifact that depends on all templates and content, then pass it through the same fingerprinting as other stylesheets.
+- [ ] Add a `--tailwind` flag to `motabhai new` that scaffolds the starter site with Tailwind enabled.
+- [ ] Add image attachment support: dimensions and format exposed to templates, plus a `thumbnail(width, height, mode)` method.
+- [ ] Generate thumbnails as build artifacts, so they are cached and tracked like pages.
+- [ ] Read EXIF data for image attachments.
+
+- [ ] **Exit check:** the fixture site ships one minified, fingerprinted stylesheet and responsive images, all rebuilt incrementally, and a second fixture builds the same way with Tailwind enabled.
+
+### Phase 5: rich content features
+
+Goal: reach feature parity with Lektor's content model.
+
+- [ ] Add flow blocks: block models, the `flow` field type, a template per block and nested front matter syntax.
+- [ ] Add databags with dotted-path lookup.
+- [ ] Add alternatives: `index.<lang>.md` files, fallback to the primary language, per-language URL prefixes and a language switcher helper.
+- [ ] Add pagination configured on the model, with a `pagination` object in templates.
+- [ ] Add virtual sources, which are pages with no content file: tag pages, Atom feed, sitemap and a 404 page.
+- [ ] Add redirects and slug customisation, including date-based slug patterns.
+
+- [ ] **Exit check:** a multilingual fixture site with flow blocks, tag pages and a feed builds correctly and incrementally.
+
+### Phase 6: admin UI
+
+Goal: manage content in the browser instead of editing files by hand.
+
+- [ ] Add the admin routes under `/admin`, served only by `motabhai serve` and bound to localhost by default.
+- [ ] Build a tree browser for navigating records.
+- [ ] Generate edit forms from models, with one widget per field type.
+- [ ] Write changes back to content files while preserving field order and formatting where possible.
+- [ ] Support creating, moving, renaming and deleting records, with slug suggestions.
+- [ ] Support attachment upload and deletion.
+- [ ] Add a flow block editor: add, remove and reorder blocks.
+- [ ] Add a side-by-side preview that reuses the phase 3 live reload.
+- [ ] Add an edit button on served pages that jumps to that page's admin form.
+- [ ] Embed all admin templates and static files in the binary.
+
+- [ ] **Exit check:** a full create, edit, upload, preview and delete cycle works in the browser with no manual file editing.
+
+Front matter round-tripping is the main risk in this phase. Use `toml_edit` rather than `toml` for writes, so comments and ordering survive.
+
+### Phase 7: deploy, extensibility and release
+
+Goal: a tool other people can adopt.
+
+- [ ] Add `motabhai deploy` with named targets, starting with GitHub Pages: push the output to the `gh-pages` branch and include a `.nojekyll` file so GitHub does not skip paths that start with an underscore.
+- [ ] Provide a GitHub Actions workflow template that builds and deploys on push, generated by `motabhai new`.
+- [ ] Add rsync and S3-compatible storage as further deploy targets.
+- [ ] Decide the plugin mechanism. The options are WASM plugins, an embedded scripting language, or build hooks that run external commands. Hooks are the cheapest starting point.
+- [ ] Write the documentation site, built with motabhai itself.
+- [ ] Publish release binaries for macOS, Linux and Windows, plus `cargo install` and a Homebrew formula.
+- [ ] Benchmark against Zola and Lektor on a large generated site.
+
+- [ ] **Exit check:** version 0.1.0 is published and the documentation site is deployed by the tool.
+
+## Risks
+
+- **Dependency tracking for queries** is the hardest correctness problem. A missed dependency produces stale pages that only a clean build fixes. Phase 3 needs tests that compare every incremental build against a clean build.
+- **Admin writes clobbering hand edits** would destroy trust in the tool. Phase 6 needs round-trip tests on real content files.
+- **Scope**: phases 0 to 3 give a usable Zola-like generator. Phases 5 and 6 are what make it a CMS, and each is as large as the first four combined.
+- **Tailwind is an external executable.** The download, version pinning and checksum handling are the only part of the build that depends on the network, so a build with Tailwind enabled must fail clearly when the executable is unavailable offline.
+- **Plugins** are deliberately late. Committing to a plugin API before the internals settle would freeze them.

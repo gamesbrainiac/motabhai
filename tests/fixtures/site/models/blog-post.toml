@@ -1,0 +1,34 @@
+[model]
+label = "Blog post"
+
+[children]
+enabled = false
+
+[fields.title]
+type = "string"
+required = true
+
+[fields.pub_date]
+type = "date"
+label = "Publication date"
+required = true
+
+[fields.summary]
+type = "text"
+
+[fields.category]
+type = "select"
+choices = ["tech", "life"]
+default = "tech"
+
+[fields.tags]
+type = "strings"
+default = []
+
+[fields.featured]
+type = "boolean"
+default = false
+
+[fields.body]
+type = "markdown"
+body = true

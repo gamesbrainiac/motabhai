@@ -1,0 +1,200 @@
+//! The `motabhai` command-line interface.
+
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+use motabhai_core::{Database, Error, Project};
+
+mod starter;
+
+/// A static CMS: build engine, dev server and admin UI in one binary.
+#[derive(Debug, Parser)]
+#[command(name = "motabhai", version, about)]
+struct Cli {
+    /// Project directory or its `motabhai.toml`. Defaults to searching upward
+    /// from the current directory.
+    #[arg(short, long, global = true, value_name = "PATH")]
+    project: Option<PathBuf>,
+
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// Build the site into the output directory.
+    Build {
+        /// Output directory. Defaults to `public` in the project root.
+        #[arg(short, long, value_name = "DIR")]
+        output: Option<PathBuf>,
+    },
+    /// Run the dev server: rebuild on changes and reload the browser.
+    Serve {
+        /// Port to listen on; 0 picks a free one.
+        #[arg(long, default_value_t = 5000)]
+        port: u16,
+        /// Address to listen on. Only this machine can connect by default.
+        #[arg(long, default_value = "127.0.0.1", value_name = "ADDRESS")]
+        host: std::net::IpAddr,
+        /// Output directory to build into and serve. Defaults to `public` in
+        /// the project root.
+        #[arg(short, long, value_name = "DIR")]
+        output: Option<PathBuf>,
+    },
+    /// Create a new site from the starter template.
+    New {
+        /// Directory to create.
+        path: PathBuf,
+    },
+    /// Load and validate the project without building it.
+    Check,
+    /// Remove build output and cached build state.
+    Clean {
+        /// Output directory. Defaults to `public` in the project root.
+        #[arg(short, long, value_name = "DIR")]
+        output: Option<PathBuf>,
+    },
+}
+
+fn main() -> ExitCode {
+    install_error_hook();
+    let cli = Cli::parse();
+    match run(&cli) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(report) => {
+            eprintln!("{report:?}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(cli: &Cli) -> miette::Result<()> {
+    let project = cli.project.as_deref();
+    match &cli.command {
+        Command::Check => check(project),
+        Command::Build { output } => build(project, output.as_deref()),
+        Command::Serve { port, host, output } => serve(project, *host, *port, output.as_deref()),
+        Command::New { path } => starter::create(path),
+        Command::Clean { output } => clean(project, output.as_deref()),
+    }
+}
+
+fn load_project(path: Option<&Path>) -> miette::Result<Project> {
+    if let Some(path) = path {
+        return Ok(Project::open(path)?);
+    }
+    let cwd = std::env::current_dir().map_err(|e| Error::io(".", e))?;
+    Ok(Project::discover(&cwd)?)
+}
+
+fn check(path: Option<&Path>) -> miette::Result<()> {
+    let project = load_project(path)?;
+    let db = Database::load(&project)?;
+    let attachments: usize = db.records().map(|r| r.attachments().len()).sum();
+    let hidden = db.records().filter(|r| r.is_hidden()).count();
+    println!(
+        "ok: {} ({})",
+        project.config().project.name,
+        project.config_path().display()
+    );
+    println!(
+        "{}, {} ({hidden} hidden), {}",
+        plural(db.models().len(), "model"),
+        plural(db.len(), "record"),
+        plural(attachments, "attachment"),
+    );
+    Ok(())
+}
+
+fn build(path: Option<&Path>, output: Option<&Path>) -> miette::Result<()> {
+    let project = load_project(path)?;
+    let output = output_dir(&project, output)?;
+    let build = motabhai_build::build(&project, &output)?;
+    println!("{}", summary(&build, &relative(&output)));
+    Ok(())
+}
+
+/// `built 6 pages, 1 attachment and 1 asset into public (2 rebuilt)`.
+fn summary(build: &motabhai_build::Build, output: &Path) -> String {
+    let (pages, attachments, assets) = build.counts();
+    let mut changes = format!("{} rebuilt", build.rebuilt().count());
+    if !build.removed.is_empty() {
+        let _ = write!(changes, ", {} removed", build.removed.len());
+    }
+    format!(
+        "built {}, {} and {} into {} ({changes})",
+        plural(pages, "page"),
+        plural(attachments, "attachment"),
+        plural(assets, "asset"),
+        output.display()
+    )
+}
+
+fn serve(
+    path: Option<&Path>,
+    host: std::net::IpAddr,
+    port: u16,
+    output: Option<&Path>,
+) -> miette::Result<()> {
+    let project = load_project(path)?;
+    let output = output_dir(&project, output)?;
+    let options = motabhai_server::Options::new(host, port, output);
+    Ok(motabhai_server::serve(&project, &options)?)
+}
+
+fn clean(path: Option<&Path>, output: Option<&Path>) -> miette::Result<()> {
+    let project = load_project(path)?;
+    let output = output_dir(&project, output)?;
+    let cleaned = motabhai_build::clean(&project, &output)?;
+    if cleaned.output {
+        println!("removed {}", relative(&output).display());
+    } else if cleaned.state {
+        println!("removed the build state");
+    } else {
+        println!(
+            "nothing to clean: {} does not exist",
+            relative(&output).display()
+        );
+    }
+    Ok(())
+}
+
+/// The output directory: `--output` relative to the current directory, or
+/// `public` in the project root.
+fn output_dir(project: &Project, output: Option<&Path>) -> miette::Result<PathBuf> {
+    match output {
+        Some(dir) => Ok(std::path::absolute(dir).map_err(|e| Error::io(dir, e))?),
+        None => Ok(project.root().join(motabhai_build::OUTPUT_DIR)),
+    }
+}
+
+/// `path` relative to the current directory, if it is inside it.
+fn relative(path: &Path) -> PathBuf {
+    std::env::current_dir()
+        .ok()
+        .and_then(|cwd| path.strip_prefix(cwd).ok().map(Path::to_path_buf))
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| path.to_path_buf())
+}
+
+fn plural(n: usize, noun: &str) -> String {
+    if n == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{n} {noun}s")
+    }
+}
+
+fn install_error_hook() {
+    // Ignore the error: it only fails if a hook is already installed.
+    let _ = miette::set_hook(Box::new(|_| {
+        Box::new(
+            miette::MietteHandlerOpts::new()
+                .context_lines(2)
+                .tab_width(4)
+                .build(),
+        )
+    }));
+}

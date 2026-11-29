@@ -1,0 +1,42 @@
+#!/bin/sh
+# Runs the project's checks in a Linux container with Podman: formatting,
+# clippy, every test (unit tests and the BDD scenarios) and the docs, all
+# with warnings as errors.
+#
+#   scripts/check                      # every check
+#   scripts/check cargo test --test bdd -- --name slug   # any command
+#
+# The source is mounted read-only, so tests cannot change the tree; run
+# `UPDATE_SNAPSHOTS=1 cargo test --test bdd` on the host to rewrite
+# snapshots. Build output and the cargo registry live in named volumes
+# (motabhai-target, motabhai-cargo), so they survive between runs and never
+# mix with the host's target/. Remove them with
+# `podman volume rm motabhai-target motabhai-cargo`.
+set -eu
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+image=localhost/motabhai-check
+
+podman build --quiet --tag "$image" "$root/container" >/dev/null
+
+if [ "$#" -eq 0 ]; then
+    set -- sh -c '
+        set -ex
+        cargo fmt --all --check
+        cargo clippy --workspace --all-targets --locked
+        cargo test --workspace --locked
+        cargo doc -p motabhai-core -p motabhai-render -p motabhai-build -p motabhai-server --no-deps --locked
+    '
+fi
+
+tty=
+if [ -t 0 ] && [ -t 1 ]; then
+    tty=--tty
+fi
+
+exec podman run --rm --interactive $tty \
+    --security-opt label=disable \
+    --volume "$root:/work:ro" \
+    --volume motabhai-target:/target \
+    --volume motabhai-cargo:/usr/local/cargo/registry \
+    "$image" "$@"
