@@ -281,12 +281,6 @@ fn built_file_contains(world: &mut SiteWorld, path: String, text: String) {
     );
 }
 
-#[then(expr = "the built file {string} does not contain {string}")]
-fn built_file_lacks(world: &mut SiteWorld, path: String, text: String) {
-    let actual = read_built(world, &path);
-    assert!(!contains(&actual, &text), "{text:?} in {path}:\n{actual}");
-}
-
 #[then(expr = "the built file {string} is a copy of {string}")]
 fn built_file_copies(world: &mut SiteWorld, path: String, source: String) {
     let path = built_path(world, &path);

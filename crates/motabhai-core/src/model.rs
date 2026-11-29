@@ -195,11 +195,6 @@ impl Models {
         self.broken.contains(id)
     }
 
-    /// Every loaded model, ordered by id.
-    pub fn iter(&self) -> impl Iterator<Item = &Model> {
-        self.models.values()
-    }
-
     /// The number of loaded models.
     #[must_use]
     pub fn len(&self) -> usize {

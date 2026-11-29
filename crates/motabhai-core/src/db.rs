@@ -111,12 +111,6 @@ impl Record {
         self.parent.is_none()
     }
 
-    /// The model fields that have a value, including defaults.
-    #[must_use]
-    pub fn fields(&self) -> &BTreeMap<String, Value> {
-        &self.fields
-    }
-
     /// Reads a field by name. System fields (`_id`, `_path`, `_model`,
     /// `_template`, `_slug`, `_hidden`, `_discoverable`) are included.
     #[must_use]

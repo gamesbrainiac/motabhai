@@ -1,10 +1,11 @@
 # Handover: phase 4 done, phase 5 next
 
-Written 2026-11-29 at the end of phase 4. Read `PLAN.md` first. This file
-covers what phase 4 added, the decisions it made, and the known gaps. The
-decisions of phases 2 and 3 (templates, escaping, links, errors, build
-state, queries as dependencies, the dev server) all still hold; they are
-pinned by scenarios.
+Written 2026-11-29 at the end of phase 4, and revised the same day after a
+review of the whole codebase against `PLAN.md` (see "Review after phase 4"
+below). Read `PLAN.md` first. This file covers what phase 4 added, the
+decisions it made, and the known gaps. The decisions of phases 2 and 3
+(templates, escaping, links, errors, build state, queries as dependencies,
+the dev server) all still hold; they are pinned by scenarios.
 
 ## State of the repo
 
@@ -37,7 +38,11 @@ Verified at handover on rustc 1.100.1 (macOS): fmt, clippy with
 `-D warnings`, 48 core unit tests, 22 features with 437 scenarios, docs for
 the four library crates. The full suite was run three times in a row with
 no flaky failures. `scripts/check` (Linux, rustc 1.100.0, plus clippy for
-Windows) also passes; see "Checks and hosting" below.
+Windows) also passed then; see "Checks and hosting" below.
+
+After the review's removals the same checks were rerun on macOS and pass
+with the same counts (48 unit tests, 22 features, 437 scenarios, 3,550
+steps), and `scripts/check` (Linux, plus clippy for Windows) passes too.
 
 New dependencies: `lightningcss` 1.0.0-alpha.72 (`bundler`,
 `browserslist`), `browserslist-rs` 0.19 in core (the version Lightning CSS
@@ -89,9 +94,11 @@ about 1,400 lines, mostly Lightning CSS and rustls.
 - An artifact named by its content has empty `outputs` until made; a kept
   one takes its outputs from the state. Output conflicts are checked once,
   over everything, after all stages.
-- `build_with(project, out, &Options)` is the new entry point; `Options`
+- `build_with(project, out, &Options)` is the entry point; `Options`
   carries the state file, a `Tailwind` and the watched Tailwind output.
-  `build` and `build_with_state` remain.
+  `build(project, out)` is the same with default options, and is what the
+  CLI calls. (`build_with_state` was removed in the review: nothing called
+  it, and `Options::with_state_file` does its job.)
 - `Build::counts()` returns a `Counts` struct. The CLI summary names
   thumbnails only when there are some.
 
@@ -173,9 +180,8 @@ New vocabulary:
   downloaded [with the wrong checksum]`, `Then Tailwind CSS 4.3.5 is in the
   cache`, `Then the cache is empty`, `Then Tailwind CSS ran 2 times`.
 - `Then building fails with the error "code"` for errors without a file,
-  `Then nothing was removed from the output`, `Then the built file "x" does
-  not contain "y"`, `Then the stylesheet linked from "/" soon contains "x"`
-  (polls the server).
+  `Then nothing was removed from the output`, `Then the stylesheet linked
+  from "/" soon contains "x"` (polls the server).
 
 Every scenario gets its own tools directory: PATH is its `bin/` plus
 `/usr/bin:/bin`, the cache is its own, and the mirror is
@@ -200,6 +206,66 @@ The GitHub Pages deploy target and the Actions workflow `motabhai new` is to
 generate for users' sites (phase 7) are product features, unaffected by
 this.
 
+## Review after phase 4
+
+A review on 2026-11-29 checked the code for dead code and `PLAN.md` for
+claims the code does not bear out.
+
+**How dead code was looked for.** rustc and clippy already reject unused
+private items, but not public ones that no other crate calls. So the four
+library crates were compiled as modules of the binary in a throwaway copy,
+which makes every item private to one crate and lets the compiler report
+what the product never reaches. Each hit was then searched for in the unit
+tests and step definitions. Every step definition was also matched against
+every step line in `features/`, every fixture and snapshot against the
+scenarios, and every dependency against its crate's source.
+
+**Removed** (nothing referred to them, in the product or in any test):
+
+- `Record::fields()` and `Models::iter()` in `motabhai-core`.
+- `build_with_state()` and the `Build::output_dir` field in
+  `motabhai-build`.
+- The step `Then the built file "x" does not contain "y"`, which no
+  scenario used.
+
+**Kept, though the product does not call them.** These are reached only
+from tests, and are listed so the next review need not rediscover them:
+
+- Called by scenarios, as the way the steps drive or inspect the library:
+  `Database::resolve_url` and `Resolved` (first product use: the phase 6
+  edit button), `Query::first` and `Query::count` (templates go through
+  `QueryObject`, which runs `Query::all` so it can record the dependency),
+  `Filter::truthy` (templates have no syntax for it), `DateTime::new`,
+  `SourceDiagnostic::line_col`, `Build::by_output`, `Built::inputs`,
+  `Options::with_state_file` and `Options::with_tailwind`.
+- Called only by the 48 legacy unit tests in `motabhai-core`:
+  `Record::id`, `Record::slug`, `Record::is_root`, `OrderKey::asc` and
+  `OrderKey::desc`. Templates read `_id` and `_slug` through
+  `Record::get`. If those unit tests are ever retired in favour of
+  scenarios, these five go with them.
+- `Database::is_empty` and `Models::is_empty` have no callers; clippy's
+  `len_without_is_empty` requires them beside `len`.
+
+Nothing else was found: no unused dependency, fixture, snapshot or error
+variant, no `#[allow(dead_code)]` or `#[allow(unused)]` (the ten `#[allow]`s
+in the tree are for clippy style lints and one `unreachable_patterns`), and
+no `todo!` or `TODO`.
+
+**`PLAN.md` was corrected** where it disagreed with the code:
+
+- Databags have worked since phase 2 (`bag('menu')`); phase 5 only adds
+  dotted lookups. A record's own `_slug` has worked since phase 1; phase 5
+  adds redirects and slug patterns on the model.
+- The dev server does not build single pages on demand. A request waits
+  for the incremental build and is answered from the output directory.
+- The dependency list named 14 crates; 24 are in use. It is now listed by
+  crate. The crate table says where image metadata and the asset pipeline
+  live, and that the admin UI is not in `motabhai-server` yet.
+- The project layout marks what is phase 5 (`flowblocks/`, `index.de.md`,
+  `templates/blocks/`) and shows `.motabhai/` and `public/`.
+- The phase 1 exit check said unit tests cover queries and URL
+  resolution; scenarios do, and the unit tests are a leftover.
+
 ## Known gaps
 
 - **The real Tailwind executable has not been run** by me or the suite.
@@ -219,6 +285,12 @@ this.
 - Hashing still reads every asset, attachment and (with Tailwind) every
   content file on each build; the (mtime, size) cache suggested in the
   phase 3 handover is still not there.
-- Gaps from phase 3 remain: hand edits to output files are not detected,
-  concurrent builds of one output directory are not coordinated, and the
-  phase 2 list (broken links, heading ids, `prev`/`next` cost, time zones).
+- From phase 3: hand edits to output files are not detected (only missing
+  outputs are); two builds of one output directory at once, say `serve`
+  and `build`, are not coordinated beyond SQLite's busy timeout; the
+  server serves on one address, with no HTTPS and no `--open`; nothing has
+  been run on Windows, only compiled and linted for it.
+- From phase 2: no broken-link check, no heading ids, `prev`/`next` cost
+  O(n² log n) per blog, and no time zone database.
+- Earlier handovers are in the git history of this file (`1f139d2` for
+  phases 0 to 3).

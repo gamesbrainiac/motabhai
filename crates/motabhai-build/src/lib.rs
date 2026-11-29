@@ -169,8 +169,6 @@ pub struct Built {
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct Build {
-    /// The directory the build wrote to.
-    pub output_dir: PathBuf,
     /// Every artifact: pages, then attachments, then assets (stylesheets
     /// among them), then thumbnails.
     pub artifacts: Vec<Built>,
@@ -308,16 +306,6 @@ fn state_name(output_dir: &Path) -> String {
 /// [`Options`].
 pub fn build(project: &Project, output_dir: &Path) -> Result<Build> {
     build_with(project, output_dir, &Options::new())
-}
-
-/// Loads `project` and brings `output_dir` up to date, with the build state
-/// in the file `state_file`.
-pub fn build_with_state(project: &Project, output_dir: &Path, state_file: &Path) -> Result<Build> {
-    build_with(
-        project,
-        output_dir,
-        &Options::new().with_state_file(state_file),
-    )
 }
 
 /// An artifact after a stage: kept from the last build, or made now.
@@ -460,7 +448,6 @@ pub fn build_with(project: &Project, output_dir: &Path, options: &Options) -> Re
     })?;
 
     Ok(Build {
-        output_dir: output_dir.to_path_buf(),
         artifacts: artifacts
             .into_iter()
             .zip(outcomes)

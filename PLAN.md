@@ -4,6 +4,8 @@ A static CMS in the spirit of [Lektor](https://www.getlektor.com/), written in R
 
 "motabhai" is the working name, taken from the project directory.
 
+**Status (2026-11-29):** phases 0 to 4 are done; phase 5 is next. `HANDOVER.md` has the current state and known gaps.
+
 ## Decisions
 
 | Area | Choice | Status |
@@ -34,11 +36,11 @@ The first user is a single developer editing their own content. That is why the 
 
 ```
 mysite/
-  motabhai.toml            # site config: name, url, alternatives, deploy targets
+  motabhai.toml            # site config: [project], [css], [tailwind]; later alternatives and deploy targets
   models/
-    page.toml              # fields, child config, pagination
+    page.toml              # fields, child config; later pagination
     blog-post.toml
-  flowblocks/
+  flowblocks/              # phase 5
     image.toml
   content/
     index.md               # the root record
@@ -46,16 +48,18 @@ mysite/
       index.md
       first-post/
         index.md
-        index.de.md        # alternative
+        index.de.md        # alternative (phase 5; ignored until then)
         hero.jpg           # attachment
   templates/
     layout.html
     page.html
-    blocks/image.html
+    blocks/image.html      # phase 5
   databags/
     menu.toml
   assets/
     css/main.css
+  .motabhai/               # build state and Tailwind's working files; not content
+  public/                  # the default output directory
 ```
 
 A content file is TOML front matter followed by a Markdown body. The body maps to the model field marked `body = true`; every other field lives in the front matter.
@@ -87,12 +91,20 @@ A Cargo workspace, so the engine can be tested and reused without the server.
 | Crate | Responsibility |
 |---|---|
 | `motabhai-core` | Config, models, field types, content database, query API |
-| `motabhai-render` | MiniJinja environment, Markdown, template globals and filters |
-| `motabhai-build` | Artifacts, dependency graph, build state, asset pipeline |
-| `motabhai-server` | Dev server, live reload, admin UI and its API |
-| `motabhai` | The CLI binary |
+| `motabhai-render` | MiniJinja environment, Markdown, template globals and filters, the dependencies a render records, image metadata and thumbnail naming |
+| `motabhai-build` | Artifacts, dependency hashing, build state, asset pipeline (CSS, Tailwind, thumbnails) |
+| `motabhai-server` | Dev server and live reload; from phase 6, the admin UI and its API |
+| `motabhai` | The CLI binary and the starter site |
 
-Expected dependencies: `clap`, `serde`, `toml`, `minijinja`, `pulldown-cmark`, `syntect`, `lightningcss`, `image`, `axum`, `tokio`, `notify`, `rayon`, `rusqlite`, `miette`. Versions are pinned when each is first added.
+Dependencies in use after phase 4, by crate:
+
+- core: `serde`, `toml`, `miette`, `thiserror`, `jiff`, `browserslist-rs`
+- render: `minijinja`, `pulldown-cmark`, `syntect`, `image`, `kamadak-exif`, `indexmap`, `percent-encoding`, `toml`
+- build: `rayon`, `rusqlite`, `blake3`, `lightningcss`, `image`, `sha2`, `ureq`
+- server: `axum`, `tokio`, `tokio-stream`, `notify`, `miette`, `percent-encoding`
+- CLI: `clap`, `miette`; for the scenarios only, `cucumber`, `futures`, `tempfile`, `toml`, `image`, `kamadak-exif`, `sha2`
+
+Still expected: `toml_edit` (phase 6). Versions are pinned when each is first added.
 
 ## Phases
 
@@ -119,10 +131,10 @@ Goal: load a project into memory and query it. No HTML yet.
 - [x] Parse content files, validate them against their model, and collect all errors rather than stopping at the first.
 - [x] Implement system fields: `_model`, `_template`, `_slug`, `_hidden`, `_discoverable`, `_id`, `_path`.
 - [x] Build the record tree with parent, children, siblings and attachments.
-- [x] Resolve URLs in both directions: record to URL path, and URL path to record.
-- [x] Implement the query API: `get`, `children`, `filter`, `order_by`, `limit`, `offset`, `first`, `count`, `include_hidden`.
+- [x] Resolve URLs in both directions: record to URL path, and URL path to record. (URL to record, `Database::resolve_url`, is so far called only by scenarios; its first product use is the phase 6 edit button.)
+- [x] Implement the query API: `get`, `children`, `filter`, `order_by`, `limit`, `offset`, `first`, `count`, `all`, `include_hidden`, `include_undiscoverable`.
 
-- [x] **Exit check:** `motabhai check` validates the whole fixture site, and unit tests cover queries and URL resolution. BDD scenarios now cover all phase 0 and 1 behaviour.
+- [x] **Exit check:** `motabhai check` validates the whole fixture site, and scenarios cover queries and URL resolution. (The 48 unit tests in `motabhai-core` date from before the move to BDD; they still run, and no more are to be added.)
 
 ### Phase 2: rendering and full builds
 
@@ -130,7 +142,7 @@ Goal: `motabhai build` produces a working site.
 
 - [x] Configure the MiniJinja environment with a template loader, auto-escaping and strict undefined handling.
 - [x] Expose records to templates as MiniJinja objects, so fields are read lazily and queries chain naturally.
-- [x] Add the globals `this`, `site`, `config`, `bag()` and the filters `url`, `asseturl`, `markdown`, `dateformat`.
+- [x] Add the globals `this`, `site`, `config`, `bag()` and the filters `url`, `asseturl`, `markdown`, `dateformat`. `bag('menu')` returns a whole TOML databag from `databags/`.
 - [x] Make `url` and `asseturl` honour a configurable base path, because a GitHub Pages project site is served from `username.github.io/repo/` rather than the domain root.
 - [x] Render Markdown with `pulldown-cmark`, with syntax highlighting via `syntect` and correct rewriting of relative links.
 - [x] Define the artifact abstraction: each source produces one or more output files.
@@ -150,7 +162,7 @@ Goal: edit a file and see the browser update almost instantly.
 - [x] Persist build state in SQLite: each artifact, its inputs and a content hash for each input. One file per output directory under `.motabhai/`.
 - [x] Rebuild only artifacts with a changed input, and prune output for deleted sources.
 - [x] Handle query dependencies: a page listing `children` must rebuild when a child is added or removed, not just edited. Queries are recorded as themselves and hashed by their ordered result, so `prev`/`next` and listings rebuild only when what they return changes.
-- [x] Serve the output directory with Axum, building pages on demand when requested. A request waits for any pending or running incremental build rather than rendering a single page.
+- [x] Serve the output directory with Axum. Pages are not rendered one at a time on demand: a request waits for any pending or running incremental build, then is answered from the output directory.
 - [x] Watch the project with `notify`, debounce events and trigger incremental rebuilds.
 - [x] Push live reload over server-sent events via a small injected script.
 - [x] Show build errors as an overlay in the browser as well as in the terminal.
@@ -179,11 +191,11 @@ Goal: modern CSS and images with no external tools by default, and Tailwind for 
 Goal: reach feature parity with Lektor's content model.
 
 - [ ] Add flow blocks: block models, the `flow` field type, a template per block and nested front matter syntax.
-- [ ] Add databags with dotted-path lookup.
-- [ ] Add alternatives: `index.<lang>.md` files, fallback to the primary language, per-language URL prefixes and a language switcher helper.
+- [ ] Add dotted-path lookup to databags, such as `bag('menu.main')`. (Databags themselves have worked since phase 2.)
+- [ ] Add alternatives: `index.<lang>.md` files, fallback to the primary language, per-language URL prefixes and a language switcher helper. (`project.language` is already in the config, and the loader already sets `index.<lang>.md` files aside rather than treating them as attachments.)
 - [ ] Add pagination configured on the model, with a `pagination` object in templates.
 - [ ] Add virtual sources, which are pages with no content file: tag pages, Atom feed, sitemap and a 404 page.
-- [ ] Add redirects and slug customisation, including date-based slug patterns.
+- [ ] Add redirects and slug patterns set on the model, including date-based ones. (A record can already set its own `_slug`, since phase 1.)
 
 - [ ] **Exit check:** a multilingual fixture site with flow blocks, tag pages and a feed builds correctly and incrementally.
 
@@ -222,7 +234,7 @@ Goal: a tool other people can adopt.
 
 ## Risks
 
-- **Dependency tracking for queries** is the hardest correctness problem. A missed dependency produces stale pages that only a clean build fixes. Phase 3 needs tests that compare every incremental build against a clean build.
+- **Dependency tracking for queries** is the hardest correctness problem. A missed dependency produces stale pages that only a clean build fixes. `features/incremental.feature` compares incremental builds against clean ones; every phase that adds a kind of input (flow blocks, alternatives, pagination, virtual sources) must add its own such scenarios.
 - **Admin writes clobbering hand edits** would destroy trust in the tool. Phase 6 needs round-trip tests on real content files.
 - **Scope**: phases 0 to 3 give a usable Zola-like generator. Phases 5 and 6 are what make it a CMS, and each is as large as the first four combined.
 - **Tailwind is an external executable.** The download, version pinning and checksum handling are the only part of the build that depends on the network, so a build with Tailwind enabled must fail clearly when the executable is unavailable offline.
