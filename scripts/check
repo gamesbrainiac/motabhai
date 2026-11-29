@@ -1,7 +1,8 @@
 #!/bin/sh
 # Runs the project's checks (scripts/run-checks) in a Linux container with
 # Podman: formatting, clippy, every test (unit tests and the BDD scenarios)
-# and the docs, all with warnings as errors. The pre-commit hook
+# and the docs for Linux, then clippy for Windows, all with warnings as
+# errors. The pre-commit hook
 # (scripts/hooks/pre-commit) runs this before every commit.
 #
 #   scripts/check                      # every check

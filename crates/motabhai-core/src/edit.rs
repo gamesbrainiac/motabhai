@@ -29,11 +29,10 @@ use std::path::{Path, PathBuf};
 
 use toml_edit::{ArrayOfTables, DocumentMut, Item, Table};
 
-use crate::db::{CONTENT_DIR, Database, INDEX_FILE, Record};
+use crate::db::{Database, INDEX_FILE, Record};
 use crate::error::{Error, SourceFile};
 use crate::field::{Field, FieldType, Value};
 use crate::model::{DEFAULT_MODEL, Model, Models};
-use crate::project::Project;
 use crate::record::{self, Kind, ParentInfo, check_slug};
 
 /// The system fields a form may set, in the order they are written.
@@ -1233,10 +1232,4 @@ pub fn remove_attachment(db: &Database, key: &str, name: &str) -> Result<(), Rej
         )]);
     };
     std::fs::remove_file(&attachment.file).map_err(|e| vec![EditProblem::io(&attachment.file, &e)])
-}
-
-/// The directory holding the content tree of `project`.
-#[must_use]
-pub fn content_dir(project: &Project) -> PathBuf {
-    project.root().join(CONTENT_DIR)
 }

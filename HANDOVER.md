@@ -40,6 +40,12 @@ Verified at handover on rustc 1.100.1 (macOS): fmt, clippy with
 for the four library crates with `-D warnings`. `scripts/check` (Linux,
 in the container, plus clippy for Windows) passed on the same tree.
 
+A review after phase 6 removed the one public item nothing referred to
+(`edit::content_dir`) and brought the README's crate table, the crate
+docs and `features/README.md` in line with the code. Every step
+definition is used by a scenario. `OrderKey::asc` and `OrderKey::desc`
+are used only by the unit tests in `motabhai-core`.
+
 ## Decisions made in phase 6
 
 ### Writing records back (`motabhai_core::edit`)

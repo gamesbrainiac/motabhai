@@ -62,8 +62,9 @@ Add a feature file per new area.
 - **Build the site in the scenario.** Start from `Given a new site` and add
   files with `Given the file "<path>":` and a doc string, so everything the
   scenario depends on is visible. Use `Given the fixture site "site"` only
-  for behaviour of the shared fixture blog (or `"multilingual"` for the
-  phase 5 exit check). Fixtures are read-only in steps.
+  for behaviour of the shared fixture blog (or `"tailwind"` and
+  `"multilingual"` for the phase 4 and 5 exit checks). Fixtures are
+  read-only in steps.
 - **Records are named by key.** Steps that name a record take its content
   path for the primary language (`"/about"`) and `<lang>:<path>` for
   another (`"de:/about"`), as in `When the record "de:/about" is rendered
@@ -82,7 +83,7 @@ Add a feature file per new area.
 - **Built files and site files are different steps.** "Built file" paths
   are relative to the output directory (`public/` unless the scenario built
   elsewhere); "file" paths are relative to the site root.
-- **Snapshots are for whole pages of the fixture blog.** A missing snapshot
+- **Snapshots are for whole pages of the fixture sites.** A missing snapshot
   is written and the step fails until it has been reviewed. Prefer `is:` or
   `contains` for everything else.
 - **Errors are asserted by code and location**, never by message text, with

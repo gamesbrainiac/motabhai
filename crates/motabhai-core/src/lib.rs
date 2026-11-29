@@ -1,9 +1,11 @@
-//! Config, models, field types, content database and query API.
+//! Config, models, field types, content database, query API, and writing
+//! records back to their files.
 //!
 //! Load a project with [`Project::discover`] or [`Project::open`], then its
 //! content with [`Database::load`]. Records are looked up with
 //! [`Database::get`] and [`Database::resolve_url`], and listed with
-//! [`Query`].
+//! [`Query`]. The [`edit`] module changes records on disk, as the admin UI
+//! does.
 
 pub mod config;
 pub mod db;

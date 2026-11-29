@@ -156,11 +156,11 @@ The workspace has five crates:
 
 | Crate | Responsibility |
 |---|---|
-| `motabhai-core` | Config, models, field types, content database, queries |
+| `motabhai-core` | Config, models, field types, content database, queries, writing records back |
 | `motabhai-render` | MiniJinja environment, Markdown, template objects and filters |
 | `motabhai-build` | Artifacts, incremental builds, build state, stylesheets, Tailwind, thumbnails |
-| `motabhai-server` | Dev server, file watching, live reload |
-| `motabhai` | The command-line binary |
+| `motabhai-server` | Dev server, file watching, live reload, the admin UI |
+| `motabhai` | The command-line binary and the starter site |
 
 All behaviour is specified as Gherkin scenarios in [`features/`](features/)
 and run with [cucumber-rs](https://github.com/cucumber-rs/cucumber). New

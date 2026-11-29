@@ -30,7 +30,8 @@ enum Command {
         #[arg(short, long, value_name = "DIR")]
         output: Option<PathBuf>,
     },
-    /// Run the dev server: rebuild on changes and reload the browser.
+    /// Run the dev server: rebuild on changes, reload the browser and serve
+    /// the admin UI.
     Serve {
         /// Port to listen on; 0 picks a free one.
         #[arg(long, default_value_t = 5000)]
