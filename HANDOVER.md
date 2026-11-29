@@ -25,6 +25,7 @@ crates/motabhai-build/src/
   thumbs.rs    decoding, orienting, scaling, encoding thumbnails
 crates/motabhai-server/src/site.rs        keeps `tailwindcss --watch` running
 crates/motabhai/starter-tailwind/         files `new --tailwind` swaps in
+scripts/hooks/pre-commit                  runs scripts/check before commits
 crates/motabhai/tests/bdd/steps/
   images.rs    generated images, EXIF, built image checks
   tailwind.rs  the Tailwind stand-in, its cache and a download server
@@ -35,7 +36,8 @@ tests/fixtures/tailwind/                  new fixture
 Verified at handover on rustc 1.100.1 (macOS): fmt, clippy with
 `-D warnings`, 48 core unit tests, 22 features with 437 scenarios, docs for
 the four library crates. The full suite was run three times in a row with
-no flaky failures. See the end of this file for `scripts/check`.
+no flaky failures. `scripts/check` (Linux, rustc 1.100.0, plus clippy for
+Windows) also passes; see "Checks and hosting" below.
 
 New dependencies: `lightningcss` 1.0.0-alpha.72 (`bundler`,
 `browserslist`), `browserslist-rs` 0.19 in core (the version Lightning CSS
@@ -181,6 +183,22 @@ Every scenario gets its own tools directory: PATH is its `bin/` plus
 CLI and server scenarios get the same through environment variables; library
 builds get it through `Options`. The Tailwind stand-in is a POSIX shell
 script, so these scenarios need `sh`, `grep`, `sed`, `sort` and `tr`.
+
+## Checks and hosting
+
+The repository moved from Codeberg to GitHub at the end of phase 4, and
+there is **no CI**. `.woodpecker.yaml` is gone, and no GitHub Actions are
+to be added until an external CI is chosen. Instead, a pre-commit hook
+(`scripts/hooks/pre-commit`) runs `scripts/check` (fmt, clippy, tests and
+docs in the Podman container, then clippy for Windows) and blocks the
+commit if it fails. Enable it once per clone with
+`git config core.hooksPath scripts/hooks`; skip it for one commit with
+`git commit --no-verify`. It checks the working tree, not just what is
+staged.
+
+The GitHub Pages deploy target and the Actions workflow `motabhai new` is to
+generate for users' sites (phase 7) are product features, unaffected by
+this.
 
 ## Known gaps
 

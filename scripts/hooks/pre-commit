@@ -1,0 +1,20 @@
+#!/bin/sh
+# Runs every check (scripts/check: fmt, clippy, tests and docs, for Linux
+# and Windows, in a Podman container) before each commit, since the
+# repository has no CI. Enable it once per clone with
+#
+#   git config core.hooksPath scripts/hooks
+#
+# and skip it for a single commit with `git commit --no-verify`.
+#
+# The checks see the working tree, not only what is staged, so stash
+# unstaged changes first if they could hide a failure.
+set -eu
+
+root=$(git rev-parse --show-toplevel)
+if ! "$root/scripts/check"; then
+    echo >&2
+    echo "pre-commit: scripts/check failed, so nothing was committed." >&2
+    echo "Fix it, or commit with --no-verify to skip the checks once." >&2
+    exit 1
+fi

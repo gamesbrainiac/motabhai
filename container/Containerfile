@@ -1,8 +1,9 @@
 # The toolchain for `scripts/check`: the workspace's minimum Rust version,
 # with rustfmt, clippy and the Windows target, plus the MinGW-w64 C compiler
 # that crates with C code (SQLite, BLAKE3) need when checking for Windows.
-# Keep in step with `.woodpecker.yaml`. The source is mounted at run time, not copied in,
-# so the image only changes when the toolchain does.
+# Keep the Rust version in step with `rust-version` in Cargo.toml. The source
+# is mounted at run time, not copied in, so the image only changes when the
+# toolchain does.
 FROM docker.io/library/rust:1.100.0-slim-trixie
 
 RUN apt-get update \

@@ -1,10 +1,10 @@
 #!/bin/sh
 # The project's checks, run in an environment that already has the toolchain:
 # Rust with rustfmt, clippy and the x86_64-pc-windows-gnu target, and the
-# MinGW-w64 C compiler (Debian's gcc-mingw-w64-x86-64). `scripts/check` runs this in a Podman
-# container, and `.woodpecker.yaml` runs it in CI. Set
-# RUSTFLAGS="-D warnings" and RUSTDOCFLAGS="-D warnings" to fail on warnings,
-# as both of them do.
+# MinGW-w64 C compiler (Debian's gcc-mingw-w64-x86-64). `scripts/check` runs
+# this in a Podman container, and the pre-commit hook in `scripts/hooks/`
+# runs `scripts/check`. Set RUSTFLAGS="-D warnings" and
+# RUSTDOCFLAGS="-D warnings" to fail on warnings, as `scripts/check` does.
 set -eux
 
 cargo fmt --all --check

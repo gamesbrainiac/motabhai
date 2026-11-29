@@ -155,6 +155,13 @@ cargo test --test bdd -- --name "slug"    # scenarios whose name matches a regex
 scripts/check                             # fmt, clippy, tests and docs in a Linux container (Podman)
 ```
 
+There is no CI. Instead, a pre-commit hook runs `scripts/check` before
+every commit. Enable it once per clone:
+
+```sh
+git config core.hooksPath scripts/hooks
+```
+
 [`PLAN.md`](PLAN.md) has the roadmap and the design decisions.
 [`HANDOVER.md`](HANDOVER.md) describes the current state of the code for
 whoever works on it next.
