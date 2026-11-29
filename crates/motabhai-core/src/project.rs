@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::config::{CONFIG_FILE, Config};
+use crate::config::{CONFIG_FILE, Config, THEMES_DIR};
 use crate::error::{Error, Result};
 
 /// A site project: its root directory and validated config.
@@ -60,6 +60,21 @@ impl Project {
     #[must_use]
     pub fn config(&self) -> &Config {
         &self.config
+    }
+
+    /// The directory of the theme in use, relative to the root with `/`
+    /// on every platform, such as `themes/plain`.
+    #[must_use]
+    pub fn theme_path(&self) -> Option<String> {
+        let theme = self.config.project.theme.as_ref()?;
+        Some(format!("{THEMES_DIR}/{theme}"))
+    }
+
+    /// The directory of the theme in use.
+    #[must_use]
+    pub fn theme_dir(&self) -> Option<PathBuf> {
+        let theme = self.config.project.theme.as_ref()?;
+        Some(self.root.join(THEMES_DIR).join(theme))
     }
 }
 

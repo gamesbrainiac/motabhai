@@ -11,3 +11,8 @@ order_by = ["-pub_date", "title"]
 [fields.title]
 type = "string"
 required = true
+
+# A page for each tag the posts use, such as /blog/tag/meta/, made with
+# the template tag.html.
+[tags]
+field = "tags"

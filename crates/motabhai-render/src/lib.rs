@@ -107,13 +107,19 @@ impl Renderer {
     pub fn new(project: &Project, db: Arc<Database>) -> Result<Self> {
         let root = project.root().to_path_buf();
         let mut errors = Vec::new();
-        let templates = load_templates(&root.join(TEMPLATES_DIR), &mut errors);
+        // The theme's templates, with the site's own laid over them.
+        let theme = project.theme_dir();
+        let mut templates = theme
+            .as_ref()
+            .map_or_default(|theme| load_templates(&theme.join(TEMPLATES_DIR), &mut errors));
+        templates.extend(load_templates(&root.join(TEMPLATES_DIR), &mut errors));
         let databags = load_databags(&root.join(DATABAGS_DIR), &mut errors);
         Error::from_many(errors)?;
         Ok(Self {
             shared: Arc::new(Shared {
                 db,
                 root,
+                theme,
                 templates,
                 databags,
                 assets: OnceLock::new(),
@@ -154,6 +160,13 @@ impl Renderer {
     #[must_use]
     pub fn asset_output(&self, path: &str) -> Option<String> {
         filters::asset_output(&self.shared, path)
+    }
+
+    /// The file behind the asset `path`, such as `css/main.css`: the
+    /// site's own in `assets/` if it has one, else the theme's.
+    #[must_use]
+    pub fn asset_file(&self, path: &str) -> PathBuf {
+        self.shared.asset_file(path)
     }
 
     /// The image attachment with this key (see
@@ -391,6 +404,19 @@ fn load_templates(dir: &Path, errors: &mut Vec<Error>) -> HashMap<String, Source
         }
     }
     templates
+}
+
+/// Every asset of `project` as (path among the assets, file), in path
+/// order: the files of the theme's `assets/`, with the site's own laid
+/// over them.
+pub fn asset_files(project: &Project, errors: &mut Vec<Error>) -> Vec<(String, PathBuf)> {
+    let mut files: std::collections::BTreeMap<String, PathBuf> = project
+        .theme_dir()
+        .map_or_default(|theme| walk(&theme.join(ASSETS_DIR), errors))
+        .into_iter()
+        .collect();
+    files.extend(walk(&project.root().join(ASSETS_DIR), errors));
+    files.into_iter().collect()
 }
 
 /// Every `databags/*.toml`, read and parsed, by file stem.

@@ -52,6 +52,11 @@ browser-based admin UI.
   `slug_format = "{pub_date:%Y/%m}/{_id}"`. Sites with a URL get
   `sitemap.xml`, `templates/404.html` becomes `404.html`, and
   `_redirect_from` keeps old URLs working.
+- **Themes.** A theme is a directory of templates and assets in
+  `themes/`, and `theme` in `motabhai.toml` names the one in use. The
+  site's own templates and assets replace the theme's file by file. New
+  sites come with two, `plain` and `engineering-fantasy`, and the admin
+  changes between the installed ones.
 - **Admin UI.** `motabhai serve` also serves `/admin/`: a tree of every
   page, forms generated from the models (with a flow block editor), pages
   to create, move, rename and delete pages and upload attachments, and a
@@ -129,13 +134,13 @@ builds the version you have.
 **1. Create a site and start the dev server.**
 
 ```sh
-motabhai new mysite     # or: --tailwind, or --theme coral
+motabhai new mysite     # or: --theme engineering-fantasy, or --tailwind
 cd mysite
 motabhai serve          # http://127.0.0.1:5000/
 ```
 
 **2. Open <http://127.0.0.1:5000/>.** The starter site has a home page, an
-about page and a blog with one post. Every page the dev server serves has
+about page, a blog with one post and a projects page. Every page the dev server serves has
 an Edit button in the corner.
 
 ![The starter site's first blog post, with the Edit button in the bottom right corner](docs/images/quickstart-site.png)
@@ -171,7 +176,7 @@ every push to `main`, or run it yourself.
 
 | Command | What it does |
 |---|---|
-| `motabhai new <dir> [--tailwind \| --theme coral]` | Creates a site from the starter template, optionally styled with Tailwind CSS or given a theme |
+| `motabhai new <dir> [--theme <name> \| --tailwind]` | Creates a site from the starter template, with the shipped themes installed and one in use, or styled with Tailwind CSS |
 | `motabhai check` | Loads and validates the project without building it |
 | `motabhai build [-o DIR]` | Builds into `public/` or `DIR`, redoing only what changed |
 | `motabhai serve [--port N] [--host ADDR] [-o DIR]` | Builds, serves on localhost, rebuilds and reloads on changes, and serves the admin UI at `/admin/` (only on a loopback address) |
@@ -194,9 +199,11 @@ mysite/
       hello-world/
         index.md         # TOML front matter, then the Markdown body
         photo.jpg        # an attachment
-  templates/layout.html
   databags/menu.toml     # data any template can read with bag("menu")
-  assets/css/main.css    # bundled, minified and fingerprinted; other assets are copied as-is
+  themes/plain/          # the theme in use: one of the installed themes
+    templates/layout.html
+    assets/css/main.css  # bundled, minified and fingerprinted; other assets are copied as-is
+  templates/, assets/    # the site's own files, which replace the theme's
 ```
 
 A content file looks like this:

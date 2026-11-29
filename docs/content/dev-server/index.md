@@ -67,6 +67,8 @@ own machine.
   suggested from the title.
 - **Pages** can be moved, renamed and deleted. Moving a page moves its
   directory, with its children, translations and attachments.
+- **Themes** in the admin bar lists the installed [themes](/themes) and
+  changes the one the site uses, by rewriting `theme` in `motabhai.toml`.
 - **Attachments** can be uploaded and deleted. Uploading a file with the
   name of an existing attachment replaces it.
 - **Translations** are edited in their own form, which shows the primary

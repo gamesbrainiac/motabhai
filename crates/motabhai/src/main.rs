@@ -48,12 +48,20 @@ enum Command {
     New {
         /// Directory to create.
         path: PathBuf,
-        /// Style the starter site with Tailwind CSS.
+        /// Style the starter site with Tailwind CSS: its own templates and
+        /// stylesheet, over the plain theme.
         #[arg(long)]
         tailwind: bool,
-        /// Give the starter site a theme instead of its plain look.
-        #[arg(long, value_enum, value_name = "THEME", conflicts_with = "tailwind")]
-        theme: Option<starter::Theme>,
+        /// The theme the site uses. Every theme is installed in its
+        /// `themes/`, to change between later.
+        #[arg(
+            long,
+            value_enum,
+            value_name = "THEME",
+            default_value_t,
+            conflicts_with = "tailwind"
+        )]
+        theme: starter::Theme,
     },
     /// Build the site, then publish it to a `[deploy.<target>]` of
     /// `motabhai.toml`.

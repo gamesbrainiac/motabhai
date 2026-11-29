@@ -1,13 +1,23 @@
-# The navigation menu, read in templates with `bag("menu")`.
+# The navigation menu, read in templates with `bag("menu")`. A theme that
+# shows icons uses an item's `icon`: the engineering-fantasy theme has
+# home, blog, projects and about, and a plain dot for anything else.
 
 [[items]]
 label = "Home"
 path = "/"
+icon = "home"
 
 [[items]]
 label = "Blog"
 path = "/blog"
+icon = "blog"
+
+[[items]]
+label = "Projects"
+path = "/projects"
+icon = "projects"
 
 [[items]]
 label = "About"
 path = "/about"
+icon = "about"

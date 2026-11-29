@@ -1,0 +1,15 @@
+{% extends "layout.html" %}
+{% block body %}
+<h1 class="section-title">{{ this.title }}</h1>
+{{ this.body }}
+<div class="cards">
+  {% for project in this.children %}
+  <article class="card">
+    <h3><a href="{{ project|url }}">{{ project.title }}</a></h3>
+    {% if project.summary %}<p>{{ project.summary }}</p>{% endif %}
+  </article>
+  {% else %}
+  <p>No projects yet.</p>
+  {% endfor %}
+</div>
+{% endblock %}

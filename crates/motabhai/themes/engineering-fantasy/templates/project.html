@@ -1,0 +1,13 @@
+{% extends "layout.html" %}
+{% block body %}
+<article class="prose">
+  <h1>{{ this.title }}</h1>
+  {% if this.summary %}<p class="post-meta">{{ this.summary }}</p>{% endif %}
+  <hr>
+  {{ this.body }}
+  {% if this.link %}<p><a class="button outlined" href="{{ this.link|url }}">Visit the project →</a></p>{% endif %}
+</article>
+<nav class="post-nav">
+  <a class="button" href="{{ this.parent|url }}">← All projects</a>
+</nav>
+{% endblock %}

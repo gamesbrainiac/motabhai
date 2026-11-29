@@ -227,6 +227,75 @@ pub struct ProjectConfig {
     pub url: Option<String>,
     /// The primary language of the content, such as `en` or `pt-BR`.
     pub language: String,
+    /// The theme in use: a directory of [`THEMES_DIR`], whose templates
+    /// and assets the site's own are laid over.
+    pub theme: Option<String>,
+}
+
+/// The directory holding installed themes, relative to the project root.
+/// Each theme is a directory with `templates/` and `assets/`.
+pub const THEMES_DIR: &str = "themes";
+
+/// The names of the themes installed under `root`, in order.
+#[must_use]
+pub fn installed_themes(root: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(root.join(THEMES_DIR)) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .filter_map(std::result::Result::ok)
+        .filter(|entry| entry.path().is_dir())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| is_theme_name(name))
+        .collect();
+    names.sort();
+    names
+}
+
+/// Whether `name` can name a theme: one path segment of letters, digits,
+/// `-`, `_` and `.`, not starting with a `.`.
+#[must_use]
+pub fn is_theme_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('.')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+}
+
+/// Sets `project.theme` in the `motabhai.toml` of `root` to `name`, leaving
+/// the rest of the file, its comments and its formatting as they are.
+pub fn set_theme(root: &Path, name: &str) -> Result<()> {
+    let path = root.join(CONFIG_FILE);
+    let file = SourceFile::read(&path)?;
+    let mut doc: toml_edit::DocumentMut =
+        file.text().parse().map_err(|e: toml_edit::TomlError| {
+            Error::from(file.error("motabhai::toml", e.span(), e.message().to_owned()))
+        })?;
+    if let Some(project) = doc
+        .get_mut("project")
+        .and_then(toml_edit::Item::as_table_like_mut)
+    {
+        match project
+            .get_mut("theme")
+            .and_then(toml_edit::Item::as_value_mut)
+        {
+            // Keep the comment after the old value.
+            Some(value) => {
+                let decor = value.decor().clone();
+                *value = toml_edit::Value::from(name);
+                *value.decor_mut() = decor;
+            }
+            None => {
+                project.insert("theme", toml_edit::value(name));
+            }
+        }
+    }
+    let new = doc.to_string();
+    if new != file.text() {
+        std::fs::write(&path, new).map_err(|e| Error::io(&path, e))?;
+    }
+    Ok(())
 }
 
 impl ProjectConfig {
@@ -320,6 +389,7 @@ struct RawProject {
     name: Spanned<String>,
     url: Option<Spanned<String>>,
     language: Option<Spanned<String>>,
+    theme: Option<Spanned<String>>,
 }
 
 impl Config {
@@ -390,6 +460,10 @@ fn validate(file: &SourceFile, raw: RawConfig) -> Result<Config> {
         }
     };
 
+    let theme = project
+        .theme
+        .and_then(|theme| validate_theme(file, theme, &mut errors));
+
     let css = raw.css.map_or_else(CssConfig::default, |css| {
         validate_css(file, css, &mut errors)
     });
@@ -414,6 +488,7 @@ fn validate(file: &SourceFile, raw: RawConfig) -> Result<Config> {
             name,
             url,
             language,
+            theme,
         },
         css,
         tailwind,
@@ -422,6 +497,48 @@ fn validate(file: &SourceFile, raw: RawConfig) -> Result<Config> {
         deploy,
         hooks,
     })
+}
+
+/// Checks that `project.theme` names a theme installed beside the config.
+fn validate_theme(
+    file: &SourceFile,
+    theme: Spanned<String>,
+    errors: &mut Vec<Error>,
+) -> Option<String> {
+    let name = theme.get_ref();
+    if !is_theme_name(name) {
+        errors.push(
+            file.error(
+                "motabhai::config::invalid_theme",
+                Some(theme.span()),
+                format!("`project.theme` is not the name of a theme: {name:?}"),
+            )
+            .with_label("expected the name of a directory in `themes/`")
+            .into(),
+        );
+        return None;
+    }
+    let root = file.path().parent().unwrap_or(Path::new(""));
+    if !root.join(THEMES_DIR).join(name).is_dir() {
+        let installed = installed_themes(root);
+        let help = if installed.is_empty() {
+            format!("a theme is a directory such as `{THEMES_DIR}/{name}/`, and this site has none")
+        } else {
+            format!("the installed themes are: {}", installed.join(", "))
+        };
+        errors.push(
+            file.error(
+                "motabhai::config::unknown_theme",
+                Some(theme.span()),
+                format!("there is no theme `{THEMES_DIR}/{name}/`"),
+            )
+            .with_label("not installed")
+            .with_help(help)
+            .into(),
+        );
+        return None;
+    }
+    Some(theme.into_inner())
 }
 
 /// Checks one `[deploy.<name>]` table against the keys its type takes.

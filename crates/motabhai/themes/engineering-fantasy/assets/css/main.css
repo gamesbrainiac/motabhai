@@ -1,4 +1,4 @@
-/* The coral theme: a sidebar beside the content, and post cards. Change
+/* The engineering-fantasy theme: a sidebar beside the content, and post cards. Change
    the colours here; everything below reads them. */
 :root {
   --coral: #eb7260;
@@ -133,6 +133,9 @@ h3 {
 }
 
 .sidebar nav a {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
   padding: 0.75rem 1rem;
   color: var(--cream);
   text-decoration: none;
@@ -149,19 +152,21 @@ h3 {
   box-shadow: inset 4px 0 var(--coral);
 }
 
+/* The light bulb in the sidebar's bottom corner, which switches between
+   light and dark. It is lit when the page is light. */
+
 .theme-toggle {
-  display: flex;
-  gap: 0.6rem;
-  align-items: center;
-  padding: 0.6rem 1rem;
-  margin: auto 0.5rem 0.75rem;
-  font: inherit;
-  font-size: 0.9375rem;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  margin: auto auto 0.5rem 0.5rem;
   color: var(--cream);
   cursor: pointer;
   background: none;
   border: 1px solid rgb(233 224 214 / 0.3);
-  border-radius: 0.5rem;
+  border-radius: 50%;
 }
 
 .theme-toggle[hidden] {
@@ -172,10 +177,12 @@ h3 {
   background: rgb(233 224 214 / 0.1);
 }
 
+.theme-toggle[aria-pressed="false"] path:first-child {
+  fill: currentcolor;
+}
+
 .theme-toggle[aria-pressed="true"] {
-  color: var(--navy);
-  background: var(--cream);
-  border-color: var(--cream);
+  color: rgb(233 224 214 / 0.6);
 }
 
 /* The content */
@@ -308,6 +315,10 @@ time {
   color: var(--heading);
   text-decoration: none;
   border-radius: 0.5rem;
+}
+
+.button.outlined {
+  border: 1px solid currentcolor;
 }
 
 .button:hover {

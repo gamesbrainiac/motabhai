@@ -91,7 +91,7 @@ fn asset_url(ctx: &Ctx, path: &str) -> Result<String, TemplateError> {
     ctx.record(Dependency::AssetUrl(relative.to_owned()));
     match asset_output(&ctx.shared, relative) {
         Some(output) => Ok(links::under_base(ctx, &links::encode(&output))),
-        None if ctx.shared.root.join(ASSETS_DIR).join(relative).is_file() => Err(ctx.fail(
+        None if ctx.shared.asset_file(relative).is_file() => Err(ctx.fail(
             "motabhai::template::missing_asset",
             format!(
                 "`{ASSETS_DIR}/{relative}` is not built on its own: stylesheets whose name starts with `_` are only imported into others"
@@ -109,12 +109,7 @@ pub(crate) fn asset_output(shared: &Shared, path: &str) -> Option<String> {
     let path = path.trim_start_matches('/');
     match shared.assets.get() {
         Some(outputs) => outputs.get(path).cloned(),
-        None => shared
-            .root
-            .join(ASSETS_DIR)
-            .join(path)
-            .is_file()
-            .then(|| path.to_owned()),
+        None => shared.asset_file(path).is_file().then(|| path.to_owned()),
     }
 }
 
