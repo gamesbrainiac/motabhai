@@ -101,8 +101,9 @@ z=$work/zola
 mkdir -p "$z/templates" "$z/content/blog"
 cat > "$z/config.toml" <<'EOF'
 base_url = "https://example.com"
-[markdown]
-highlight_code = true
+# Zola 0.23's form; before 0.23 it was `highlight_code = true`.
+[markdown.highlighting]
+theme = "github-dark"
 EOF
 cat > "$z/templates/index.html" <<'EOF'
 <!doctype html><title>Home</title><h1>Home</h1>
@@ -176,13 +177,25 @@ while [ "$i" -le "$posts" ]; do
 done
 
 printf '\n%-9s %11s %12s %12s\n' tool "clean build" "no changes" "one edit"
+ran=0
+skip() { echo "skipped $1: \`$2\` is not on the PATH (set $3 to its path)"; }
 if command -v "$motabhai" >/dev/null; then
   (cd "$m" && measure motabhai content/blog/post-1/index.md "$motabhai" build)
+  ran=$((ran + 1))
+else
+  skip motabhai "$motabhai" MOTABHAI
 fi
 if command -v "$zola" >/dev/null; then
   # Zola has no incremental build: every build is a clean one.
   (cd "$z" && measure zola content/blog/post-1.md "$zola" build)
+  ran=$((ran + 1))
+else
+  skip zola "$zola" ZOLA
 fi
 if command -v "$lektor" >/dev/null; then
   (cd "$l" && measure lektor content/blog/post-1/contents.lr "$lektor" build --output-path "$l/out")
+  ran=$((ran + 1))
+else
+  skip lektor "$lektor" LEKTOR
 fi
+[ "$ran" -gt 0 ] || { echo "no tool to benchmark" >&2; exit 1; }

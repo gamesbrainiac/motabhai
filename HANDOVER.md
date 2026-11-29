@@ -137,8 +137,9 @@ pre-commit hook runs `scripts/check` in the Podman container.
   too. HTTPS does not work on that domain at the moment, so `url` uses
   `http://`; switch it to `https://` once it does. The crates' 0.1.0
   pages still link to the old github.io address.
-- **Benchmark half done.** `scripts/bench` has measured only motabhai;
-  Zola and Lektor were not installed.
+- **Benchmark:** one run each of 1,000 posts (numbers in `PLAN.md`); Zola
+  builds faster from clean, motabhai rebuilds faster. `scripts/bench`
+  needs Zola 0.23 or later (the highlighting setting changed then).
 - **Deploy:** no `--dry-run`; S3 uploads are sequential, have no
   `Cache-Control`, and compare by MD5, so multipart objects are uploaded
   once more; `delete` removes everything under the prefix the output lacks;
