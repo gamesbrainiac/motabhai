@@ -35,6 +35,31 @@ browser-based admin UI is planned.
 - **Errors.** Every error names its file, line and column and shows the
   source around it, and a build reports all of them at once.
 
+## Compared with Lektor
+
+motabhai borrows Lektor's ideas but not its file formats, so Lektor sites
+do not run on it unchanged. ✅ means available now, and 🔜 means planned
+but not built yet, in the given phase of [`PLAN.md`](PLAN.md).
+
+| Feature | Lektor | motabhai |
+|---|---|---|
+| Distribution | Python package | ✅ One binary (release builds 🔜 phase 7) |
+| Templates | Jinja2 | ✅ MiniJinja, with Jinja2 syntax |
+| Models and content | INI models, `contents.lr` files | ✅ TOML models, Markdown with TOML front matter |
+| Attachments and the template query API | ✅ | ✅ |
+| Databags | ✅ INI or JSON | ✅ TOML (dotted lookups 🔜 phase 5) |
+| Incremental builds | ✅ | ✅ |
+| Dev server | ✅ Rebuilds on changes | ✅ Rebuilds, reloads the browser, shows build errors over the page |
+| Flow blocks | ✅ | 🔜 phase 5 |
+| Alternatives (translations) | ✅ | 🔜 phase 5 |
+| Pagination | ✅ | 🔜 phase 5 |
+| Feeds, sitemap and tag pages | Not built in; the docs show a hand-made sitemap | 🔜 phase 5 |
+| Image thumbnails and EXIF | ✅ | 🔜 phase 4 |
+| CSS pipeline | Through the webpack plugin | 🔜 phase 4: Lightning CSS built in, Tailwind optional |
+| Browser admin UI | ✅ | 🔜 phase 6 |
+| Deploy command | ✅ rsync, FTP, GitHub Pages | 🔜 phase 7: GitHub Pages, then rsync and S3 |
+| Plugins | ✅ Python packages | 🔜 phase 7, mechanism not decided yet |
+
 ## Getting started
 
 You need Rust 1.100 or later. There are no release binaries yet, so build
