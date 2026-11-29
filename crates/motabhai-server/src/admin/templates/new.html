@@ -1,0 +1,37 @@
+{% extends "layout.html" %}
+{% from "fields.html" import field, general, crumbs, problem_list %}
+{% block title %}New page{% endblock %}
+{% block main %}
+{{ crumbs(breadcrumbs, "New page") }}
+<h1>New page under {{ parent.label }}</h1>
+{%- if models | length > 1 %}
+<form method="get" action="{{ choose }}" class="chooser">
+  <input type="hidden" name="parent" value="{{ parent.key }}">
+  <label for="in-model">Model</label>
+  <select id="in-model" name="model" onchange="this.form.submit()">
+    {%- for m in models %}
+    <option value="{{ m.id }}"{% if m.selected %} selected{% endif %}>{{ m.label }}</option>
+    {%- endfor %}
+  </select>
+  <noscript><button type="submit">Choose</button></noscript>
+</form>
+{%- else %}
+<p class="meta">Model: {{ model_label }}</p>
+{%- endif %}
+{{ general(problems) }}
+<form method="post" action="{{ action }}" class="editor">
+  <button type="submit" name="_action" value="save" class="default-submit" tabindex="-1" aria-hidden="true">Create</button>
+  <div class="field{% if id_problems %} invalid{% endif %}">
+    <label for="slug-id">ID</label>
+    <p class="help">The directory name, and the last part of the URL.{% if has_title %} Left empty, it is made from the title.{% endif %}</p>
+    {% include "slug.html" %}
+    {{ problem_list(id_problems) }}
+  </div>
+  <div id="fields">
+    {%- for f in fields %}
+    {{ field(f, action, slug=true) }}
+    {%- endfor %}
+  </div>
+  <div class="save"><button type="submit" name="_action" value="save" class="primary">Create</button></div>
+</form>
+{% endblock %}

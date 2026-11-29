@@ -5,14 +5,14 @@
 # motabhai
 
 A static CMS in the spirit of [Lektor](https://www.getlektor.com/), written
-in Rust. It is one binary with a build engine and a dev server, and a
-browser-based admin UI is planned.
+in Rust. It is one binary with a build engine, a dev server and a
+browser-based admin UI.
 
-> **Status:** early development, version 0.0.0. Phases 0 to 5 of
+> **Status:** early development, version 0.0.0. Phases 0 to 6 of
 > [`PLAN.md`](PLAN.md) are done: the content model, rendering, incremental
-> builds, the dev server with live reload, the asset pipeline, and flow
-> blocks, translations, pagination, tag pages and feeds. The admin UI and
-> deployment are still to come. Nothing is released yet, and formats may
+> builds, the dev server with live reload, the asset pipeline, flow
+> blocks, translations, pagination, tag pages and feeds, and the admin UI.
+> Deployment is still to come. Nothing is released yet, and formats may
 > change.
 
 ## What it does today
@@ -53,6 +53,12 @@ browser-based admin UI is planned.
   `slug_format = "{pub_date:%Y/%m}/{_id}"`. Sites with a URL get
   `sitemap.xml`, `templates/404.html` becomes `404.html`, and
   `_redirect_from` keeps old URLs working.
+- **Admin UI.** `motabhai serve` also serves `/admin/`: a tree of every
+  page, forms generated from the models (with a flow block editor), pages
+  to create, move, rename and delete pages and upload attachments, and a
+  live preview beside each form. Every served page gets an edit button.
+  Saving rewrites only what changed, so comments and formatting in the
+  front matter survive.
 - **Errors.** Every error names its file, line and column and shows the
   source around it, and a build reports all of them at once.
 
@@ -78,7 +84,7 @@ but not built yet, in the given phase of [`PLAN.md`](PLAN.md).
 | URL formats and redirects | ✅ `_slug` and `slug_format` | ✅ `_slug`, `slug_format` and `_redirect_from` |
 | Image thumbnails and EXIF | ✅ | ✅ Fit, crop or stretch; EXIF orientation applied |
 | CSS pipeline | Through the webpack plugin | ✅ Lightning CSS built in, fingerprinted names, Tailwind optional |
-| Browser admin UI | ✅ | 🔜 phase 6 |
+| Browser admin UI | ✅ | ✅ Forms from the models, flow block editor, live preview, edit button on every page |
 | Deploy command | ✅ rsync, FTP, GitHub Pages | 🔜 phase 7: GitHub Pages, then rsync and S3 |
 | Plugins | ✅ Python packages | 🔜 phase 7, mechanism not decided yet |
 
@@ -96,7 +102,7 @@ Create a site from the starter template, then run the dev server:
 ```sh
 motabhai new mysite
 cd mysite
-motabhai serve          # http://127.0.0.1:5000/
+motabhai serve          # http://127.0.0.1:5000/, admin at /admin/
 ```
 
 | Command | What it does |
@@ -104,7 +110,7 @@ motabhai serve          # http://127.0.0.1:5000/
 | `motabhai new <dir> [--tailwind]` | Creates a site from the starter template, optionally styled with Tailwind CSS |
 | `motabhai check` | Loads and validates the project without building it |
 | `motabhai build [-o DIR]` | Builds into `public/` or `DIR`, redoing only what changed |
-| `motabhai serve [--port N] [--host ADDR] [-o DIR]` | Builds, serves on localhost, rebuilds and reloads on changes |
+| `motabhai serve [--port N] [--host ADDR] [-o DIR]` | Builds, serves on localhost, rebuilds and reloads on changes, and serves the admin UI at `/admin/` (only on a loopback address) |
 | `motabhai clean [-o DIR]` | Removes the output directory and its build state |
 
 Each command finds the project by searching upward from the current

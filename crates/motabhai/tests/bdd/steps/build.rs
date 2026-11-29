@@ -387,3 +387,15 @@ fn file_contains(world: &mut SiteWorld, path: String, text: String) {
         .unwrap_or_else(|e| panic!("cannot read {path:?}: {e}"));
     assert!(actual.contains(&text), "{text:?} not in {path}:\n{actual}");
 }
+
+#[then(expr = "the file {string} is:")]
+fn file_is(world: &mut SiteWorld, step: &Step, path: String) {
+    let actual = std::fs::read_to_string(world.root().join(&path))
+        .unwrap_or_else(|e| panic!("cannot read {path:?}: {e}"));
+    let expected = super::docstring(step);
+    assert_eq!(
+        actual.trim_end_matches('\n'),
+        expected.trim_end_matches('\n'),
+        "{path} differs"
+    );
+}

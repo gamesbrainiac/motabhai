@@ -1,0 +1,24 @@
+{% extends "layout.html" %}
+{% from "fields.html" import general, crumbs %}
+{% block title %}Move {{ title }}{% endblock %}
+{% block main %}
+{{ crumbs(breadcrumbs, title) }}
+<h1>Move or rename {{ title }}</h1>
+<p class="meta"><code>{{ path }}</code>. Its children, translations and attachments move with it.</p>
+{{ general(problems) }}
+<form method="post" action="{{ action }}" class="editor narrow">
+  <div class="field">
+    <label for="in-parent">Parent</label>
+    <select id="in-parent" name="parent">
+      {%- for p in parents %}
+      <option value="{{ p.key }}"{% if p.selected %} selected{% endif %}>{{ p.label }}</option>
+      {%- endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="in-id">ID</label>
+    <input type="text" id="in-id" name="_id" value="{{ id }}">
+  </div>
+  <div class="save"><a href="{{ back }}">Cancel</a> <button type="submit" class="primary">Move</button></div>
+</form>
+{% endblock %}

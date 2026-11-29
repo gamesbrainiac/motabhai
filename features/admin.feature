@@ -1,0 +1,795 @@
+Feature: The admin UI
+  `motabhai serve` also serves an admin UI under `/admin/` for managing
+  content in the browser: a tree of every record, edit forms generated from
+  the models, and pages to create, move, rename and delete records and
+  their attachments. Saving writes the content files (see
+  `editing.feature` for how), and the served site rebuilds as for any other
+  change. Every page of the site gets an edit button leading to its form.
+
+  The admin writes files, so it is served only on a loopback address, only
+  to requests that name this machine, and it refuses changes that a browser
+  says come from another site. Its templates and files are part of the
+  binary.
+
+  Background:
+    Given a new site
+    And the file "models/page.toml":
+      """
+      [fields.title]
+      type = "string"
+      required = true
+
+      [fields.body]
+      type = "markdown"
+      body = true
+      """
+    And the file "templates/page.html":
+      """
+      <body><h1>{{ this.title }}</h1>{{ this.body }}</body>
+      """
+    And the file "content/index.md":
+      """
+      +++
+      title = "Home"
+      +++
+      """
+    And the file "content/about/index.md":
+      """
+      +++
+      title = "About"
+      +++
+      """
+
+  Rule: The admin is part of the dev server
+
+    Scenario: The tree lists every record with a link to its form
+      When the server is started in the site
+      Then the server output says "admin at http://"
+      When I request "/admin/"
+      Then the response status is 200
+      And the response contains "Home"
+      And the response contains '<a href="/admin/edit?key=/about" class="label">About</a>'
+
+    Scenario: /admin leads to /admin/
+      When the server is started in the site
+      And I request "/admin"
+      Then the response status is 303
+      And the response header "location" is "/admin/"
+
+    Scenario Outline: The admin's files are served from the binary
+      When the server is started in the site
+      And I request "/admin/static/<file>"
+      Then the response status is 200
+      And the response header "content-type" is "<type>"
+
+      Examples:
+        | file        | type                            |
+        | htmx.min.js | text/javascript; charset=utf-8  |
+        | admin.css   | text/css; charset=utf-8         |
+        | admin.js    | text/javascript; charset=utf-8  |
+
+    Scenario: A build does not include the admin
+      When I run "build" in the site
+      Then the command succeeds
+      And there is no file "public/admin"
+
+    Scenario: The admin is off when the server listens on other addresses
+      When the server is started in the site with "--host 0.0.0.0"
+      Then the server output says "the admin UI is off"
+      When I request "/admin/"
+      Then the response status is 404
+      When I request "/about/"
+      Then the response does not contain "motabhai-edit"
+
+    Scenario: A site that does not load shows why
+      Given the file "content/about/index.md":
+        """
+        +++
+        titel = "About"
+        +++
+        """
+      When the server is started in the site
+      And I request "/admin/"
+      Then the response status is 500
+      And the response contains "motabhai::content::unknown_field"
+
+  Rule: The admin answers only this machine
+
+    Scenario: A request for another host name is refused
+      When the server is started in the site
+      And I request "/admin/" with the host "evil.example:5000"
+      Then the response status is 403
+
+    Scenario Outline: Local host names are answered
+      When the server is started in the site
+      And I request "/admin/" with the host "<host>"
+      Then the response status is 200
+
+      Examples:
+        | host           |
+        | localhost:5000 |
+        | 127.0.0.1:5000 |
+        | [::1]:5000     |
+
+    Scenario: A change sent from another site is refused
+      When the server is started in the site
+      And I post to "/admin/delete?key=/about" from the origin "https://evil.example" with:
+        | name | value |
+      Then the response status is 403
+      And the file "content/about/index.md" exists
+
+  Rule: Edit forms are generated from the models
+
+    Scenario Outline: Each field type has its own input
+      Given the file "models/page.toml":
+        """
+        [fields.title]
+        type = "string"
+
+        [fields.value]
+        type = "<type>"
+        <choices>
+        """
+      When the server is started in the site
+      And I request "/admin/edit?key=/"
+      Then the response status is 200
+      And the response contains '<input'
+      And the response contains '<html>'
+
+      Examples:
+        | type       | choices | html |
+        | string |  | type="text" id="in-value" name="value" |
+        | url |  | type="text" id="in-value" name="value" |
+        | text |  | textarea id="in-value" name="value" rows="4" |
+        | markdown |  | textarea id="in-value" name="value" rows="4" |
+        | html |  | textarea id="in-value" name="value" rows="4" |
+        | integer |  | input type="number" step="1" id="in-value" name="value" |
+        | float |  | input type="number" step="any" id="in-value" name="value" |
+        | boolean |  | input type="checkbox" id="in-value" name="value" value="true" |
+        | date |  | input type="date" id="in-value" name="value" |
+        | datetime |  | input type="text" id="in-value" name="value" |
+        | select | choices = ["a", "b"] | select id="in-value" name="value" |
+        | checkboxes | choices = ["a", "b"] | input type="checkbox" name="value" value="b" |
+        | strings |  | textarea id="in-value" name="value" rows="3" |
+
+    Scenario: The form shows the file's values and the model's defaults
+      Given the file "models/page.toml":
+        """
+        [fields.title]
+        type = "string"
+
+        [fields.subtitle]
+        type = "string"
+        default = "Untitled"
+        """
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response contains 'name="title" value="About" placeholder=""'
+      And the response contains 'name="subtitle" value="" placeholder="Untitled"'
+
+    Scenario: Saving writes the file and the page is rebuilt
+      When the server is started in the site
+      And I post to "/admin/edit?key=/about" with:
+        | name    | value     |
+        | title   | About us  |
+        | body    | Hi *you*. |
+        | _action | save      |
+      Then the response status is 303
+      And the response header "location" is "/admin/edit?key=/about&saved"
+      And the file "content/about/index.md" is:
+        """
+        +++
+        title = "About us"
+        +++
+
+        Hi *you*.
+        """
+      When I request "/about/"
+      Then the response contains "<h1>About us</h1><p>Hi <em>you</em>.</p>"
+      When I request "/admin/edit?key=/about&saved"
+      Then the response contains "Saved."
+
+    Scenario: Invalid input is shown again with the problem, and nothing is written
+      When the server is started in the site
+      And I post to "/admin/edit?key=/about" with:
+        | name  | value |
+        | title |       |
+      Then the response status is 422
+      And the response contains "motabhai::content::missing_field"
+      And the file "content/about/index.md" is:
+        """
+        +++
+        title = "About"
+        +++
+        """
+
+    Scenario: A record that does not exist is not found
+      When the server is started in the site
+      And I request "/admin/edit?key=/nothing"
+      Then the response status is 404
+
+    Scenario: A translation's form shows the primary language's values
+      Given the file "motabhai.toml":
+        """
+        [project]
+        name = "Test Site"
+
+        [alternatives.de]
+        name = "Deutsch"
+        """
+      When the server is started in the site
+      And I request "/admin/edit?key=de:/about"
+      Then the response status is 200
+      And the response contains 'name="title" value="" placeholder="About"'
+      And the response contains "Deutsch (not translated)"
+      When I post to "/admin/edit?key=de:/about" with:
+        | name  | value    |
+        | title | Über uns |
+      Then the response status is 303
+      And the file "content/about/index.de.md" is:
+        """
+        +++
+        title = "Über uns"
+        +++
+        """
+
+  Rule: The flow block editor adds, removes and reorders blocks
+
+    Background:
+      Given the file "flowblocks/text.toml":
+        """
+        [fields.text]
+        type = "markdown"
+        required = true
+        """
+      And the file "flowblocks/quote.toml":
+        """
+        [fields.quote]
+        type = "string"
+
+        [fields.by]
+        type = "string"
+        """
+      And the file "models/page.toml":
+        """
+        [fields.title]
+        type = "string"
+
+        [fields.content]
+        type = "flow"
+        """
+      And the file "content/about/index.md":
+        """
+        +++
+        title = "About"
+
+        [[content]]
+        _block = "text"
+        text = "First"   # the opening
+
+        [[content]]
+        by = "Ada"
+        _block = "quote"
+        quote = "Second"
+        +++
+        """
+
+    Scenario: The form shows each block with its own inputs
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response contains 'name="content.0._block" value="text"'
+      And the response contains 'name="content.0.text"'
+      And the response contains 'name="content.1.by" value="Ada"'
+      And the response contains 'value="add:content"'
+
+    Scenario: Adding a block shows it in the form without saving
+      When the server is started in the site
+      And I post to "/admin/edit?key=/about" with:
+        | name             | value       |
+        | content          |             |
+        | content.0._block | text        |
+        | content.0._source | 0          |
+        | content.0.text   | First       |
+        | _add.content     | quote       |
+        | _action          | add:content |
+      Then the response status is 200
+      And the response contains 'name="content.1._block" value="quote"'
+      And the file "content/about/index.md" contains '_block = "quote"'
+      And the file "content/about/index.md" contains 'quote = "Second"'
+
+    Scenario Outline: The block buttons change the form, not the file
+      When the server is started in the site
+      And I post to "/admin/edit?key=/about" with:
+        | name              | value    |
+        | content           |          |
+        | content.0._block  | text     |
+        | content.0._source | 0        |
+        | content.0.text    | First    |
+        | content.1._block  | quote    |
+        | content.1._source | 1        |
+        | content.1.quote   | Second   |
+        | _action           | <action> |
+      Then the response status is 200
+      And the response contains 'name="content.0._block" value="<first>"'
+
+      Examples:
+        | action           | first |
+        | down:content:0   | quote |
+        | up:content:1     | quote |
+        | remove:content:0 | quote |
+        | up:content:0     | text  |
+
+    Scenario: Saving reordered blocks keeps each block as it was written
+      When the server is started in the site
+      And I post to "/admin/edit?key=/about" with:
+        | name              | value  |
+        | title             | About  |
+        | content           |        |
+        | content.0._block  | quote  |
+        | content.0._source | 1      |
+        | content.0.quote   | Second |
+        | content.0.by      | Ada    |
+        | content.1._block  | text   |
+        | content.1._source | 0      |
+        | content.1.text    | First  |
+        | content.2._block  | text   |
+        | content.2.text    | Third  |
+      Then the response status is 303
+      And the file "content/about/index.md" is:
+        """
+        +++
+        title = "About"
+
+        [[content]]
+        by = "Ada"
+        _block = "quote"
+        quote = "Second"
+
+        [[content]]
+        _block = "text"
+        text = "First"   # the opening
+
+        [[content]]
+        _block = "text"
+        text = "Third"
+        +++
+        """
+
+    Scenario: Removing every block removes the field
+      When the server is started in the site
+      And I post to "/admin/edit?key=/about" with:
+        | name    | value |
+        | title   | About |
+        | content |       |
+      Then the response status is 303
+      And the file "content/about/index.md" is:
+        """
+        +++
+        title = "About"
+        +++
+        """
+
+    Scenario: A block missing a required field is refused
+      When the server is started in the site
+      And I post to "/admin/edit?key=/about" with:
+        | name             | value |
+        | title            | About |
+        | content          |       |
+        | content.0._block | text  |
+        | content.0.text   |       |
+      Then the response status is 422
+      And the response contains "motabhai::content::missing_field"
+      And the file "content/about/index.md" contains 'text = "First"'
+
+  Rule: Records are created, moved, renamed and deleted
+
+    Scenario: A new record gets its ID from its title
+      When the server is started in the site
+      And I request "/admin/new?parent=/"
+      Then the response status is 200
+      When I post to "/admin/new?parent=/&model=page" with:
+        | name  | value          |
+        | _id   |                |
+        | title | Hello, World!  |
+      Then the response status is 303
+      And the response header "location" is "/admin/edit?key=/hello-world"
+      And the file "content/hello-world/index.md" is:
+        """
+        +++
+        title = "Hello, World!"
+        +++
+        """
+      When I request "/hello-world/"
+      Then the response contains "<h1>Hello, World!</h1>"
+
+    Scenario: The ID suggestion follows the title
+      When the server is started in the site
+      And I request "/admin/slug?title=Hello%2C%20World!&_id="
+      Then the response contains 'name="_id" value="" placeholder="hello-world"'
+
+    Scenario: A record that is not the parent's default model names its model
+      Given the file "models/blog.toml":
+        """
+        [children]
+        model = "post"
+
+        [fields.title]
+        type = "string"
+        """
+      And the file "models/post.toml":
+        """
+        [fields.title]
+        type = "string"
+        """
+      And the file "content/blog/index.md":
+        """
+        +++
+        _model = "blog"
+        title = "Blog"
+        +++
+        """
+      When the server is started in the site
+      And I post to "/admin/new?parent=/blog&model=post" with:
+        | name  | value |
+        | _id   | one   |
+        | title | One   |
+      And I post to "/admin/new?parent=/blog&model=page" with:
+        | name  | value |
+        | _id   | two   |
+        | title | Two   |
+      Then the file "content/blog/one/index.md" is:
+        """
+        +++
+        title = "One"
+        +++
+        """
+      And the file "content/blog/two/index.md" is:
+        """
+        +++
+        _model = "page"
+        title = "Two"
+        +++
+        """
+
+    Scenario Outline: A new record needs a free, valid ID
+      When the server is started in the site
+      And I post to "/admin/new?parent=/&model=page" with:
+        | name  | value |
+        | _id   | <id>  |
+        | title | X     |
+      Then the response status is 422
+      And the response contains "<code>"
+
+      Examples:
+        | id     | code                         |
+        | about  | motabhai::admin::exists      |
+        | a/b    | motabhai::admin::invalid_id  |
+        | .git   | motabhai::admin::invalid_id  |
+        | a b    | motabhai::admin::invalid_id  |
+
+    Scenario: A new record needs its required fields
+      When the server is started in the site
+      And I post to "/admin/new?parent=/&model=page" with:
+        | name  | value |
+        | _id   | blank |
+        | title |       |
+      Then the response status is 422
+      And the response contains "motabhai::content::missing_field"
+      And there is no file "content/blank"
+
+    Scenario: Moving a record renames its directory, with what is inside it
+      Given the file "content/about/team/index.md":
+        """
+        +++
+        title = "Team"
+        +++
+        """
+      And the file "content/about/photo.txt":
+        """
+        a photo
+        """
+      And the file "content/blog/index.md":
+        """
+        +++
+        title = "Blog"
+        +++
+        """
+      When the server is started in the site
+      And I post to "/admin/move?key=/about" with:
+        | name   | value |
+        | parent | /blog |
+        | _id    | us    |
+      Then the response status is 303
+      And the response header "location" is "/admin/edit?key=/blog/us"
+      And the file "content/blog/us/team/index.md" exists
+      And the file "content/blog/us/photo.txt" exists
+      And there is no file "content/about"
+      When I request "/blog/us/team/"
+      Then the response status is 200
+      When I request "/about/"
+      Then the response status is 404
+
+    Scenario: A record that relied on its old parent for its model keeps it
+      Given the file "models/blog.toml":
+        """
+        [children]
+        model = "post"
+
+        [fields.title]
+        type = "string"
+        """
+      And the file "models/post.toml":
+        """
+        [fields.title]
+        type = "string"
+        """
+      And the file "content/blog/index.md":
+        """
+        +++
+        _model = "blog"
+        title = "Blog"
+        +++
+        """
+      And the file "content/blog/one/index.md":
+        """
+        +++
+        title = "One"
+        +++
+        """
+      When the server is started in the site
+      And I post to "/admin/move?key=/blog/one" with:
+        | name   | value |
+        | parent | /     |
+        | _id    | one   |
+      Then the response status is 303
+      And the file "content/one/index.md" is:
+        """
+        +++
+        _model = "post"
+        title = "One"
+        +++
+        """
+
+    Scenario Outline: Some moves are refused
+      Given the file "content/about/team/index.md":
+        """
+        +++
+        title = "Team"
+        +++
+        """
+      When the server is started in the site
+      And I post to "/admin/move?key=<key>" with:
+        | name   | value    |
+        | parent | <parent> |
+        | _id    | <id>     |
+      Then the response status is 422
+      And the response contains "<code>"
+
+      Examples:
+        | key   | parent      | id    | code                          |
+        | /about | /about/team | x    | motabhai::admin::invalid_move |
+        | /about | /about     | x     | motabhai::admin::invalid_move |
+        | /about/team | /     | about | motabhai::admin::exists       |
+        | /     | /about      | x     | motabhai::admin::invalid_move |
+
+    Scenario: Deleting a record removes its directory
+      Given the file "content/about/team/index.md":
+        """
+        +++
+        title = "Team"
+        +++
+        """
+      When the server is started in the site
+      And I request "/admin/delete?key=/about"
+      Then the response contains "1 page under it"
+      When I post to "/admin/delete?key=/about"
+      Then the response status is 303
+      And the response header "location" is "/admin/edit?key=/"
+      And there is no file "content/about"
+      When I request "/about/"
+      Then the response status is 404
+
+    Scenario: The root record cannot be deleted
+      When the server is started in the site
+      And I post to "/admin/delete?key=/"
+      Then the response status is 422
+      And the response contains "motabhai::admin::root"
+      And the file "content/index.md" exists
+
+    Scenario: Deleting a translation removes only its file
+      Given the file "motabhai.toml":
+        """
+        [project]
+        name = "Test Site"
+
+        [alternatives.de]
+        name = "Deutsch"
+        """
+      And the file "content/about/index.de.md":
+        """
+        +++
+        title = "Über uns"
+        +++
+        """
+      When the server is started in the site
+      And I post to "/admin/delete?key=de:/about"
+      Then the response status is 303
+      And the response header "location" is "/admin/edit?key=/about"
+      And there is no file "content/about/index.de.md"
+      And the file "content/about/index.md" exists
+
+  Rule: Attachments are uploaded and deleted
+
+    Scenario: An uploaded file becomes an attachment and is served
+      When the server is started in the site
+      And I upload a file named "hello.txt" containing "hi there" to "/admin/attachments?key=/about"
+      Then the response status is 303
+      And the response header "location" is "/admin/edit?key=/about#attachments"
+      And the file "content/about/hello.txt" contains "hi there"
+      When I request "/about/hello.txt"
+      Then the response contains "hi there"
+      When I request "/admin/edit?key=/about"
+      Then the response contains '<a href="/about/hello.txt"'
+
+    Scenario: Only the file's own name is used
+      When the server is started in the site
+      And I upload a file named "../../evil.txt" containing "x" to "/admin/attachments?key=/about"
+      Then the response status is 303
+      And the file "content/about/evil.txt" exists
+      And there is no file "evil.txt"
+
+    Scenario Outline: Names of content files are refused
+      When the server is started in the site
+      And I upload a file named "<name>" containing "x" to "/admin/attachments?key=/about"
+      Then the response status is 422
+      And the response contains "motabhai::admin::invalid_attachment"
+      And the file "content/about/index.md" contains 'title = "About"'
+
+      Examples:
+        | name        |
+        | index.md    |
+        | index.de.md |
+        | .hidden     |
+
+    Scenario: A model without attachments refuses uploads
+      Given the file "models/page.toml":
+        """
+        [fields.title]
+        type = "string"
+
+        [attachments]
+        enabled = false
+        """
+      When the server is started in the site
+      And I upload a file named "hello.txt" containing "x" to "/admin/attachments?key=/about"
+      Then the response status is 422
+      And the response contains "motabhai::content::attachments_not_allowed"
+      And there is no file "content/about/hello.txt"
+
+    Scenario: Deleting an attachment removes the file
+      Given the file "content/about/hello.txt":
+        """
+        hi
+        """
+      When the server is started in the site
+      And I post to "/admin/attachments/delete?key=/about" with:
+        | name | value     |
+        | name | hello.txt |
+      Then the response status is 303
+      And there is no file "content/about/hello.txt"
+
+    Scenario: Only attachments can be deleted that way
+      When the server is started in the site
+      And I post to "/admin/attachments/delete?key=/about" with:
+        | name | value    |
+        | name | index.md |
+      Then the response status is 422
+      And the file "content/about/index.md" exists
+
+  Rule: Pages link to their forms, and forms preview their pages
+
+    Scenario: Served pages have an edit button
+      When the server is started in the site
+      And I request "/about/"
+      Then the response contains 'id="motabhai-edit" href="/admin/jump?url=/about/"'
+
+    Scenario Outline: The edit button leads to the form of the record the page shows
+      Given the file "motabhai.toml":
+        """
+        [project]
+        name = "Test Site"
+
+        [alternatives.de]
+        name = "Deutsch"
+        """
+      And the file "content/about/hello.txt":
+        """
+        hi
+        """
+      When the server is started in the site
+      And I request "/admin/jump?url=<url>"
+      Then the response status is 303
+      And the response header "location" is "<location>"
+
+      Examples:
+        | url                    | location                    |
+        | /about/                | /admin/edit?key=/about      |
+        | /de/about/             | /admin/edit?key=de:/about   |
+        | /about/hello.txt       | /admin/edit?key=/about      |
+        | /about/page/2/         | /admin/edit?key=/about      |
+        | /nothing/here/         | /admin/edit?key=/           |
+
+    Scenario: The edit button works under a base path
+      Given the file "motabhai.toml":
+        """
+        [project]
+        name = "Test Site"
+        url = "https://example.com/repo/"
+        """
+      When the server is started in the site
+      And I request "/repo/about/"
+      Then the response contains 'href="/admin/jump?url=/about/"'
+      When I request "/admin/edit?key=/about"
+      Then the response contains '<iframe src="/repo/about/"'
+
+    Scenario: The form previews the page beside it
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response contains '<iframe src="/about/"'
+
+    Scenario: A hidden record has no preview
+      Given the file "content/about/index.md":
+        """
+        +++
+        title = "About"
+        _hidden = true
+        +++
+        """
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response does not contain "<iframe"
+
+    Scenario: Saving reloads the preview
+      When the server is started in the site
+      And I request "/about/"
+      And I listen for reload events
+      And I post to "/admin/edit?key=/about" with:
+        | name  | value   |
+        | title | Changed |
+      Then a reload event arrives
+      When I request "/about/"
+      Then the response contains "<h1>Changed</h1>"
+
+  Rule: A whole cycle needs no file editing
+
+    Scenario: Create, edit, upload, preview and delete a page through the admin
+      When the server is started in the site
+      And I post to "/admin/new?parent=/&model=page" with:
+        | name  | value       |
+        | _id   |             |
+        | title | Summer trip |
+      Then the response status is 303
+      And the response header "location" is "/admin/edit?key=/summer-trip"
+      When I request "/admin/edit?key=/summer-trip"
+      Then the response contains '<iframe src="/summer-trip/"'
+      When I request "/summer-trip/"
+      Then the response contains "<h1>Summer trip</h1>"
+      And the response contains 'href="/admin/jump?url=/summer-trip/"'
+      When I upload a file named "notes.txt" containing "pack light" to "/admin/attachments?key=/summer-trip"
+      And I post to "/admin/edit?key=/summer-trip" with:
+        | name  | value                                |
+        | title | Summer trip 2026                     |
+        | body  | See [the notes](notes.txt).          |
+      Then the response status is 303
+      When I request "/summer-trip/"
+      Then the response contains "<h1>Summer trip 2026</h1>"
+      And the response contains 'href="/summer-trip/notes.txt"'
+      When I request "/summer-trip/notes.txt"
+      Then the response contains "pack light"
+      When I post to "/admin/delete?key=/summer-trip"
+      Then the response status is 303
+      And there is no file "content/summer-trip"
+      When I request "/summer-trip/"
+      Then the response status is 404
+      When I request "/admin/"
+      Then the response does not contain "Summer trip"

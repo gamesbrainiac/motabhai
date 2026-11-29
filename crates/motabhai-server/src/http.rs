@@ -19,10 +19,11 @@ use crate::EVENTS_PATH;
 use crate::site::{Site, Status};
 
 pub(crate) fn router(site: Arc<Site>) -> Router {
-    Router::new()
-        .route(EVENTS_PATH, get(events))
-        .fallback(page)
-        .with_state(site)
+    let mut router = Router::new().route(EVENTS_PATH, get(events));
+    if site.admin() {
+        router = router.merge(crate::admin::router(site.clone()));
+    }
+    router.fallback(page).with_state(site)
 }
 
 /// Server-sent events: `reload` after each build that changed something.
@@ -55,7 +56,7 @@ async fn page(State(site): State<Arc<Site>>, uri: Uri) -> Response {
         return redirect(&format!("{path}/"));
     }
     match tokio::fs::read(&file).await {
-        Ok(bytes) => serve_file(&site, &file, bytes),
+        Ok(bytes) => serve_file(&site, &file, bytes, &format!("/{rest}")),
         Err(_) => not_found(&site, path),
     }
 }
@@ -77,14 +78,16 @@ fn output_file(site: &Site, rest: &str) -> Option<PathBuf> {
     Some(file)
 }
 
-fn serve_file(site: &Site, file: &std::path::Path, bytes: Vec<u8>) -> Response {
+/// A file from the output directory. `url` is its URL path below the base
+/// path, for the edit button.
+fn serve_file(site: &Site, file: &std::path::Path, bytes: Vec<u8>, url: &str) -> Response {
     let extension = file
         .extension()
         .and_then(|e| e.to_str())
         .map_or_default(str::to_ascii_lowercase);
     let content_type = content_type(&extension);
     let body = if content_type.starts_with("text/html") {
-        Body::from(inject(site, &String::from_utf8_lossy(&bytes)))
+        Body::from(inject(site, &String::from_utf8_lossy(&bytes), Some(url)))
     } else {
         Body::from(bytes)
     };
@@ -105,7 +108,7 @@ fn not_found(site: &Site, path: &str) -> Response {
     respond(
         StatusCode::NOT_FOUND,
         "text/html; charset=utf-8",
-        Body::from(inject(site, &page)),
+        Body::from(inject(site, &page, None)),
     )
 }
 
@@ -127,13 +130,17 @@ fn respond(status: StatusCode, content_type: &'static str, body: Body) -> Respon
     response
 }
 
-/// The live reload script, and the error overlay if the last build failed,
-/// placed before `</body>` or at the end of the page.
-fn inject(site: &Site, html: &str) -> String {
+/// The live reload script, the edit button of a page at `url` when the
+/// admin is on, and the error overlay if the last build failed, placed
+/// before `</body>` or at the end of the page.
+fn inject(site: &Site, html: &str, url: Option<&str>) -> String {
     let mut snippet = format!(
         "<script>new EventSource(\"{EVENTS_PATH}\")\
          .addEventListener(\"reload\", () => location.reload());</script>"
     );
+    if let Some(url) = url.filter(|_| site.admin()) {
+        snippet.push_str(&edit_button(url));
+    }
     if let Status::Failed(report) = site.status() {
         snippet.push_str(&overlay(&report));
     }
@@ -142,6 +149,24 @@ fn inject(site: &Site, html: &str) -> String {
         .rfind("</body>")
         .unwrap_or(html.len());
     format!("{}{snippet}{}", &html[..at], &html[at..])
+}
+
+/// A button leading to the admin form of the page at `url`. It is left out
+/// of the admin's own preview.
+fn edit_button(url: &str) -> String {
+    let href = format!(
+        "{}jump?url={}",
+        crate::admin::ADMIN_PATH,
+        crate::admin::query_value(url)
+    );
+    format!(
+        "<a id=\"motabhai-edit\" href=\"{}\" style=\"position:fixed;right:1rem;bottom:1rem;\
+         z-index:2147483646;padding:.5rem .9rem;border-radius:999px;background:#18181b;\
+         color:#fafafa;font:600 14px/1 system-ui,sans-serif;text-decoration:none;\
+         box-shadow:0 2px 8px rgba(0,0,0,.3)\">Edit</a><script>if(window.top!==window)\
+         document.getElementById(\"motabhai-edit\").remove();</script>",
+        escape(&href)
+    )
 }
 
 fn overlay(report: &str) -> String {

@@ -1,0 +1,101 @@
+{% macro problem_list(list) %}{% for p in list %}<p class="problem">{{ p }}</p>{% endfor %}{% endmacro %}
+
+{% macro scalar(f, slug=false) %}
+{%- set id = "in-" ~ f.name %}
+{%- if f.ty == "string" or f.ty == "url" %}
+<input type="text" id="{{ id }}" name="{{ f.name }}" value="{{ f.value }}" placeholder="{{ f.placeholder }}"
+  {%- if slug and f.name == "title" %} hx-get="/admin/slug" hx-trigger="input changed delay:250ms" hx-target="#slug-id" hx-swap="outerHTML" hx-include="#slug-id"{% endif %}>
+{%- elif f.ty == "text" or f.ty == "markdown" or f.ty == "html" %}
+<textarea id="{{ id }}" name="{{ f.name }}" rows="{{ 16 if f.body else 4 }}" placeholder="{{ f.placeholder }}"{% if f.ty != "text" %} class="code"{% endif %}>{{ f.value }}</textarea>
+{%- elif f.ty == "integer" %}
+<input type="number" step="1" id="{{ id }}" name="{{ f.name }}" value="{{ f.value }}" placeholder="{{ f.placeholder }}">
+{%- elif f.ty == "float" %}
+<input type="number" step="any" id="{{ id }}" name="{{ f.name }}" value="{{ f.value }}" placeholder="{{ f.placeholder }}">
+{%- elif f.ty == "boolean" %}
+<input type="hidden" name="{{ f.name }}" value="false"><input type="checkbox" id="{{ id }}" name="{{ f.name }}" value="true"{% if f.checked %} checked{% endif %}>
+{%- elif f.ty == "date" %}
+<input type="date" id="{{ id }}" name="{{ f.name }}" value="{{ f.value }}" placeholder="{{ f.placeholder or '2026-11-29' }}">
+{%- elif f.ty == "datetime" %}
+<input type="text" id="{{ id }}" name="{{ f.name }}" value="{{ f.value }}" placeholder="{{ f.placeholder or '2026-11-29T09:30:00' }}" inputmode="numeric">
+{%- elif f.ty == "select" %}
+<select id="{{ id }}" name="{{ f.name }}">
+  <option value="">{% if f.placeholder %}Default ({{ f.placeholder }}){% else %}None{% endif %}</option>
+  {%- for c in f.choices %}
+  <option value="{{ c }}"{% if c == f.value %} selected{% endif %}>{{ c }}</option>
+  {%- endfor %}
+</select>
+{%- elif f.ty == "checkboxes" %}
+<input type="hidden" name="{{ f.name }}" value="">
+{%- for c in f.choices %}
+<label class="choice"><input type="checkbox" name="{{ f.name }}" value="{{ c }}"{% if c in f.values %} checked{% endif %}> {{ c }}</label>
+{%- endfor %}
+{%- elif f.ty == "strings" %}
+<textarea id="{{ id }}" name="{{ f.name }}" rows="3" placeholder="{{ f.placeholder or 'One per line' }}">{{ f.value }}</textarea>
+{%- endif %}
+{%- endmacro %}
+
+{% macro blocks(f, action) %}
+<input type="hidden" name="{{ f.name }}" value="">
+<ol class="blocks">
+{%- for b in f.blocks %}
+  <li class="block">
+    <div class="block-head">
+      <strong>{{ b.label }}</strong>
+      <span class="tools">
+        <button type="submit" name="_action" value="up:{{ f.name }}:{{ b.index }}" title="Move up"{% if b.first %} disabled{% endif %} hx-vals='{"_action": "up:{{ f.name }}:{{ b.index }}"}' hx-post="{{ action }}" hx-target="#fields" hx-select="#fields" hx-swap="outerHTML">↑</button>
+        <button type="submit" name="_action" value="down:{{ f.name }}:{{ b.index }}" title="Move down"{% if b.last %} disabled{% endif %} hx-vals='{"_action": "down:{{ f.name }}:{{ b.index }}"}' hx-post="{{ action }}" hx-target="#fields" hx-select="#fields" hx-swap="outerHTML">↓</button>
+        <button type="submit" name="_action" value="remove:{{ f.name }}:{{ b.index }}" title="Remove" class="danger" hx-vals='{"_action": "remove:{{ f.name }}:{{ b.index }}"}' hx-post="{{ action }}" hx-target="#fields" hx-select="#fields" hx-swap="outerHTML">✕</button>
+      </span>
+    </div>
+    <input type="hidden" name="{{ b.prefix }}._block" value="{{ b.kind }}">
+    {%- if b.source is not none %}
+    <input type="hidden" name="{{ b.prefix }}._source" value="{{ b.source }}">
+    {%- endif %}
+    {%- for bf in b.fields %}
+    <div class="field field-{{ bf.ty }}">
+      <label for="in-{{ bf.name }}">{{ bf.label }}{% if bf.required %} <span class="req">*</span>{% endif %}</label>
+      {%- if bf.description %}<p class="help">{{ bf.description }}</p>{% endif %}
+      {{ scalar(bf) }}
+      {{ problem_list(bf.problems) }}
+    </div>
+    {%- endfor %}
+  </li>
+{%- endfor %}
+</ol>
+{%- if f.kinds %}
+<div class="block-add">
+  <select name="_add.{{ f.name }}" aria-label="Block type">
+    {%- for k in f.kinds %}
+    <option value="{{ k.id }}">{{ k.label }}</option>
+    {%- endfor %}
+  </select>
+  <button type="submit" name="_action" value="add:{{ f.name }}" hx-vals='{"_action": "add:{{ f.name }}"}' hx-post="{{ action }}" hx-target="#fields" hx-select="#fields" hx-swap="outerHTML">Add block</button>
+</div>
+{%- endif %}
+{%- endmacro %}
+
+{% macro field(f, action, slug=false) %}
+<div class="field field-{{ f.ty }}{% if f.problems %} invalid{% endif %}">
+  {%- if f.ty == "boolean" %}
+  <label class="check">{{ scalar(f) }} {{ f.label }}</label>
+  {%- else %}
+  <label{% if f.ty != "checkboxes" and f.ty != "flow" %} for="in-{{ f.name }}"{% endif %}>{{ f.label }}{% if f.required %} <span class="req">*</span>{% endif %}</label>
+  {%- endif %}
+  {%- if f.description %}<p class="help">{{ f.description }}</p>{% endif %}
+  {%- if f.ty == "flow" %}{{ blocks(f, action) }}{% elif f.ty != "boolean" %}{{ scalar(f, slug) }}{% endif %}
+  {{ problem_list(f.problems) }}
+</div>
+{%- endmacro %}
+
+{% macro general(problems) %}
+{%- for p in problems %}
+<p class="problem">{{ p.message }} <code>{{ p.code }}</code></p>
+{%- endfor %}
+{%- endmacro %}
+
+{% macro crumbs(list, current) %}
+<nav class="crumbs">
+  {%- for c in list %}<a href="{{ c.url }}">{{ c.label }}</a><span class="sep">/</span>{% endfor %}
+  <span>{{ current }}</span>
+</nav>
+{%- endmacro %}

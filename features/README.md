@@ -42,6 +42,8 @@ Podman.
 | `alternatives.feature` | languages in the config, `index.<lang>.md`, fallback, URL prefixes, the language switcher |
 | `pagination.feature` | `[pagination]`, `this.pagination`, pages appearing and disappearing |
 | `virtual_pages.feature` | tag pages, Atom feeds, `sitemap.xml` and `404.html` |
+| `editing.feature` | saving records as the admin does: form text to TOML, what is kept, what is refused, translations |
+| `admin.feature` | the admin UI over HTTP: tree, forms, flow block editor, create/move/delete, attachments, edit button, preview, safety |
 | `incremental.feature` | what a second build redoes, pruning, build state, the 1,000-post exit check |
 | `cli/*.feature` | the `motabhai` binary, one file per command (`serve.feature` runs the dev server over HTTP) |
 | `snapshots/` | expected build output, compared by `matches the snapshot` |

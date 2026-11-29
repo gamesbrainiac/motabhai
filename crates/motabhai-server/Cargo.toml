@@ -7,12 +7,14 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-axum = "0.8.9"
+axum = { version = "0.8.9", features = ["multipart"] }
 miette = { version = "7.6.0", features = ["fancy"] }
+minijinja = { version = "3.1.0", features = ["preserve_order", "serde"] }
 motabhai-build.workspace = true
 motabhai-core.workspace = true
 notify = "9.0.0"
 percent-encoding = "2.3.2"
+serde = { version = "1.0.229", features = ["derive"] }
 tokio = { version = "1.54.1", features = ["fs", "net", "rt-multi-thread", "sync", "time"] }
 tokio-stream = { version = "0.1.19", features = ["sync"] }
 

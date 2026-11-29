@@ -1,0 +1,1242 @@
+//! Writing records back to content files: what the admin UI saves.
+//!
+//! Input arrives as a form sends it: text, one or more values per field.
+//! [`save`] turns that text into TOML for each field the record's model
+//! declares and writes the content file with [`toml_edit`], so everything a
+//! save does not change survives as it was written:
+//!
+//! - A value that means the same as the file's (`16` for `0x10`, `'Home'`
+//!   for `"Home"`) is left alone, with its quoting and comments.
+//! - A changed value keeps the comments and spacing around it.
+//! - An emptied field is removed, so its default (or, in a translation, the
+//!   primary language) applies again.
+//! - A field the file leaves out stays out while its input equals what the
+//!   record already shows, such as an unticked boolean that defaults to
+//!   `false`.
+//! - A new field is placed after the fields that come before it in the
+//!   model.
+//! - Flow blocks keep their own formatting when they are reordered: each
+//!   block of the input names the block of the file it started from.
+//!
+//! Nothing is written unless the new file is valid: every problem is
+//! returned as an [`EditProblem`] instead.
+//!
+//! The other functions create, move and delete records and their
+//! attachments, checking first that the result is still a valid site.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use toml_edit::{ArrayOfTables, DocumentMut, Item, Table};
+
+use crate::db::{CONTENT_DIR, Database, INDEX_FILE, Record};
+use crate::error::{Error, SourceFile};
+use crate::field::{Field, FieldType, Value};
+use crate::model::{DEFAULT_MODEL, Model, Models};
+use crate::project::Project;
+use crate::record::{self, Kind, ParentInfo, check_slug};
+
+/// The system fields a form may set, in the order they are written.
+pub const EDITABLE_SYSTEM_FIELDS: [&str; 5] = [
+    "_slug",
+    "_template",
+    "_hidden",
+    "_discoverable",
+    "_redirect_from",
+];
+
+/// What a form sends: inputs by field name. Fields that are not listed are
+/// left as they are.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Changes {
+    /// Each field's input, by name. System fields are named with their `_`.
+    pub fields: BTreeMap<String, Input>,
+}
+
+impl Changes {
+    /// The text of a field's first value, if it has one.
+    #[must_use]
+    pub fn text(&self, name: &str) -> Option<&str> {
+        match self.fields.get(name) {
+            Some(Input::Values(values)) => values.first().map(String::as_str),
+            _ => None,
+        }
+    }
+}
+
+/// The input for one field.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Input {
+    /// Text values, as typed. Most fields take one; `checkboxes` takes one
+    /// per ticked choice, `strings` one per line (of one or more values),
+    /// and a `boolean` is true if any value is `true`.
+    Values(Vec<String>),
+    /// The blocks of a `flow` field, in their new order.
+    Blocks(Vec<BlockInput>),
+}
+
+/// One block of a `flow` field's input.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BlockInput {
+    /// The block model's id.
+    pub kind: String,
+    /// Which block of the file, counting from 0, this one started as. A new
+    /// block has none.
+    pub source: Option<usize>,
+    /// The block's field values, as for [`Input::Values`].
+    pub fields: BTreeMap<String, Vec<String>>,
+}
+
+/// Why an edit was refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditProblem {
+    /// The input the problem is about: a field name, `<flow>.<n>.<field>`
+    /// for a block's field, or empty for the edit as a whole.
+    pub field: String,
+    /// The error code, as reported when loading the site.
+    pub code: String,
+    /// What is wrong, for people.
+    pub message: String,
+}
+
+impl EditProblem {
+    fn new(field: impl Into<String>, code: &str, message: impl Into<String>) -> Self {
+        Self {
+            field: field.into(),
+            code: code.to_owned(),
+            message: message.into(),
+        }
+    }
+
+    fn io(path: &Path, error: &std::io::Error) -> Self {
+        Self::new(
+            "",
+            "motabhai::io",
+            format!("could not write {}: {error}", path.display()),
+        )
+    }
+}
+
+/// The problems that stopped an edit. Nothing was written.
+pub type Rejected = Vec<EditProblem>;
+
+/// The record named by `key`, or a problem saying there is none.
+fn find<'db>(db: &'db Database, key: &str) -> Result<&'db Record, Rejected> {
+    db.by_key(key).ok_or_else(|| {
+        vec![EditProblem::new(
+            "",
+            "motabhai::admin::not_found",
+            format!("there is no record {key:?}"),
+        )]
+    })
+}
+
+fn model_of<'db>(db: &'db Database, record: &Record) -> Result<&'db Model, Rejected> {
+    db.model(record.model()).ok_or_else(|| {
+        vec![EditProblem::new(
+            "",
+            "motabhai::content::unknown_model",
+            format!("there is no model {:?}", record.model()),
+        )]
+    })
+}
+
+/// Whether `record` is in the primary language.
+fn is_primary(db: &Database, record: &Record) -> bool {
+    record.alt() == db.config().primary().code
+}
+
+/// The directory of a record.
+#[must_use]
+pub fn record_dir(record: &Record) -> PathBuf {
+    record
+        .source()
+        .path()
+        .parent()
+        .map_or_else(PathBuf::new, Path::to_path_buf)
+}
+
+/// The file a record's own fields are written to: `index.md`, or
+/// `index.<lang>.md` in another language, which may not exist yet.
+#[must_use]
+pub fn record_file(db: &Database, record: &Record) -> PathBuf {
+    if is_primary(db, record) {
+        record.source().path().to_path_buf()
+    } else {
+        record_dir(record).join(format!("index.{}.md", record.alt()))
+    }
+}
+
+/// The text of the file a record's own fields come from: empty for a
+/// translation that has no file yet.
+fn own_text(db: &Database, record: &Record) -> String {
+    if is_primary(db, record) {
+        record.source().text().to_owned()
+    } else {
+        record.alt_source().map_or_default(|s| s.text().to_owned())
+    }
+}
+
+// The starting values of a form.
+
+/// The values a form for `key` starts with: what the record's own file
+/// sets, as text. Defaults and, in a translation, the primary language's
+/// values are not included.
+pub fn draft(db: &Database, key: &str) -> Result<Changes, Rejected> {
+    let record = find(db, key)?;
+    let model = model_of(db, record)?;
+    let text = own_text(db, record);
+    let file = SourceFile::new(record_file(db, record), text);
+    let doc = record::split(&file).map_err(|e| from_error(&e))?;
+    let table: toml::Table = toml::from_str(doc.front_matter).map_err(|e| {
+        vec![EditProblem::new(
+            "",
+            "motabhai::content::invalid_toml",
+            e.to_string(),
+        )]
+    })?;
+    let mut changes = Changes::default();
+    for name in EDITABLE_SYSTEM_FIELDS {
+        if let Some(raw) = table.get(name) {
+            changes
+                .fields
+                .insert(name.to_owned(), Input::Values(form_text(raw)));
+        }
+    }
+    for field in &model.fields {
+        if field.body {
+            let body = doc.body.trim();
+            if !body.is_empty() {
+                changes
+                    .fields
+                    .insert(field.name.clone(), Input::Values(vec![body.to_owned()]));
+            }
+            continue;
+        }
+        let Some(raw) = table.get(&field.name) else {
+            continue;
+        };
+        let input = if field.ty == FieldType::Flow {
+            Input::Blocks(draft_blocks(raw))
+        } else {
+            Input::Values(form_text(raw))
+        };
+        changes.fields.insert(field.name.clone(), input);
+    }
+    Ok(changes)
+}
+
+fn draft_blocks(raw: &toml::Value) -> Vec<BlockInput> {
+    let Some(items) = raw.as_array() else {
+        return Vec::new();
+    };
+    items
+        .iter()
+        .enumerate()
+        .filter_map(|(i, item)| {
+            let table = item.as_table()?;
+            let kind = table.get("_block")?.as_str()?.to_owned();
+            let fields = table
+                .iter()
+                .filter(|(k, _)| *k != "_block")
+                .map(|(k, v)| (k.clone(), form_text(v)))
+                .collect();
+            Some(BlockInput {
+                kind,
+                source: Some(i),
+                fields,
+            })
+        })
+        .collect()
+}
+
+/// A TOML value as the text a form shows for it.
+fn form_text(raw: &toml::Value) -> Vec<String> {
+    match raw {
+        toml::Value::String(s) => vec![s.clone()],
+        toml::Value::Integer(i) => vec![i.to_string()],
+        toml::Value::Float(f) => vec![f.to_string()],
+        toml::Value::Boolean(b) => vec![b.to_string()],
+        toml::Value::Datetime(dt) => vec![dt.to_string()],
+        toml::Value::Array(items) => items
+            .iter()
+            .flat_map(|item| match item {
+                toml::Value::String(s) => vec![s.clone()],
+                toml::Value::Array(_) | toml::Value::Table(_) => Vec::new(),
+                other => form_text(other),
+            })
+            .collect(),
+        toml::Value::Table(_) => Vec::new(),
+    }
+}
+
+// Saving.
+
+/// Writes `changes` to the record `key`'s file, if the result is valid.
+pub fn save(db: &Database, key: &str, changes: &Changes) -> Result<(), Rejected> {
+    let record = find(db, key)?;
+    let model = model_of(db, record)?;
+    let primary = is_primary(db, record);
+    let path = record_file(db, record);
+    let old = own_text(db, record);
+    let shown = |name: &str| record.get(name).map(std::borrow::Cow::into_owned);
+    let new = apply(&old, model, db.models(), changes, primary, &shown)?;
+    if new == old {
+        return Ok(());
+    }
+    let parent_model = db.parent(record).and_then(|p| db.model(p.model()));
+    let kind = if primary {
+        Kind::Primary
+    } else {
+        Kind::Alternative(record.model())
+    };
+    validate(
+        &path,
+        &new,
+        db.models(),
+        parent_model,
+        record.is_root(),
+        record.id(),
+        kind,
+    )?;
+    std::fs::write(&path, new).map_err(|e| vec![EditProblem::io(&path, &e)])
+}
+
+/// Parses `text` as the content file at `path` would be, turning every
+/// error into a problem.
+fn validate(
+    path: &Path,
+    text: &str,
+    models: &Models,
+    parent: Option<&Model>,
+    is_root: bool,
+    id: &str,
+    kind: Kind<'_>,
+) -> Result<(), Rejected> {
+    let file = SourceFile::new(path, text.to_owned());
+    let mut errors = Vec::new();
+    let info = ParentInfo {
+        model: parent,
+        is_root,
+    };
+    let parsed = record::parse(&file, models, info, kind, &mut errors);
+    // The parent's `slug_format` must still make a slug.
+    if let Some(parsed) = parsed
+        && parsed.slug.is_none()
+        && let Some(format) = parent.and_then(|m| m.children.slug_format.as_ref())
+    {
+        let get = |name: &str| match name {
+            "_id" => Some(Value::String(id.to_owned())),
+            _ => parsed.fields.get(name).cloned(),
+        };
+        if let Err(problem) = format.apply(&get) {
+            return Err(vec![EditProblem::new(
+                "",
+                "motabhai::content::invalid_slug_format",
+                format!(
+                    "cannot make this record's slug from {:?}: {problem}",
+                    format.text
+                ),
+            )]);
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.iter().flat_map(from_error).collect())
+    }
+}
+
+fn from_error(error: &Error) -> Rejected {
+    match error {
+        Error::Multiple { errors } => errors.iter().flat_map(from_error).collect(),
+        Error::Source(d) => vec![EditProblem::new("", d.code_str(), d.to_string())],
+        other => {
+            let code = miette::Diagnostic::code(other).map_or_default(|c| c.to_string());
+            vec![EditProblem::new("", &code, other.to_string())]
+        }
+    }
+}
+
+/// The new text of a content file after `changes`. `complete` is false for
+/// a translation, whose required fields may be left out. `shown` gives the
+/// value the record shows for a field now, defaults and fallbacks included.
+fn apply(
+    text: &str,
+    model: &Model,
+    models: &Models,
+    changes: &Changes,
+    complete: bool,
+    shown: &dyn Fn(&str) -> Option<Value>,
+) -> Result<String, Rejected> {
+    let file = SourceFile::new("", text.to_owned());
+    let doc = record::split(&file).map_err(|e| from_error(&e))?;
+    let mut front: DocumentMut = doc
+        .front_matter
+        .parse()
+        .map_err(|e: toml_edit::TomlError| {
+            vec![EditProblem::new(
+                "",
+                "motabhai::content::invalid_toml",
+                e.to_string(),
+            )]
+        })?;
+    let before: Vec<String> = front.iter().map(|(k, _)| k.to_owned()).collect();
+    let mut problems = Vec::new();
+    let mut flow_changed = false;
+
+    for name in EDITABLE_SYSTEM_FIELDS {
+        if let Some(Input::Values(values)) = changes.fields.get(name) {
+            apply_system(front.as_table_mut(), name, values, &mut problems);
+        }
+    }
+    let mut body = None;
+    for field in &model.fields {
+        let Some(input) = changes.fields.get(&field.name) else {
+            continue;
+        };
+        match (field.body, field.ty, input) {
+            (true, _, Input::Values(values)) => {
+                let new = values.first().map_or_default(|v| clean_text(v));
+                if complete && field.required && new.is_empty() {
+                    problems.push(missing(&field.name, &field.name));
+                }
+                body = Some(new);
+            }
+            (false, FieldType::Flow, Input::Blocks(blocks)) => {
+                flow_changed |=
+                    apply_flow(front.as_table_mut(), field, blocks, models, &mut problems);
+            }
+            (false, FieldType::Flow, Input::Values(_)) | (_, _, Input::Blocks(_)) => {}
+            (false, _, Input::Values(values)) => {
+                let current = shown(&field.name);
+                let set = apply_value(
+                    front.as_table_mut(),
+                    field,
+                    values,
+                    current.as_ref(),
+                    &field.name,
+                    &mut problems,
+                );
+                if complete && field.required && !set {
+                    problems.push(missing(&field.name, &field.name));
+                }
+            }
+        }
+    }
+    if !problems.is_empty() {
+        return Err(problems);
+    }
+
+    let order: Vec<&str> = model
+        .fields
+        .iter()
+        .map(|f| f.name.as_str())
+        .collect::<Vec<_>>();
+    sort_new_keys(front.as_table_mut(), &before, &order);
+    if flow_changed {
+        renumber_tables(front.as_table_mut());
+    }
+
+    Ok(assemble(text, &doc, &front.to_string(), body))
+}
+
+/// The content file `text`, split as `doc`, with the front matter `front`
+/// and, if given, the new body.
+fn assemble(
+    text: &str,
+    doc: &record::Document<'_>,
+    front_text: &str,
+    body: Option<String>,
+) -> String {
+    let had_front = doc.body_offset != doc.front_offset;
+    let front_same = front_text == doc.front_matter;
+    let body_same = body
+        .as_ref()
+        .is_none_or(|new| new.as_str() == doc.body.trim());
+    if front_same && body_same {
+        return text.to_owned();
+    }
+    let needs_front = had_front || !front_text.trim().is_empty();
+    let mut out = String::new();
+    if needs_front {
+        if had_front {
+            out.push_str(&text[..doc.front_offset]);
+        } else {
+            out.push_str(&text[..doc.front_offset]);
+            out.push_str("+++\n");
+        }
+        out.push_str(front_text);
+        if !front_text.is_empty() && !front_text.ends_with('\n') {
+            out.push('\n');
+        }
+        if had_front {
+            out.push_str(&text[doc.front_offset + doc.front_matter.len()..doc.body_offset]);
+        } else {
+            out.push_str("+++\n");
+        }
+    }
+    match body {
+        Some(new) if !body_same => {
+            if !new.is_empty() {
+                if needs_front {
+                    out.push('\n');
+                }
+                out.push_str(&new);
+                out.push('\n');
+            }
+        }
+        _ => out.push_str(doc.body),
+    }
+    out
+}
+
+fn missing(field: &str, name: &str) -> EditProblem {
+    EditProblem::new(
+        field,
+        "motabhai::content::missing_field",
+        format!("required field `{name}` is missing"),
+    )
+}
+
+/// Text as a browser sends it, with `\n` line breaks and without trailing
+/// whitespace or leading blank lines.
+fn clean_text(text: &str) -> String {
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
+    let text = text.trim_end();
+    let first_line = text
+        .char_indices()
+        .take_while(|(_, c)| c.is_whitespace())
+        .filter(|(_, c)| *c == '\n')
+        .last()
+        .map_or(0, |(i, _)| i + 1);
+    text[first_line..].to_owned()
+}
+
+fn apply_system(table: &mut Table, name: &str, values: &[String], problems: &mut Vec<EditProblem>) {
+    let text = values.first().map_or_default(|v| clean_text(v));
+    let text = text.trim();
+    let new: Option<toml_edit::Value> = match name {
+        "_hidden" | "_discoverable" => match text {
+            "" => None,
+            "true" => Some(true.into()),
+            "false" => Some(false.into()),
+            _ => {
+                problems.push(EditProblem::new(
+                    name,
+                    "motabhai::field::wrong_type",
+                    format!("`{name}` must be `true` or `false`"),
+                ));
+                return;
+            }
+        },
+        "_redirect_from" => {
+            let urls: Vec<String> = values
+                .iter()
+                .flat_map(|v| {
+                    v.lines()
+                        .map(str::trim)
+                        .map(str::to_owned)
+                        .collect::<Vec<_>>()
+                })
+                .filter(|v| !v.is_empty())
+                .collect();
+            (!urls.is_empty()).then(|| toml_edit::Value::Array(urls.into_iter().collect()))
+        }
+        "_slug" => {
+            if !text.is_empty()
+                && let Err(problem) = check_slug(text)
+            {
+                problems.push(EditProblem::new(
+                    name,
+                    "motabhai::content::invalid_slug",
+                    format!("{text:?} is not a valid slug: {problem}"),
+                ));
+                return;
+            }
+            (!text.is_empty()).then(|| text.into())
+        }
+        _ => (!text.is_empty()).then(|| text.into()),
+    };
+    set_item(table, name, new, |old, new| plain(old) == plain(new));
+}
+
+/// Sets or removes `name`, keeping the old value (and its formatting) when
+/// `same` says the new one means the same, and the old value's comments and
+/// spacing otherwise.
+fn set_item(
+    table: &mut Table,
+    name: &str,
+    new: Option<toml_edit::Value>,
+    same: impl Fn(&toml_edit::Value, &toml_edit::Value) -> bool,
+) {
+    match (table.get_mut(name), new) {
+        (Some(item), Some(mut new)) => {
+            if let Some(old) = item.as_value_mut() {
+                if same(old, &new) {
+                    return;
+                }
+                *new.decor_mut() = old.decor().clone();
+                *old = new;
+            } else {
+                *item = Item::Value(new);
+            }
+        }
+        (Some(_), None) => {
+            table.remove(name);
+        }
+        (None, Some(new)) => {
+            table.insert(name, Item::Value(new));
+        }
+        (None, None) => {}
+    }
+}
+
+/// A `toml_edit` value as a plain TOML value, for comparing what two values
+/// mean.
+fn plain(value: &toml_edit::Value) -> Option<toml::Value> {
+    let mut bare = value.clone();
+    bare.decor_mut().clear();
+    let mut table: toml::Table = toml::from_str(&format!("v = {bare}")).ok()?;
+    table.remove("v")
+}
+
+/// Applies a form value to a non-flow field. Returns whether the field is
+/// set afterwards.
+fn apply_value(
+    table: &mut Table,
+    field: &Field,
+    values: &[String],
+    current: Option<&Value>,
+    label: &str,
+    problems: &mut Vec<EditProblem>,
+) -> bool {
+    let new = match to_toml(field, values) {
+        Ok(new) => new,
+        Err((code, message)) => {
+            problems.push(EditProblem::new(label, code, message));
+            return table.contains_key(&field.name);
+        }
+    };
+    let parsed = match new.as_ref().map(|v| parse(field, v)) {
+        None => None,
+        Some(Ok(value)) => Some(value),
+        Some(Err(problem)) => {
+            problems.push(problem.relabel(label));
+            return table.contains_key(&field.name);
+        }
+    };
+    // An absent boolean is false.
+    let unset = (field.ty == FieldType::Boolean).then_some(Value::Boolean(false));
+    if !table.contains_key(&field.name)
+        && let (Some(parsed), Some(current)) = (&parsed, current.or(unset.as_ref()))
+        && parsed == current
+    {
+        return true;
+    }
+    let set = new.is_some();
+    set_item(table, &field.name, new, |old, new| {
+        let old = plain(old).and_then(|raw| field.parse_value(&raw).ok());
+        let new = plain(new).and_then(|raw| field.parse_value(&raw).ok());
+        old.is_some() && old == new
+    });
+    set
+}
+
+impl EditProblem {
+    fn relabel(mut self, label: &str) -> Self {
+        label.clone_into(&mut self.field);
+        self
+    }
+}
+
+fn parse(field: &Field, value: &toml_edit::Value) -> Result<Value, EditProblem> {
+    let raw = plain(value).ok_or_else(|| {
+        EditProblem::new(
+            &field.name,
+            "motabhai::field::wrong_type",
+            format!("`{}` has a value that is not valid TOML", field.name),
+        )
+    })?;
+    field
+        .parse_value(&raw)
+        .map_err(|p| EditProblem::new(&field.name, p.code, format!("{}: {}", p.message, p.label)))
+}
+
+/// A form value as the TOML value written for `field`; `None` when it is
+/// empty. Errors are a code and a message.
+fn to_toml(
+    field: &Field,
+    values: &[String],
+) -> Result<Option<toml_edit::Value>, (&'static str, String)> {
+    let first = values.first().map_or_default(|v| clean_text(v));
+    let wrong = |expected: &str| {
+        (
+            "motabhai::field::wrong_type",
+            format!("`{}` must be {expected}", field.name),
+        )
+    };
+    let value: toml_edit::Value = match field.ty {
+        FieldType::String | FieldType::Url | FieldType::Select => {
+            let text = first.trim();
+            if text.is_empty() {
+                return Ok(None);
+            }
+            text.into()
+        }
+        FieldType::Text | FieldType::Markdown | FieldType::Html => {
+            if first.is_empty() {
+                return Ok(None);
+            }
+            first.into()
+        }
+        FieldType::Integer => {
+            let text = first.trim();
+            if text.is_empty() {
+                return Ok(None);
+            }
+            text.parse::<i64>()
+                .map_err(|_| wrong("a whole number"))?
+                .into()
+        }
+        FieldType::Float => {
+            let text = first.trim();
+            if text.is_empty() {
+                return Ok(None);
+            }
+            let f = text
+                .parse::<f64>()
+                .ok()
+                .filter(|f| f.is_finite())
+                .ok_or_else(|| wrong("a number"))?;
+            f.into()
+        }
+        FieldType::Boolean => values.iter().any(|v| v.trim() == "true").into(),
+        FieldType::Date | FieldType::DateTime => {
+            let text = first.trim();
+            if text.is_empty() {
+                return Ok(None);
+            }
+            let expected = if field.ty == FieldType::Date {
+                "a date such as 2026-11-29"
+            } else {
+                "a date-time such as 2026-11-29T09:30:00"
+            };
+            text.parse::<toml_edit::Datetime>()
+                .map_err(|_| wrong(expected))?
+                .into()
+        }
+        FieldType::Checkboxes => {
+            let items: Vec<&str> = values
+                .iter()
+                .map(|v| v.trim())
+                .filter(|v| !v.is_empty())
+                .collect();
+            if items.is_empty() {
+                return Ok(None);
+            }
+            toml_edit::Value::Array(items.into_iter().collect())
+        }
+        FieldType::Strings => {
+            let items: Vec<String> = values
+                .iter()
+                .flat_map(|v| {
+                    clean_text(v)
+                        .lines()
+                        .map(str::trim)
+                        .map(str::to_owned)
+                        .collect::<Vec<_>>()
+                })
+                .filter(|v| !v.is_empty())
+                .collect();
+            if items.is_empty() {
+                return Ok(None);
+            }
+            toml_edit::Value::Array(items.into_iter().collect())
+        }
+        FieldType::Flow => return Ok(None),
+    };
+    Ok(Some(value))
+}
+
+/// Applies the blocks of a flow field. Returns whether the field changed.
+fn apply_flow(
+    root: &mut Table,
+    field: &Field,
+    blocks: &[BlockInput],
+    models: &Models,
+    problems: &mut Vec<EditProblem>,
+) -> bool {
+    let name = field.name.as_str();
+    let (originals, inline): (Vec<Table>, bool) = match root.get(name) {
+        Some(Item::ArrayOfTables(tables)) => (tables.iter().cloned().collect(), false),
+        Some(Item::Value(toml_edit::Value::Array(items))) => (
+            items
+                .iter()
+                .map(|v| {
+                    v.as_inline_table()
+                        .map_or_default(|t| t.clone().into_table())
+                })
+                .collect(),
+            true,
+        ),
+        _ => (Vec::new(), false),
+    };
+    let mut tables = Vec::new();
+    let mut unchanged = blocks.len() == originals.len();
+    for (i, block) in blocks.iter().enumerate() {
+        let prefix = format!("{name}.{i}");
+        let Some(model) = models.block(&block.kind) else {
+            problems.push(EditProblem::new(
+                format!("{prefix}._block"),
+                "motabhai::content::unknown_block",
+                format!("there is no flow block model {:?}", block.kind),
+            ));
+            continue;
+        };
+        if !field.blocks.is_empty() && !field.blocks.contains(&block.kind) {
+            problems.push(EditProblem::new(
+                format!("{prefix}._block"),
+                "motabhai::content::block_not_allowed",
+                format!("`{name}` does not allow `{}` blocks", block.kind),
+            ));
+            continue;
+        }
+        let original = block
+            .source
+            .and_then(|s| originals.get(s))
+            .filter(|t| t.get("_block").and_then(Item::as_str) == Some(block.kind.as_str()));
+        let mut table = original.cloned().unwrap_or_else(|| {
+            let mut table = Table::new();
+            table.insert("_block", toml_edit::value(block.kind.as_str()));
+            table
+        });
+        let before: Vec<String> = table.iter().map(|(k, _)| k.to_owned()).collect();
+        for f in &model.fields {
+            let label = format!("{prefix}.{}", f.name);
+            let set = match block.fields.get(&f.name) {
+                Some(values) => {
+                    apply_value(&mut table, f, values, f.default.as_ref(), &label, problems)
+                }
+                None => table.contains_key(&f.name),
+            };
+            if f.required && !set && f.default.is_none() {
+                problems.push(missing(&label, &f.name));
+            }
+        }
+        let mut order = vec!["_block"];
+        order.extend(model.fields.iter().map(|f| f.name.as_str()));
+        sort_new_keys(&mut table, &before, &order);
+        let same_place = block.source == Some(i);
+        unchanged &= same_place && original.is_some_and(|o| o.to_string() == table.to_string());
+        tables.push(table);
+    }
+    if unchanged {
+        return false;
+    }
+    if tables.is_empty() {
+        root.remove(name);
+    } else if inline {
+        let items: toml_edit::Array = tables
+            .into_iter()
+            .map(|t| toml_edit::Value::InlineTable(t.into_inline_table()))
+            .collect();
+        set_item(root, name, Some(toml_edit::Value::Array(items)), |_, _| {
+            false
+        });
+    } else {
+        let mut array = ArrayOfTables::new();
+        for table in tables {
+            array.push(table);
+        }
+        root.insert(name, Item::ArrayOfTables(array));
+    }
+    true
+}
+
+/// Moves keys that `before` did not have to after the keys that come
+/// before them in `order`, keeping the existing keys where they are.
+fn sort_new_keys(table: &mut Table, before: &[String], order: &[&str]) {
+    let rank_in_order = |key: &str| -> isize {
+        if key.starts_with('_') && !order.contains(&key) {
+            return -1;
+        }
+        order
+            .iter()
+            .position(|k| *k == key)
+            .and_then(|p| isize::try_from(p).ok())
+            .unwrap_or(isize::MAX)
+    };
+    let existing: Vec<(isize, usize)> = before
+        .iter()
+        .enumerate()
+        .map(|(i, k)| (rank_in_order(k), i))
+        .collect();
+    let rank = |key: &str| -> (usize, isize) {
+        if let Some(i) = before.iter().position(|k| k == key) {
+            return (2 * i + 1, 0);
+        }
+        let own = rank_in_order(key);
+        let after = existing
+            .iter()
+            .filter(|(r, _)| *r < own)
+            .map(|(_, i)| 2 * i + 2)
+            .max()
+            .unwrap_or(0);
+        (after, own)
+    };
+    if table.iter().all(|(k, _)| before.iter().any(|b| b == k)) {
+        return;
+    }
+    table.sort_values_by(|a, _, b, _| rank(a.get()).cmp(&rank(b.get())));
+}
+
+/// Gives the tables of the front matter positions in the order they are
+/// listed, so reordered blocks are written in their new order.
+fn renumber_tables(root: &mut Table) {
+    let mut position = 1;
+    for (_, item) in root.iter_mut() {
+        match item {
+            Item::Table(table) => {
+                table.set_position(Some(position));
+                position += 1;
+            }
+            Item::ArrayOfTables(tables) => {
+                for table in tables.iter_mut() {
+                    table.set_position(Some(position));
+                    position += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+// Creating, moving and deleting records.
+
+/// The models a new child of `parent` may use, and the one it uses unless
+/// it says otherwise.
+#[must_use]
+pub fn child_models<'db>(
+    db: &'db Database,
+    parent: &Record,
+) -> (Vec<&'db Model>, Option<&'db str>) {
+    let parent_model = db.model(parent.model());
+    let inferred = parent_model
+        .and_then(|m| m.children.model.as_deref())
+        .unwrap_or(DEFAULT_MODEL);
+    let allowed = parent_model.and_then(|m| m.children.allowed_models.as_ref());
+    let models: Vec<&Model> = db
+        .models()
+        .iter()
+        .filter(|m| allowed.is_none_or(|a| a.contains(&m.id)))
+        .collect();
+    let default = db
+        .model(inferred)
+        .filter(|m| models.iter().any(|x| x.id == m.id))
+        .map(|m| m.id.as_str())
+        .or_else(|| models.first().map(|m| m.id.as_str()));
+    (models, default)
+}
+
+/// The model a record at `parent` uses when its file does not set
+/// `_model`.
+fn inferred_model<'db>(db: &'db Database, parent: &Record) -> &'db str {
+    db.model(parent.model())
+        .and_then(|m| m.children.model.as_deref())
+        .unwrap_or(DEFAULT_MODEL)
+}
+
+fn check_id(id: &str) -> Result<(), EditProblem> {
+    let problem = if id.is_empty() {
+        Some("give the record an ID, or a title to make one from".to_owned())
+    } else if id.contains('/') {
+        Some(format!("{id:?} cannot contain `/`"))
+    } else if id.starts_with('.') {
+        Some(format!("{id:?} cannot start with `.`"))
+    } else {
+        check_slug(id)
+            .err()
+            .map(|p| format!("{id:?} is not a valid ID: {p}"))
+    };
+    match problem {
+        Some(message) => Err(EditProblem::new(
+            "_id",
+            "motabhai::admin::invalid_id",
+            message,
+        )),
+        None => Ok(()),
+    }
+}
+
+fn exists(field: &str, path: &Path) -> EditProblem {
+    EditProblem::new(
+        field,
+        "motabhai::admin::exists",
+        format!("{} already exists", path.display()),
+    )
+}
+
+fn primary_only<'db>(db: &'db Database, key: &str, what: &str) -> Result<&'db Record, Rejected> {
+    let record = find(db, key)?;
+    if is_primary(db, record) {
+        Ok(record)
+    } else {
+        Err(vec![EditProblem::new(
+            "",
+            "motabhai::admin::translation",
+            format!("{what} the record in the primary language instead"),
+        )])
+    }
+}
+
+/// Joins a content path and a child ID.
+fn child_path(parent: &str, id: &str) -> String {
+    if parent == "/" {
+        format!("/{id}")
+    } else {
+        format!("{parent}/{id}")
+    }
+}
+
+/// Creates the record `id` under `parent` with `model` and the fields in
+/// `changes`. An empty `id` is made from the `title` field. Returns the new
+/// record's key.
+pub fn create(
+    db: &Database,
+    parent: &str,
+    id: &str,
+    model: &str,
+    changes: &Changes,
+) -> Result<String, Rejected> {
+    let parent = primary_only(db, parent, "add children to")?;
+    let Some(model_def) = db.model(model) else {
+        return Err(vec![EditProblem::new(
+            "_model",
+            "motabhai::content::unknown_model",
+            format!("there is no model {model:?}"),
+        )]);
+    };
+    let id = match id.trim() {
+        "" => crate::slugify(changes.text("title").unwrap_or_default()),
+        id => id.to_owned(),
+    };
+    check_id(&id).map_err(|p| vec![p])?;
+    let dir = record_dir(parent).join(&id);
+    if dir.exists() {
+        return Err(vec![exists("_id", &dir)]);
+    }
+    let start = if model == inferred_model(db, parent) {
+        "+++\n+++\n".to_owned()
+    } else {
+        format!("+++\n_model = {}\n+++\n", toml_edit::Value::from(model))
+    };
+    let new = apply(&start, model_def, db.models(), changes, true, &|name| {
+        model_def.field(name).and_then(|f| f.default.clone())
+    })?;
+    let path = dir.join(INDEX_FILE);
+    let parent_model = db.model(parent.model());
+    validate(
+        &path,
+        &new,
+        db.models(),
+        parent_model,
+        false,
+        &id,
+        Kind::Primary,
+    )?;
+    std::fs::create_dir_all(&dir).map_err(|e| vec![EditProblem::io(&dir, &e)])?;
+    std::fs::write(&path, new).map_err(|e| vec![EditProblem::io(&path, &e)])?;
+    Ok(child_path(parent.path(), &id))
+}
+
+/// Moves the record `key`, with its children, translations and
+/// attachments, to be the child `id` of `parent`. Returns its new key.
+pub fn move_record(db: &Database, key: &str, parent: &str, id: &str) -> Result<String, Rejected> {
+    let record = primary_only(db, key, "move")?;
+    let invalid = |message: &str| {
+        vec![EditProblem::new(
+            "parent",
+            "motabhai::admin::invalid_move",
+            message,
+        )]
+    };
+    if record.is_root() {
+        return Err(invalid("the root record cannot move"));
+    }
+    let target = primary_only(db, parent, "move records under")?;
+    let inside = format!("{}/", record.path());
+    if target.path() == record.path() || target.path().starts_with(&inside) {
+        return Err(invalid("a record cannot move under itself"));
+    }
+    let id = id.trim();
+    check_id(id).map_err(|p| vec![p])?;
+    let new_key = child_path(target.path(), id);
+    if new_key == record.path() {
+        return Ok(new_key);
+    }
+    let target_model = db.model(target.model());
+    if let Some(m) = target_model
+        && !m.children.enabled
+    {
+        return Err(invalid(&format!(
+            "records using the `{}` model cannot have children",
+            m.id
+        )));
+    }
+    if let Some(allowed) = target_model.and_then(|m| m.children.allowed_models.as_ref())
+        && !allowed.iter().any(|a| a == record.model())
+    {
+        return Err(invalid(&format!(
+            "the `{}` model does not allow children using `{}`",
+            target.model(),
+            record.model()
+        )));
+    }
+    let from = record_dir(record);
+    let to = record_dir(target).join(id);
+    if to.exists() {
+        return Err(vec![exists("_id", &to)]);
+    }
+    // A record that relied on its old parent for its model keeps it.
+    let text = record.source().text();
+    let explicit = toml::from_str::<toml::Table>(
+        record::split(record.source()).map_or("", |d| d.front_matter),
+    )
+    .is_ok_and(|t| t.contains_key("_model"));
+    if !explicit && inferred_model(db, target) != record.model() {
+        let mut doc: DocumentMut = record::split(record.source())
+            .map_err(|e| from_error(&e))?
+            .front_matter
+            .parse()
+            .map_err(|e: toml_edit::TomlError| {
+                vec![EditProblem::new(
+                    "",
+                    "motabhai::content::invalid_toml",
+                    e.to_string(),
+                )]
+            })?;
+        let before: Vec<String> = doc.iter().map(|(k, _)| k.to_owned()).collect();
+        doc.insert("_model", toml_edit::value(record.model()));
+        sort_new_keys(doc.as_table_mut(), &before, &[]);
+        let new = replace_front(text, &doc.to_string()).map_err(|e| from_error(&e))?;
+        let path = record.source().path();
+        std::fs::write(path, new).map_err(|e| vec![EditProblem::io(path, &e)])?;
+    }
+    std::fs::rename(&from, &to).map_err(|e| vec![EditProblem::io(&from, &e)])?;
+    Ok(new_key)
+}
+
+/// `text` with its front matter replaced by `front`.
+fn replace_front(text: &str, front: &str) -> Result<String, Error> {
+    let file = SourceFile::new("", text.to_owned());
+    let doc = record::split(&file)?;
+    if doc.body_offset == doc.front_offset {
+        return Ok(format!(
+            "{}+++\n{front}+++\n{}",
+            &text[..doc.front_offset],
+            doc.body
+        ));
+    }
+    let end = doc.front_offset + doc.front_matter.len();
+    Ok(format!(
+        "{}{front}{}",
+        &text[..doc.front_offset],
+        &text[end..]
+    ))
+}
+
+/// Deletes the record `key`: in the primary language, its directory with
+/// its children and attachments; in another, only its translation file.
+pub fn delete(db: &Database, key: &str) -> Result<(), Rejected> {
+    let record = find(db, key)?;
+    if !is_primary(db, record) {
+        let path = record_file(db, record);
+        if !path.is_file() {
+            return Err(vec![EditProblem::new(
+                "",
+                "motabhai::admin::not_found",
+                format!("{key:?} has no translation to delete"),
+            )]);
+        }
+        return std::fs::remove_file(&path).map_err(|e| vec![EditProblem::io(&path, &e)]);
+    }
+    if record.is_root() {
+        return Err(vec![EditProblem::new(
+            "",
+            "motabhai::admin::root",
+            "the root record cannot be deleted",
+        )]);
+    }
+    let dir = record_dir(record);
+    std::fs::remove_dir_all(&dir).map_err(|e| vec![EditProblem::io(&dir, &e)])
+}
+
+// Attachments.
+
+/// Stores `bytes` as the attachment `name` of the record `key`, replacing
+/// an attachment of that name. Only the last component of `name` is used.
+/// Returns the attachment's file name.
+pub fn add_attachment(
+    db: &Database,
+    key: &str,
+    name: &str,
+    bytes: &[u8],
+) -> Result<String, Rejected> {
+    let record = find(db, key)?;
+    let primary = db.get(record.path()).unwrap_or(record);
+    let model = model_of(db, primary)?;
+    let invalid = |message: String| {
+        vec![EditProblem::new(
+            "file",
+            "motabhai::admin::invalid_attachment",
+            message,
+        )]
+    };
+    if !model.attachments.enabled {
+        return Err(vec![EditProblem::new(
+            "file",
+            "motabhai::content::attachments_not_allowed",
+            format!(
+                "records using the `{}` model cannot have attachments",
+                model.id
+            ),
+        )]);
+    }
+    let name = name.rsplit(['/', '\\']).next().unwrap_or_default().trim();
+    if name.is_empty() || name.starts_with('.') || name.contains('\0') {
+        return Err(invalid(format!("{name:?} is not a name for an attachment")));
+    }
+    let is_alternative = name
+        .strip_prefix("index.")
+        .and_then(|rest| rest.strip_suffix(".md"))
+        .is_some_and(|lang| !lang.is_empty() && !lang.contains('.'));
+    if name == INDEX_FILE || is_alternative {
+        return Err(invalid(format!("{name:?} is the name of a content file")));
+    }
+    let path = record_dir(primary).join(name);
+    if path.is_dir() {
+        return Err(vec![exists("file", &path)]);
+    }
+    std::fs::write(&path, bytes).map_err(|e| vec![EditProblem::io(&path, &e)])?;
+    Ok(name.to_owned())
+}
+
+/// Deletes the attachment `name` of the record `key`.
+pub fn remove_attachment(db: &Database, key: &str, name: &str) -> Result<(), Rejected> {
+    let record = find(db, key)?;
+    let Some(attachment) = record.attachments().iter().find(|a| a.id == name) else {
+        return Err(vec![EditProblem::new(
+            "name",
+            "motabhai::admin::not_found",
+            format!("{key:?} has no attachment {name:?}"),
+        )]);
+    };
+    std::fs::remove_file(&attachment.file).map_err(|e| vec![EditProblem::io(&attachment.file, &e)])
+}
+
+/// The directory holding the content tree of `project`.
+#[must_use]
+pub fn content_dir(project: &Project) -> PathBuf {
+    project.root().join(CONTENT_DIR)
+}

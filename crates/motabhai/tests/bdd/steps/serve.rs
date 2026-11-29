@@ -4,13 +4,17 @@
 //! scenario ends. Requests are plain HTTP/1.1 over a socket, so the steps
 //! see exactly what a browser would.
 
+use std::fmt::Write as _;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use cucumber::gherkin::Step;
 use cucumber::{then, when};
+
+use super::rows;
 
 use crate::SiteWorld;
 
@@ -161,13 +165,32 @@ fn stylesheet_contains(world: &mut SiteWorld, page: String, text: String) {
 }
 
 fn get(address: &str, path: &str) -> Response {
+    send(address, "GET", path, &[], &[])
+}
+
+/// Sends one request. `headers` may replace `Host`.
+fn send(
+    address: &str,
+    method: &str,
+    path: &str,
+    headers: &[(&str, String)],
+    body: &[u8],
+) -> Response {
     let mut stream = TcpStream::connect(address).expect("cannot connect to the server");
     stream.set_read_timeout(Some(PATIENCE)).unwrap();
-    write!(
-        stream,
-        "GET {path} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"
-    )
-    .unwrap();
+    let mut head = format!("{method} {path} HTTP/1.1\r\n");
+    if !headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("host")) {
+        let _ = write!(head, "Host: {address}\r\n");
+    }
+    for (name, value) in headers {
+        let _ = write!(head, "{name}: {value}\r\n");
+    }
+    if !body.is_empty() || method == "POST" {
+        let _ = write!(head, "Content-Length: {}\r\n", body.len());
+    }
+    head.push_str("Connection: close\r\n\r\n");
+    stream.write_all(head.as_bytes()).unwrap();
+    stream.write_all(body).unwrap();
     let mut raw = Vec::new();
     stream.read_to_end(&mut raw).expect("no response");
     let raw = String::from_utf8_lossy(&raw);
@@ -182,6 +205,94 @@ fn get(address: &str, path: &str) -> Response {
             .collect(),
         body: body.to_owned(),
     }
+}
+
+// Forms.
+
+/// Percent-encodes a form value, as a browser does.
+fn form_encode(text: &str) -> String {
+    let mut out = String::new();
+    for byte in text.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'*' => {
+                out.push(char::from(byte));
+            }
+            b' ' => out.push('+'),
+            _ => {
+                let _ = write!(out, "%{byte:02X}");
+            }
+        }
+    }
+    out
+}
+
+/// Posts a form with `| name | value |` rows, in order, as a browser
+/// would from the admin's own pages.
+fn post_form(world: &mut SiteWorld, path: &str, origin: Option<String>, step: Option<&Step>) {
+    let address = server(world).address.clone();
+    let pairs: Vec<String> = step
+        .map_or_default(|step| rows(step, true))
+        .into_iter()
+        .map(|row| {
+            let value = row.get(1).cloned().unwrap_or_default();
+            format!("{}={}", form_encode(&row[0]), form_encode(&value))
+        })
+        .collect();
+    let origin = origin.unwrap_or_else(|| format!("http://{address}"));
+    let headers = [
+        (
+            "Content-Type",
+            "application/x-www-form-urlencoded".to_owned(),
+        ),
+        ("Origin", origin),
+    ];
+    world.response = Some(send(
+        &address,
+        "POST",
+        path,
+        &headers,
+        pairs.join("&").as_bytes(),
+    ));
+}
+
+#[when(expr = "I post to {string} with:")]
+fn post_with(world: &mut SiteWorld, step: &Step, path: String) {
+    post_form(world, &path, None, Some(step));
+}
+
+#[when(expr = "I post to {string}")]
+fn post_empty(world: &mut SiteWorld, path: String) {
+    post_form(world, &path, None, None);
+}
+
+#[when(expr = "I post to {string} from the origin {string} with:")]
+fn post_from(world: &mut SiteWorld, step: &Step, path: String, origin: String) {
+    post_form(world, &path, Some(origin), Some(step));
+}
+
+#[when(expr = "I request {string} with the host {string}")]
+fn request_with_host(world: &mut SiteWorld, path: String, host: String) {
+    let address = server(world).address.clone();
+    world.response = Some(send(&address, "GET", &path, &[("Host", host)], &[]));
+}
+
+/// Uploads one file as the admin's attachment form does.
+#[when(expr = "I upload a file named {string} containing {string} to {string}")]
+fn upload(world: &mut SiteWorld, name: String, text: String, path: String) {
+    let address = server(world).address.clone();
+    let boundary = "motabhai-scenario-boundary";
+    let body = format!(
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n\
+         Content-Type: application/octet-stream\r\n\r\n{text}\r\n--{boundary}--\r\n"
+    );
+    let headers = [
+        (
+            "Content-Type",
+            format!("multipart/form-data; boundary={boundary}"),
+        ),
+        ("Origin", format!("http://{address}")),
+    ];
+    world.response = Some(send(&address, "POST", &path, &headers, body.as_bytes()));
 }
 
 fn response(world: &SiteWorld) -> &Response {

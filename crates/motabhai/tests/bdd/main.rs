@@ -51,6 +51,8 @@ pub struct SiteWorld {
     reloads: Option<steps::serve::Shared>,
     /// How many reload events earlier steps have accounted for.
     reloads_seen: usize,
+    /// The outcome of the last `When the record ... is saved with` step.
+    saved: Option<Result<(), Vec<motabhai_core::edit::EditProblem>>>,
     /// Where this scenario's Tailwind CSS stand-in, cache and download
     /// mirror are.
     tools: Option<steps::tailwind::Tools>,
@@ -72,6 +74,7 @@ impl SiteWorld {
             response: None,
             reloads: None,
             reloads_seen: 0,
+            saved: None,
             tools: None,
         }
     }

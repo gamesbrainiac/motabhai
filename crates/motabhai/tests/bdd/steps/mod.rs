@@ -2,6 +2,7 @@
 
 mod build;
 mod cli;
+mod editing;
 mod images;
 mod project;
 mod queries;

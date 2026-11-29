@@ -425,6 +425,11 @@ impl Models {
         self.blocks.len()
     }
 
+    /// Every loaded flow block model, by id.
+    pub fn blocks(&self) -> impl Iterator<Item = &BlockModel> {
+        self.blocks.values()
+    }
+
     /// Every loaded model, by id.
     pub fn iter(&self) -> impl Iterator<Item = &Model> {
         self.by_id.values()

@@ -1,0 +1,93 @@
+{% extends "layout.html" %}
+{% from "fields.html" import field, general, crumbs, problem_list %}
+{% block title %}{{ title }}{% endblock %}
+{% block main %}
+{{ crumbs(breadcrumbs, title) }}
+<div class="head">
+  <div>
+    <h1>{{ title }}{% if translation %} <span class="tag">{{ language }}</span>{% endif %}</h1>
+    <p class="meta"><code>{{ path }}</code> · {{ model }}{% if hidden %} · hidden{% endif %}</p>
+  </div>
+  <div class="actions">
+    {%- if preview %}<a href="{{ preview }}" target="_blank" rel="noopener">View</a>{% endif %}
+    {%- if children_enabled and not translation %}<a href="{{ new }}">Add child</a>{% endif %}
+    {%- if not is_root and not translation %}<a href="{{ move_url }}">Move or rename</a>{% endif %}
+    {%- if (translation and has_translation) or (not translation and not is_root) %}<a href="{{ delete }}" class="danger">Delete{% if translation %} translation{% endif %}</a>{% endif %}
+  </div>
+</div>
+{%- if languages %}
+<nav class="langs">
+  {%- for l in languages %}
+  <a href="{{ l.url }}" class="{% if l.current %}current{% endif %}{% if not l.exists %} missing{% endif %}">{{ l.name }}{% if not l.exists %} (not translated){% endif %}</a>
+  {%- endfor %}
+</nav>
+{%- endif %}
+{%- if saved %}<p class="notice">Saved.</p>{% endif %}
+{{ general(problems) }}
+<div class="split">
+  <div class="left">
+    <form method="post" action="{{ action }}" class="editor">
+      <button type="submit" name="_action" value="save" class="default-submit" tabindex="-1" aria-hidden="true">Save</button>
+      <div id="fields">
+        {%- if translation %}<p class="help">Fields left empty show the primary language's value, shown greyed out.</p>{% endif %}
+        {%- for f in fields %}
+        {{ field(f, action) }}
+        {%- endfor %}
+        <details class="system"{% for s in system %}{% if s.value or s.problems %} open{% endif %}{% endfor %}>
+          <summary>Page settings</summary>
+          {%- for s in system %}
+          <div class="field{% if s.problems %} invalid{% endif %}">
+            <label for="in-{{ s.name }}">{{ s.label }} <code>{{ s.name }}</code></label>
+            {%- if s.kind == "tristate" %}
+            <select id="in-{{ s.name }}" name="{{ s.name }}">
+              <option value="">Inherit</option>
+              <option value="true"{% if s.value == "true" %} selected{% endif %}>Yes</option>
+              <option value="false"{% if s.value == "false" %} selected{% endif %}>No</option>
+            </select>
+            {%- elif s.kind == "lines" %}
+            <textarea id="in-{{ s.name }}" name="{{ s.name }}" rows="2" placeholder="{{ s.placeholder }}">{{ s.value }}</textarea>
+            {%- else %}
+            <input type="text" id="in-{{ s.name }}" name="{{ s.name }}" value="{{ s.value }}" placeholder="{{ s.placeholder }}">
+            {%- endif %}
+            {{ problem_list(s.problems) }}
+          </div>
+          {%- endfor %}
+        </details>
+      </div>
+      <div class="save"><button type="submit" name="_action" value="save" class="primary">Save</button></div>
+    </form>
+    <section id="attachments">
+      <h2>Attachments</h2>
+      {{ general(attachment_problems) }}
+      {%- if attachments %}
+      <ul class="files">
+        {%- for a in attachments %}
+        <li>
+          <a href="{{ a.url }}" target="_blank" rel="noopener">{{ a.name }}</a>
+          <form method="post" action="{{ remove }}" class="inline" onsubmit="return confirm('Delete {{ a.name }}?')">
+            <input type="hidden" name="name" value="{{ a.name }}">
+            <button type="submit" class="danger small">Delete</button>
+          </form>
+        </li>
+        {%- endfor %}
+      </ul>
+      {%- else %}
+      <p class="help">No attachments.</p>
+      {%- endif %}
+      {%- if attachments_enabled %}
+      <form method="post" action="{{ upload }}" enctype="multipart/form-data" class="upload">
+        <input type="file" name="file" multiple>
+        <button type="submit">Upload</button>
+      </form>
+      {%- endif %}
+    </section>
+  </div>
+  <aside class="preview">
+    {%- if preview %}
+    <iframe src="{{ preview }}" title="Preview of {{ title }}" name="preview"></iframe>
+    {%- else %}
+    <p class="help">Hidden records are not built, so there is no preview.</p>
+    {%- endif %}
+  </aside>
+</div>
+{% endblock %}

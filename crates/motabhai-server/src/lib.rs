@@ -12,10 +12,14 @@
 //! - **Live reload**: every HTML response gets a small script that listens
 //!   for server-sent events on [`EVENTS_PATH`] and reloads the page when a
 //!   build changes something.
+//! - **The admin UI** is served under [`ADMIN_PATH`], and every page gets
+//!   an edit button leading to its form. It writes files, so it is served
+//!   only on a loopback address such as the default `127.0.0.1`.
 //! - **Errors** are printed to the terminal and shown over every page as an
 //!   overlay until a build succeeds. The previous output stays served
 //!   underneath.
 
+mod admin;
 mod http;
 mod site;
 mod watch;
@@ -27,6 +31,8 @@ use std::sync::Arc;
 use motabhai_core::{Error, Project, Result};
 
 use crate::site::Site;
+
+pub use admin::ADMIN_PATH;
 
 /// Where the live reload script listens for events.
 pub const EVENTS_PATH: &str = "/__motabhai/events";
@@ -67,7 +73,8 @@ pub fn serve(project: &Project, options: &Options) -> Result<()> {
 }
 
 async fn run(project: &Project, options: &Options) -> Result<()> {
-    let site = Arc::new(Site::new(project, options.output_dir.clone()));
+    let admin = options.host.is_loopback();
+    let site = Arc::new(Site::new(project, options.output_dir.clone(), admin));
     // Watching starts before the first build, so no change is missed.
     let _watcher = watch::start(&site)?;
     let address = SocketAddr::new(options.host, options.port);
@@ -78,6 +85,11 @@ async fn run(project: &Project, options: &Options) -> Result<()> {
         .local_addr()
         .map_err(|e| Error::io(format!("{address}"), e))?;
     println!("serving at http://{address}{}", site.base_path());
+    if admin {
+        println!("admin at http://{address}{ADMIN_PATH}");
+    } else {
+        println!("the admin UI is off: it is served only on a loopback address such as 127.0.0.1");
+    }
 
     let first = site.clone();
     tokio::task::spawn_blocking(move || first.rebuild());

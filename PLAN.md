@@ -4,7 +4,7 @@ A static CMS in the spirit of [Lektor](https://www.getlektor.com/), written in R
 
 "motabhai" is the working name, taken from the project directory.
 
-**Status (2026-11-29):** phases 0 to 5 are done; phase 6 is next. `HANDOVER.md` has the current state and known gaps.
+**Status (2026-11-29):** phases 0 to 6 are done; phase 7 is next. `HANDOVER.md` has the current state and known gaps.
 
 ## Decisions
 
@@ -13,7 +13,7 @@ A static CMS in the spirit of [Lektor](https://www.getlektor.com/), written in R
 | Templating | MiniJinja (runtime, Jinja2-compatible) | Confirmed |
 | Styling pipeline | Lightning CSS built in; Tailwind CSS v4 as an opt-in | Confirmed |
 | Hosting target | GitHub Pages first | Confirmed |
-| Admin UI | Server-rendered with Axum + MiniJinja + htmx, in a later phase | Confirmed |
+| Admin UI | Server-rendered with Axum + MiniJinja + htmx, under `/admin/` of `motabhai serve` | Confirmed |
 | Project format | Lektor-inspired but new: TOML config and models, Markdown content with TOML front matter | Confirmed |
 | Lektor compatibility | None, and no importer: there are no existing Lektor sites to migrate | Confirmed |
 | Testing | Behaviour-driven: Gherkin features in `features/`, run with cucumber-rs. Every behaviour gets a scenario first. | Confirmed |
@@ -91,21 +91,21 @@ A Cargo workspace, so the engine can be tested and reused without the server.
 
 | Crate | Responsibility |
 |---|---|
-| `motabhai-core` | Config, models, field types, content database, query API |
+| `motabhai-core` | Config, models, field types, content database, query API, writing records back (`edit`) |
 | `motabhai-render` | MiniJinja environment, Markdown, template globals and filters, the dependencies a render records, image metadata and thumbnail naming |
 | `motabhai-build` | Artifacts, dependency hashing, build state, asset pipeline (CSS, Tailwind, thumbnails) |
-| `motabhai-server` | Dev server and live reload; from phase 6, the admin UI and its API |
+| `motabhai-server` | Dev server and live reload, and the admin UI |
 | `motabhai` | The CLI binary and the starter site |
 
-Dependencies in use after phase 5 (which added none), by crate:
+Dependencies in use after phase 6, by crate:
 
-- core: `serde`, `toml`, `miette`, `thiserror`, `jiff`, `browserslist-rs`
+- core: `serde`, `toml`, `toml_edit`, `miette`, `thiserror`, `jiff`, `browserslist-rs`
 - render: `minijinja`, `pulldown-cmark`, `syntect`, `image`, `kamadak-exif`, `indexmap`, `percent-encoding`, `toml`
 - build: `rayon`, `rusqlite`, `blake3`, `lightningcss`, `image`, `sha2`, `ureq`
-- server: `axum`, `tokio`, `tokio-stream`, `notify`, `miette`, `percent-encoding`
+- server: `axum` (with `multipart`), `tokio`, `tokio-stream`, `notify`, `miette`, `percent-encoding`, `minijinja` (with `serde`), `serde`; htmx 2.0.4 is vendored as a file, not a crate
 - CLI: `clap`, `miette`; for the scenarios only, `cucumber`, `futures`, `tempfile`, `toml`, `image`, `kamadak-exif`, `sha2`
 
-Still expected: `toml_edit` (phase 6). Versions are pinned when each is first added.
+Versions are pinned when each is first added.
 
 ## Phases
 
@@ -132,7 +132,7 @@ Goal: load a project into memory and query it. No HTML yet.
 - [x] Parse content files, validate them against their model, and collect all errors rather than stopping at the first.
 - [x] Implement system fields: `_model`, `_template`, `_slug`, `_hidden`, `_discoverable`, `_id`, `_path`.
 - [x] Build the record tree with parent, children, siblings and attachments.
-- [x] Resolve URLs in both directions: record to URL path, and URL path to record. (URL to record, `Database::resolve_url`, is so far called only by scenarios; its first product use is the phase 6 edit button.)
+- [x] Resolve URLs in both directions: record to URL path, and URL path to record. (URL to record, `Database::resolve_url`, is what the phase 6 edit button uses.)
 - [x] Implement the query API: `get`, `children`, `filter`, `order_by`, `limit`, `offset`, `first`, `count`, `all`, `include_hidden`, `include_undiscoverable`.
 
 - [x] **Exit check:** `motabhai check` validates the whole fixture site, and scenarios cover queries and URL resolution. (The 48 unit tests in `motabhai-core` date from before the move to BDD; they still run, and no more are to be added.)
@@ -204,18 +204,18 @@ Goal: reach feature parity with Lektor's content model.
 
 Goal: manage content in the browser instead of editing files by hand.
 
-- [ ] Add the admin routes under `/admin`, served only by `motabhai serve` and bound to localhost by default.
-- [ ] Build a tree browser for navigating records.
-- [ ] Generate edit forms from models, with one widget per field type.
-- [ ] Write changes back to content files while preserving field order and formatting where possible.
-- [ ] Support creating, moving, renaming and deleting records, with slug suggestions.
-- [ ] Support attachment upload and deletion.
-- [ ] Add a flow block editor: add, remove and reorder blocks.
-- [ ] Add a side-by-side preview that reuses the phase 3 live reload.
-- [ ] Add an edit button on served pages that jumps to that page's admin form.
-- [ ] Embed all admin templates and static files in the binary.
+- [x] Add the admin routes under `/admin`, served only by `motabhai serve` and bound to localhost by default. (The admin is off when the server listens on a non-loopback address, answers only `Host` names of this machine, and refuses writes a browser marks as cross-site.)
+- [x] Build a tree browser for navigating records.
+- [x] Generate edit forms from models, with one widget per field type.
+- [x] Write changes back to content files while preserving field order and formatting where possible. (`motabhai_core::edit`; `features/editing.feature` holds the round-trip scenarios.)
+- [x] Support creating, moving, renaming and deleting records, with slug suggestions.
+- [x] Support attachment upload and deletion.
+- [x] Add a flow block editor: add, remove and reorder blocks.
+- [x] Add a side-by-side preview that reuses the phase 3 live reload.
+- [x] Add an edit button on served pages that jumps to that page's admin form.
+- [x] Embed all admin templates and static files in the binary.
 
-- [ ] **Exit check:** a full create, edit, upload, preview and delete cycle works in the browser with no manual file editing.
+- [x] **Exit check:** a full create, edit, upload, preview and delete cycle works in the browser with no manual file editing. Covered over HTTP by the last scenario of `features/admin.feature`, with the rest of that file and `editing.feature` for the details. No scenario drives a real browser, so the htmx parts (block buttons and ID suggestion updating in place) are checked as markup only.
 
 Front matter round-tripping is the main risk in this phase. Use `toml_edit` rather than `toml` for writes, so comments and ordering survive.
 

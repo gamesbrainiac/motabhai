@@ -8,6 +8,7 @@
 pub mod config;
 pub mod db;
 mod de;
+pub mod edit;
 pub mod error;
 pub mod field;
 pub mod model;

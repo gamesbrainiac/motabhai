@@ -39,10 +39,12 @@ pub(crate) struct Site {
     building: Mutex<()>,
     /// Sent to after every build that changed what is served.
     reloads: broadcast::Sender<()>,
+    /// Whether the admin UI is served.
+    admin: bool,
 }
 
 impl Site {
-    pub fn new(project: &Project, output_dir: PathBuf) -> Self {
+    pub fn new(project: &Project, output_dir: PathBuf, admin: bool) -> Self {
         let root = project
             .root()
             .canonicalize()
@@ -61,11 +63,17 @@ impl Site {
             dirty: AtomicBool::new(true),
             building: Mutex::new(()),
             reloads: broadcast::channel(16).0,
+            admin,
         }
     }
 
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// Whether the admin UI is served.
+    pub fn admin(&self) -> bool {
+        self.admin
     }
 
     pub fn output_dir(&self) -> &Path {
@@ -192,7 +200,7 @@ impl Site {
 }
 
 /// A report as the terminal shows it, without colour.
-fn plain_report(error: &dyn Diagnostic) -> String {
+pub(crate) fn plain_report(error: &dyn Diagnostic) -> String {
     let mut text = String::new();
     let handler =
         GraphicalReportHandler::new_themed(GraphicalTheme::unicode_nocolor()).with_context_lines(2);

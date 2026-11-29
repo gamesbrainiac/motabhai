@@ -1,267 +1,212 @@
-# Handover: phase 5 done, phase 6 next
+# Handover: phase 6 done, phase 7 next
 
-Written 2026-11-29 at the end of phase 5. Read `PLAN.md` first. This file
-covers what phase 5 added, the decisions it made, and the known gaps. The
-decisions of phases 2 to 4 (templates, escaping, links, errors, build
-state, queries as dependencies, the dev server, the asset pipeline) all
-still hold; they are pinned by scenarios. The phase 4 handover, with its
-review of dead code, is in the git history of this file (`439fd7c`).
+Written 2026-11-29 at the end of phase 6. Read `PLAN.md` first. This file
+covers what phase 6 added, the decisions it made, and the known gaps. The
+decisions of phases 2 to 5 all still hold; they are pinned by scenarios.
+The phase 5 handover, with its record keys, flow blocks, alternatives,
+pagination and virtual pages, is in the git history of this file
+(`efca259`).
 
 ## State of the repo
 
 ```
 crates/motabhai-core/src/
-  config.rs    [alternatives.*] and [sitemap]; Config::primary/alternative
-  model.rs     the flow field type's `blocks`, BlockModel (flowblocks/),
-               [pagination], [tags], [feed], children.slug_format
-  field.rs     FieldType::Flow, Value::Flow, Block
-  record.rs    [[field]] blocks, _redirect_from, _alt, alternative files
-               (Kind::Alternative), slugify, SlugFormat::apply
-  db.rs        one record tree per language, record keys, redirects,
-               page/tag/feed URL helpers
-  query.rs     queries take record keys
-crates/motabhai-render/src/
-  content.rs   FlowObject, BlockObject, PaginationObject, PageLinkObject,
-               TagObject, AlternativeObject
-  feed.rs      Atom feeds
-  lib.rs       render_page, render_tag, render_feed, render_not_found,
-               site_url, absolute_url, environment()
-crates/motabhai-build/src/lib.rs   PaginatedPage, TagPage, Feed, Redirect,
-                                   NotFound and Sitemap artifacts
-crates/motabhai-server/src/http.rs serves the site's own 404.html
-features/flow_blocks.feature, alternatives.feature, pagination.feature,
-  virtual_pages.feature            new
-tests/fixtures/multilingual/       new fixture: the exit check
-features/snapshots/multilingual/   its expected output
+  edit.rs      new: writing records back (save, draft, create,
+               move_record, delete, add_attachment, remove_attachment,
+               child_models), with toml_edit
+  model.rs     Models::blocks()
+crates/motabhai-server/src/
+  admin/mod.rs     routes, the safety guard, handlers
+  admin/form.rs    decoding the edit form, the flow block buttons
+  admin/view.rs    template contexts, the embedded MiniJinja environment
+  admin/templates/ layout, tree, edit, new, move, delete, slug, message,
+                   broken, fields (macros)
+  admin/static/    admin.css, admin.js, htmx.min.js (2.0.4, vendored)
+  http.rs          merges the admin router; the edit button
+  site.rs          Site::admin; plain_report is crate-visible
+  lib.rs           ADMIN_PATH; the admin is on only on loopback addresses
+features/editing.feature, admin.feature   new
 ```
 
-No new dependencies. `toml::de::DeTable` (already in `toml` 1.2) gives the
-spans inside flow blocks.
+New dependencies: `toml_edit` 0.25.21 (core); `minijinja` 3.1.0 with
+`serde`, `serde` 1.0.229 and axum's `multipart` feature (server). htmx is
+`crates/motabhai-server/src/admin/static/htmx.min.js`, from
+`https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js` (sha256
+`e209dda5c8235479f3166defc7750e1dbcd5a5c1808b7792fc2e6733768fb447`, 0BSD
+licence); replace the file to upgrade it.
 
 Verified at handover on rustc 1.100.1 (macOS): fmt, clippy with
-`-D warnings`, 48 core unit tests, 26 features with 556 scenarios and 4,864
-steps, docs for the four library crates with `-D warnings`. `scripts/check`
-(Linux, rustc 1.100.0, plus clippy for Windows) passed on the same tree.
+`-D warnings`, 48 core unit tests, 28 features with 676 scenarios, docs
+for the four library crates with `-D warnings`. `scripts/check` (Linux,
+in the container, plus clippy for Windows) passed on the same tree.
 
-## Decisions made in phase 5
+## Decisions made in phase 6
 
-### Record keys
+### Writing records back (`motabhai_core::edit`)
 
-- With several languages, a content path no longer names one record. A
-  record's **key** is its content path in the primary language (`/blog`)
-  and `<lang>:<path>` in the others (`de:/blog`). `Database::by_key`,
-  `record_key`, `split_key`, `attachment_key` and `split_attachment_key`
-  are the helpers. `Database::get(path)` still means the primary language.
-- Everything that named a record by path now names it by key: queries
-  (`Query::children("de:/blog")`), `Dependency::Record`, template objects,
-  build sources and thumbnail specs. On a site with one language every key
-  is a plain content path, so nothing a scenario or a build state recorded
-  before changed meaning.
+- Input is form text: `Changes` maps a field name to
+  `Input::Values(Vec<String>)` (most types take the first value;
+  `checkboxes` one value per ticked choice; `strings` one item per line of
+  every value; a `boolean` is true if any value is `true`) or
+  `Input::Blocks` for a flow field. Fields not in `Changes` are left alone.
+  System fields are `_slug`, `_template`, `_hidden`, `_discoverable`
+  (`""`, `true`, `false`) and `_redirect_from` (one URL per line);
+  `_model` is never edited.
+- Text loses `\r`, trailing whitespace and leading blank lines; single-line
+  types are trimmed. An empty input removes the key, so the default (or,
+  in a translation, the primary language) applies again.
+- The front matter is parsed with `toml_edit`. A value that parses to the
+  same field value as the file's is not touched (so `0x10`, `'Home'` and
+  odd array spacing survive); a changed value takes over the old one's
+  comments and spacing. A key the file leaves out stays out while its
+  input equals what the record shows (its default, the primary's value in
+  a translation, or `false` for a boolean).
+- New keys go after the existing key whose model field comes last before
+  them; new system fields go first. Existing keys never move.
+- The body is kept byte for byte unless it changed (compared trimmed); a
+  new body is written after one blank line. A file without front matter
+  gets some only when a key is set.
+- Flow blocks: each `BlockInput` names the block it `source`d from, so a
+  reordered block keeps its table as written (key order, comments). New
+  blocks are fresh `[[field]]` tables; a field that was an inline array
+  stays one. Reordering renumbers the table positions so `toml_edit`
+  writes them in the new order. No blocks removes the field.
+- Before writing, every value is checked with the field's own parser
+  (same codes as loading, such as `motabhai::field::wrong_type`), required
+  fields of `index.md` and of blocks are checked
+  (`motabhai::content::missing_field`), and the new text is parsed as the
+  loader would, including the parent's `slug_format`. Problems come back as
+  `EditProblem { field, code, message }`, where `field` is the input name
+  (`price`, `content.1.text`, or empty). Nothing is written then.
+- Translations save to `index.<lang>.md`, creating it on first save; their
+  required fields may be empty. Saving with nothing to say writes no file.
 
-### Flow blocks
+### Records and attachments
 
-- Block models are `flowblocks/<id>.toml`: `[block]` (`label`,
-  `template`, default `blocks/<id>.html`) and `[fields.*]`. A block has no
-  body field (`motabhai::flowblock::body_field`) and no flow fields
-  (`motabhai::flowblock::nested_flow`); reserved record names do not apply
-  to block fields.
-- A `flow` field may set `blocks = [...]` to limit the block models it
-  takes. It has no default.
-- Front matter writes blocks as an array of tables, `[[content]]` with
-  `_block = "text"`, or inline tables. Errors point into the block: the
-  `[[content]]` header for a missing `_block` or a missing required field,
-  the key or value otherwise. Spans come from a second, spanned parse of
-  the front matter with `DeTable`, done only when there are flow fields.
-- A block model that fails to load is "broken": blocks using it are not
-  validated, as with broken models.
-- Templates: a flow field prints as every block rendered with its
-  template, concatenated; `field.blocks` (or iterating the field) lists
-  them; a block prints as itself rendered. In a block template `this` is
-  the block (`_block` and its fields) and `record` the record. Block
-  output is written raw by the formatter, since block templates escape
-  their own output.
-- Block templates render in a fresh environment sharing the page's
-  render context, so their dependencies (templates, records) land on the
-  page, and errors keep their location in the block template. A block
-  template that renders its own record's flow field is stopped after 8
-  levels (`motabhai::template::block`).
-- Block models are part of the build fingerprint, like models: editing
-  one rebuilds everything.
+- `create` makes `<parent>/<id>/index.md`. An empty ID is `slugify(title)`.
+  IDs must be valid single slugs not starting with `.`
+  (`motabhai::admin::invalid_id`) and free (`motabhai::admin::exists`).
+  `_model` is written only when it is not what the parent infers.
+  `child_models` lists the models a parent allows and the one it infers.
+- `move_record` renames the directory (children, translations and
+  attachments go with it). It refuses moving the root, under itself, or
+  under a parent that forbids children or the record's model
+  (`motabhai::admin::invalid_move`). A record that inherited its model
+  from its old parent gets an explicit `_model` first, so it keeps it.
+  Links to the old URL are not updated and no `_redirect_from` is added.
+- `delete` removes the record's directory, or only `index.<lang>.md` for a
+  translation. The root cannot be deleted (`motabhai::admin::root`).
+- `add_attachment` stores a file under its last path component, refusing
+  empty names, names starting with `.`, `index.md` and `index.<lang>.md`
+  (`motabhai::admin::invalid_attachment`), and models with attachments
+  off. An attachment of the same name is replaced without asking.
+  `remove_attachment` deletes only files the record lists as attachments.
 
-### Alternatives
+### The admin UI
 
-- `[alternatives.<lang>]` tables declare languages, with `name` (default
-  the code) and `url_prefix` (default `/` for the primary language,
-  `/<lang>/` otherwise). `project.language` stays the primary language and
-  may be listed too, to name it or move it under a prefix. `Config.
-  alternatives` always starts with the primary language.
-- Every record exists in every language. A record in another language
-  reads `index.<lang>.md` if there is one; each field it sets replaces the
-  primary's, and the rest fall back to `index.md`. Its body, if not empty,
-  replaces the primary's body. It cannot set `_model`
-  (`motabhai::content::alternative_model`) and has no required fields of
-  its own. `_slug`, `_template`, `_hidden`, `_discoverable` and
-  `_redirect_from` may differ per language; `_hidden` and `_discoverable`
-  fall back to the primary's own setting, `_redirect_from` does not.
-- An `index.<lang>.md` for a language the config does not have, or for the
-  primary language, is `motabhai::content::unknown_alternative`. Before
-  phase 5 such files were silently set aside; now they are errors.
-- `_alt` is a read-only system field, and can be filtered and ordered on.
-- Each language's tree is a separate set of records with their own
-  parents, children and siblings, so `children`, `prev`, `next` and every
-  query stay within one language. `Database::records()` and `len()` count
-  every language; `motabhai check` counts records once and says how many
-  languages there are.
-- **Attachments are copied for every language** that serves the record,
-  beside that language's page, so relative links in Markdown work in every
-  language. Thumbnails likewise.
-- Templates resolve content paths in the page's language: `site.get`,
-  `site.query`, `site.root`, `url` on a content path and Markdown links.
-  `site.get(path, "de")` reaches another language.
-- The language switcher is `this.alternatives`: the record in each
-  language it is not hidden in, in config order, each with `alt`, `name`,
-  `record`, `url_path` and `is_current`, and `url` links to it.
-  `config.alternatives` lists every language.
-- A record's hash covers both `index.md` and its `index.<lang>.md`, so an
-  edit to the primary rebuilds every language that may fall back to it.
-
-### Pagination
-
-- `[pagination]` on a model (`per_page`, default 10; `url_suffix`, default
-  `page`). Page 1 is the record's page; page `n` is
-  `<url><url_suffix>/<n>/`. A record with no children still has page 1.
-- `this.pagination` exists only for such records (otherwise undefined):
-  `page`, `pages`, `per_page`, `total`, `items` (the page's slice of
-  `children`, a query) and `prev`/`next` (`page` and `url_path`, `none` at
-  the ends; `url` links to them). Relative links on page `n` resolve
-  against that page's URL.
-- `items` records the sliced query, so a page rebuilds only when its own
-  slice changes, but `pages` and `total` record the whole children query,
-  so any change to the list rebuilds every page that shows them.
-- How many pages to build is decided when the build is planned, from the
-  children query, so pages appear and are pruned as children come and go.
-
-### Virtual pages
-
-- **Tag pages:** `[tags]` on a parent model (`field`, default `tags`;
-  `template`, default `tag.html`; `url_suffix`, default `tag`). A page per
-  distinct value of the field among the children the default `children`
-  query lists (so not hidden or undiscoverable ones), at
-  `<url><url_suffix>/<slug>/`, where the slug is `slugify(tag)`, or the tag
-  itself if that is empty. Tags sort alphabetically, ignoring case. Only
-  `strings` and `checkboxes` values count. The tag template's `this` is the
-  parent record, and the global `tag` has `name`, `url_path` and `items`
-  (children with the tag). `this.tag_pages` lists the parent's tags and
-  `record.tag_page("rust")` gives one; `url` links to either.
-- **Feeds:** `[feed]` on a parent model (`filename`, default `feed.xml`;
-  `title`; `limit`, default 20; `item_title`, `item_body`, `item_date`,
-  defaulting to `title`, `body`, `pub_date`). Atom, generated by motabhai,
-  not a template. Entries are the children with a truthy `item_date`, in
-  the `children` order, up to `limit`. A date is its midnight UTC and a
-  date-time without an offset is taken as UTC; with no entries the feed's
-  `updated` is 1970-01-01, so a feed never depends on the time of the
-  build. Links are absolute, so a model with `[feed]` on a site without
-  `project.url` is `motabhai::model::feed_without_url`. Each language gets
-  its own feed.
-- **Sitemap:** `sitemap.xml` at the root, for a site with `project.url`
-  unless `[sitemap] enabled = false`. It lists every served, discoverable
-  record in every language, then each one's tag pages, and on a
-  multilingual site each URL carries `xhtml:link` alternates. No
-  `lastmod`. Its input is `Dependency::Sitemap`, hashed by its own text, so
-  it rebuilds only when what it lists changes. The fixture site and the
-  Tailwind fixture have URLs, so both now build one.
-- **404:** `templates/404.html`, if present, is built to `404.html` with
-  the primary root record as `this`. `motabhai serve` answers a missing
-  path with that file (status 404) when it exists.
-
-### Slug formats and redirects
-
-- `slug_format` in a parent's `[children]`, such as
-  `{pub_date:%Y/%m}/{_id}`: text and fields in braces. A date or
-  date-time takes a `strftime` format after `:`, and is ISO 8601 without
-  one; text fields are slugified; `_id` is used as it is. Checked when the
-  model loads (`motabhai::model::invalid_slug_format`) and when a record
-  uses it (`motabhai::content::invalid_slug_format`, for a missing field or
-  a result that is not a valid slug). A record's own `_slug` wins. In
-  another language the format runs on that language's fields, so
-  translated titles give translated slugs.
-- `_redirect_from = ["/old/", "/old.html"]` on a record builds, at each
-  old URL, an HTML page with a meta refresh and a canonical link to the
-  record, since GitHub Pages has no server-side redirects. A path whose last
-  segment ends in `.html` or `.htm` is that file; any other gets a
-  trailing `/` and an `index.html`. Old URLs take part in the duplicate URL
-  check and resolve with `Resolved::Redirect`. A redirect page depends on
-  its record and the config, so it follows the record when it moves.
-
-### Other changes
-
-- `bag("menu.main.label")` and `bag("menu", "main", "label")` look into a
-  databag; numbers index arrays; a missing key is `none`, not an error.
-  The page still depends on the whole databag.
-- `Counts` has `redirects`; feeds, tag pages, further pages, the 404 page
-  and the sitemap count as pages. The CLI summary names redirects only when
-  there are some.
-- `flowblocks/` is an input directory: watched by `motabhai serve`, kept
-  out of the output directory, and part of the fingerprint.
-- New reserved field names: `alternatives`, `pagination`, `tag_pages`.
-- `motabhai::model::invalid_url_segment` covers `url_suffix` and
-  `feed.filename`; `motabhai::model::invalid_count` covers `per_page` and
-  `limit`.
+- Routes under `/admin/`: the tree (`/admin/`), `edit?key=`, `new?parent=
+  &model=`, `slug?title=&_id=` (the ID input with a suggestion, for
+  htmx), `move?key=`, `delete?key=`, `attachments?key=` (multipart, up to
+  256 MiB), `attachments/delete?key=`, `jump?url=` and `static/<file>`.
+  Keys go in queries with `/` and `:` left readable (`admin::query_value`).
+  Writes answer `303 See Other`; refused input re-renders the page with
+  status 422 and every problem's message and code.
+- Every request loads the site afresh, so hand edits show at once. A site
+  that does not load shows its report (status 500) instead of any page.
+  After a write the handler marks the site dirty, so the next page request
+  (the preview, or a scenario) waits for the rebuild rather than racing the
+  watcher.
+- Edit forms are generated from the model: one widget per type (text,
+  textarea, number, checkbox with a hidden `false`, date, a text input for
+  date-times, select, checkbox group with a hidden empty value, a textarea
+  for `strings`). Placeholders show the default, or the primary language's
+  value in a translation. "Page settings" holds the system fields.
+- The flow editor: inputs are `<field>.<n>.<name>` plus `_block` and
+  `_source`, and a marker input named after the field. The ↑, ↓, ✕ and
+  "Add block" buttons send `_action` (`up:content:1`, `add:content` with
+  `_add.content`), which re-renders the form from what was sent without
+  writing. With htmx they swap `#fields` in place (they also send
+  `_action` with `hx-vals`); without JavaScript they are ordinary submit
+  buttons. A hidden first submit button makes Enter save, not move a
+  block. Ctrl/Cmd+S saves (`admin.js`).
+- The preview is an iframe of the record's page under the base path,
+  beside the form on wide screens. The served page carries the phase 3
+  live reload script, so it reloads after each save's rebuild. Hidden
+  records have no preview.
+- The edit button is injected into every HTML page served from the output
+  directory (not the 404 page), linking to `jump?url=<path below the base
+  path>`, and removes itself inside an iframe. `jump` resolves the URL with
+  `Database::resolve_url`, then each URL above it, so tag pages and further
+  pages lead to their record, and anything else to the root.
+- Safety: the admin router is merged only when the server listens on a
+  loopback address (the default `127.0.0.1`); otherwise the server says so
+  and `/admin/` is the site's 404. Every admin request must have a `Host`
+  of `localhost` or a loopback IP (any port) against DNS rebinding. Writes
+  are refused (403) when `Sec-Fetch-Site` is anything but `same-origin` or
+  `none`, or `Origin` is not `http://<Host>`. There is no CSRF token;
+  requests carrying neither header (non-browser clients) are allowed.
+- Templates are MiniJinja, `include_str!`ed into one environment. Its
+  formatter escapes `& < > " '` only, so URLs keep their `/`.
 
 ## Testing
 
 New vocabulary:
 
-- Records are named by key in every step: `the record "de:/about" has
-  title = "Über uns"`, `When the record "de:/" is rendered with:`.
-- `Then the languages are:` (a `| code | name | url_prefix |` table),
-  `Then the URL "x" redirects to the record "y"`.
+- `When the record "/x" is saved with:` (`| field | value |`, one row per
+  value as typed), `Then saving succeeds`, `Then saving fails with the
+  error "code" on "field"` (`""` for the edit as a whole).
+- `Then the file "path" is:` compares a site file, ignoring trailing
+  newlines.
+- HTTP: `When I post to "url" with:` (`| name | value |`, sent in order
+  with this server's `Origin`), `When I post to "url"`, `When I post to
+  "url" from the origin "o" with:`, `When I request "url" with the host
+  "h"`, `When I upload a file named "n" containing "text" to "url"`.
+- Table cells cannot hold `\"`; the cucumber parser rejects the file.
 
-The multilingual exit check is in `features/cli/build.feature`: one
-scenario builds it with the CLI and compares 16 outputs with snapshots,
-another edits a German post, a tag list and a block model and compares
-each incremental build with a clean one.
+The exit check is the last scenario of `features/admin.feature`: create,
+preview, upload, edit with a link to the upload, check the served pages,
+delete. It runs over HTTP; no scenario drives a browser, so htmx behaviour
+is checked as markup only.
 
 ## Checks and hosting
 
-Unchanged from phase 4. CI is **CircleCI** (`.circleci/config.yml`), which
-runs `scripts/run-checks` (fmt, clippy, tests and docs, then clippy for
-Windows) on every push; no GitHub Actions are to be added for the
-repository. CircleCI repeats the toolchain of `container/Containerfile`, so
-when the Rust version changes, change it in `Cargo.toml`, the
-Containerfile and the CircleCI config, and bump the `v1` in the cache keys.
-
-The pre-commit hook (`scripts/hooks/pre-commit`) runs `scripts/check`
-(the same checks, in the Podman container) and blocks the commit if it
-fails. Enable it once per clone with `git config core.hooksPath
-scripts/hooks`.
+Unchanged. CI is **CircleCI** (`.circleci/config.yml`), running
+`scripts/run-checks` on every push; no GitHub Actions. The pre-commit hook
+(`scripts/hooks/pre-commit`) runs `scripts/check` in the Podman container.
+Enable it once per clone with `git config core.hooksPath scripts/hooks`.
 
 ## Known gaps
 
-- **Tag pages** are not paginated, and their language switcher
-  (`this.alternatives`) is the parent record's, so it links to the blog in
-  each language rather than to the same tag. Two tags that slugify alike
-  (`Rust` and `rust`) collide as `motabhai::build::output_conflict`. A
-  string field (rather than a list) named as the tag field gives no tags.
-- **Feeds** cannot show a flow field as content (entries with one get no
-  `<content>`), have no per-entry author, and are Atom only.
-- **Alternatives:** an edit to `index.md` rebuilds every language's page,
-  even one whose alternative overrides every field it shows. A paginated
-  page's language switcher links to page 1 in each language. The 404 page
-  is built for the primary language only. Attachments cannot differ per
-  language.
-- **Pagination:** `pages` and `total` depend on the whole children list;
-  the first page cannot be given its own template; no `pagination.pages`
-  list of every page for numbered navigation.
-- **Sitemap:** no `lastmod`, `changefreq` or `priority`, and further
-  pages of paginated records are left out on purpose.
-- **Slug formats** apply to direct children only, not to their
-  descendants; a format cannot take a field of the parent.
-- Flow blocks cannot nest, and a block cannot have attachments of its
-  own; an image block names one of its record's attachments.
-- `Database::resolve_url` still has no product caller (phase 6's edit
-  button is to be the first), and does not resolve further pages, tag
-  pages or feeds.
+- **The admin needs a site that loads.** One broken content or model file
+  makes every admin page show the report, so it cannot be used to fix the
+  file. A lenient loader would fix this.
+- **`/admin/` shadows** a record served at `/admin/` when the base path is
+  `/`. There is no way to move the admin, and no way to turn it on for a
+  non-loopback address.
+- **Not run in a browser by the suite**: the block buttons and the ID
+  suggestion rely on htmx 2 including the form in `hx-post` from a button
+  and the input's value in `hx-get`. Worth a manual check in each browser.
+- **Forms:** no Markdown preview or toolbar; date-times are text (no
+  picker, since `datetime-local` has no offset); `_model` cannot be
+  changed; `checkboxes` are written in the order the form sends them
+  (the choices' order in the admin, but not enforced by `edit`).
+- **Writes:** comments inside a value that changes are lost (they belong
+  to the value); a changed inline array of blocks is rewritten one inline
+  table per block on one line; upload replaces an attachment of the same
+  name silently; there is no undo, and deleting is immediate after the
+  confirmation page.
+- **Moves** do not rewrite links to the old URL or add `_redirect_from`.
+- **Translations:** a flow field in a translation is all or nothing (its
+  blocks replace the primary's), as in phase 5; the form starts empty
+  rather than from the primary's blocks.
+- **Concurrency:** two tabs saving the same record overwrite each other;
+  there is no check that the file is unchanged since the form was opened.
+- From phase 5: tag pages are not paginated and their language switcher is
+  the parent's; feeds cannot show flow fields; an edit to `index.md`
+  rebuilds every language; `pagination.pages` is missing; the sitemap has
+  no `lastmod`; slug formats apply to direct children only; flow blocks do
+  not nest; `resolve_url` does not resolve further pages, tag pages or
+  feeds (the edit button works around it).
 - From phase 4: the real Tailwind executable has not been run by the
   suite; no `checksum` key in `[tailwind]`; `url()` in stylesheets is not
   rewritten; no source maps or JS bundling; thumbnails have no AVIF or
