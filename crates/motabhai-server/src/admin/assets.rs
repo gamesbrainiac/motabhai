@@ -8,14 +8,15 @@
 //! same prefix. The same files are also served without the prefix,
 //! revalidated on every use, and a prefix naming another version still
 //! serves today's files, so a page left open across an upgrade keeps
-//! working.
+//! working. Every answer carries the version as its `ETag`, so a
+//! revalidation that finds nothing changed is a `304`.
 
 use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Body;
 use axum::extract::Path;
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 
@@ -37,7 +38,7 @@ pub(super) fn routes() -> Router<Arc<Site>> {
     Router::new().route("/admin/static/{*path}", get(asset))
 }
 
-async fn asset(Path(path): Path<String>) -> Response {
+async fn asset(Path(path): Path<String>, headers: HeaderMap) -> Response {
     let (versioned, path) = match path.strip_prefix('@').and_then(|p| p.split_once('/')) {
         Some((version, rest)) => (version == STATIC_VERSION, rest),
         None => (false, path.as_str()),
@@ -45,12 +46,29 @@ async fn asset(Path(path): Path<String>) -> Response {
     let Some((_, body)) = STATIC.iter().find(|(name, _)| *name == path) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let extension = path.rsplit_once('.').map_or("", |(_, ext)| ext);
+    // The version names every file's contents, so it is each one's ETag.
+    let etag = format!("\"{STATIC_VERSION}\"");
+    if headers
+        .get(header::IF_NONE_MATCH)
+        .is_some_and(|tags| tags.as_bytes() == etag.as_bytes())
+    {
+        let mut response = StatusCode::NOT_MODIFIED.into_response();
+        if let Ok(value) = HeaderValue::from_str(&etag) {
+            response.headers_mut().insert(header::ETAG, value);
+        }
+        return response;
+    }
+    let extension = path
+        .rsplit_once('.')
+        .map_or_else(String::new, |(_, ext)| ext.to_ascii_lowercase());
     let mut response = Response::new(Body::from(*body));
     let headers = response.headers_mut();
+    if let Ok(value) = HeaderValue::from_str(&etag) {
+        headers.insert(header::ETAG, value);
+    }
     headers.insert(
         header::CONTENT_TYPE,
-        HeaderValue::from_static(motabhai_core::media::content_type(extension)),
+        HeaderValue::from_static(motabhai_core::media::content_type(&extension)),
     );
     headers.insert(
         header::CACHE_CONTROL,

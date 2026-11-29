@@ -87,6 +87,12 @@ Feature: The admin UI
       And I request "/admin/static/admin.js"
       Then the response header "cache-control" is "no-cache"
 
+    Scenario: A file the browser already has is not sent again
+      When the server is started in the site
+      And I request "/admin/static/admin.js"
+      And I request "/admin/static/admin.js" again with its ETag
+      Then the response status is 304
+
     Scenario: The script modules the admin's script imports are served
       When the server is started in the site
       And I request "/admin/static/admin.js"

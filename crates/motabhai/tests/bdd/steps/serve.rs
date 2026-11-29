@@ -291,6 +291,26 @@ fn post_from(world: &mut SiteWorld, step: &Step, path: String, origin: String) {
     post_form(world, &path, Some(origin), Some(step));
 }
 
+/// Requests `path` with `If-None-Match` set to the last response's `ETag`,
+/// as a browser revalidating its cached copy does.
+#[when(expr = "I request {string} again with its ETag")]
+fn request_with_etag(world: &mut SiteWorld, path: String) {
+    let etag = response(world)
+        .headers
+        .iter()
+        .find(|(k, _)| k == "etag")
+        .map(|(_, v)| v.clone())
+        .expect("the last response has no ETag");
+    let address = server(world).address.clone();
+    world.response = Some(send(
+        &address,
+        "GET",
+        &path,
+        &[("If-None-Match", etag)],
+        &[],
+    ));
+}
+
 #[when(expr = "I request {string} with the host {string}")]
 fn request_with_host(world: &mut SiteWorld, path: String, host: String) {
     let address = server(world).address.clone();

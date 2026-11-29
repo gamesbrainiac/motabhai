@@ -244,6 +244,8 @@ fn needs_browser(
 }
 
 fn main() {
+    use cucumber::tag::Ext as _;
+
     let features = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../features");
     // Without a Chromium, `@browser` scenarios are left out, unless they
     // are required, when their first step fails saying why.
@@ -254,11 +256,27 @@ fn main() {
              (set MOTABHAI_CHROMIUM, or MOTABHAI_REQUIRE_BROWSER=1 to fail instead)"
         );
     }
+    // cucumber applies `--name` or `--tags` instead of a custom filter, not
+    // as well as it, so take them out and apply all three here.
+    let mut cli = cucumber::cli::Opts::<_, _, _, cucumber::cli::Empty>::parsed();
+    let name = cli.re_filter.take();
+    let tags = cli.tags_filter.take();
     futures::executor::block_on(
         SiteWorld::cucumber()
+            .with_cli(cli)
             .fail_on_skipped()
             .filter_run_and_exit(features, move |feature, rule, scenario| {
-                browsers || !needs_browser(feature, rule, scenario)
+                let named = name.as_ref().is_none_or(|re| re.is_match(&scenario.name));
+                let tagged = tags.as_ref().is_none_or(|tags| {
+                    tags.eval(
+                        feature
+                            .tags
+                            .iter()
+                            .chain(rule.iter().flat_map(|r| &r.tags))
+                            .chain(scenario.tags.iter()),
+                    )
+                });
+                named && tagged && (browsers || !needs_browser(feature, rule, scenario))
             }),
     );
 }

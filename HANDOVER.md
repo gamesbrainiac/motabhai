@@ -104,6 +104,40 @@ alongside the rest of the suite without trouble. Nothing needed fixing.
 CircleCI has not run this branch yet: it is not pushed, and nothing is
 committed.
 
+## Review of phase 0
+
+After the merge, `c4a4e61` was reviewed at high effort as `PLAN-admin.md`
+advises. Fixed on the branch `admin-review-fixes`:
+
+- **`--name` and `--tags` broke the browser skip.** cucumber applies
+  either CLI filter *instead of* a custom filter, so without Chromium,
+  `cargo test --test bdd -- --name x` ran the `@browser` scenarios and
+  failed. `main.rs` now takes both filters out of the parsed options and
+  applies them together with the browser check. (cucumber itself refuses
+  `--tags` together with `--name`; that is not ours.)
+- **Templates:** `build.rs` embeds only `.html` files from `templates/`,
+  so a stray `edit.html.orig` cannot poison the template environment.
+- **Shortcuts:** `js/shortcuts.js` ignores repeated keydowns and IME
+  composition, so holding Ctrl/Cmd+S sends the form once.
+- **Static files:** every answer carries `ETag: "<version>"` and a
+  matching `If-None-Match` gets a `304` (new scenario in `admin.feature`).
+  Extensions are lower-cased before looking up the content type.
+- **The version hash** prefixes each name and content with its length.
+- **The flow block browser scenario** now looks for "Attribution" (a field
+  label), checks it is absent before the click, and so cannot pass by
+  accident on a short substring like "By".
+
+Considered and left as they are:
+
+- **`MOTABHAI_CHROMIUM` is not checked for existence.** On purpose: a path
+  someone set and got wrong should fail loudly, not quietly skip.
+- **`data-confirm` fails open** if the module graph does not load, where
+  the old inline `confirm()` did not. Phase 1 replaces these confirmations
+  with a `<dialog>`; make sure that version cannot delete without one.
+- **`features.js` rescans the whole document on every htmx swap.** Cheap
+  with four features; switch to `htmx.onLoad(el => attachWithin(el))` if
+  later phases add many.
+
 ## Left for phase 1 and later
 
 - The ID suggestion of the new record form (htmx) is still checked only as
