@@ -12,6 +12,8 @@ function combination(event) {
 }
 
 document.addEventListener("keydown", (event) => {
+  // A held key repeats, which would send a form more than once.
+  if (event.repeat || event.isComposing) return;
   const pressed = combination(event);
   for (const element of document.querySelectorAll("[data-shortcut]")) {
     if (element.dataset.shortcut === pressed && !element.disabled) {

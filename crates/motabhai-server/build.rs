@@ -8,7 +8,7 @@
 //!   `css/` are joined in name order into one `admin.css`.
 //! - `STATIC_VERSION`: a hash of all of them, which the admin puts in its
 //!   static URLs so browsers may cache them until the files change.
-//! - `TEMPLATES`: every file under `src/admin/templates/` as
+//! - `TEMPLATES`: every `.html` file under `src/admin/templates/` as
 //!   `(name, source)`.
 //!
 //! So a new screen, script or stylesheet only needs its file.
@@ -45,8 +45,13 @@ fn main() {
     let mut hash = Fnv::default();
     let mut code = String::from("pub(crate) static STATIC: &[(&str, &[u8])] = &[\n");
     for (name, path) in &statics {
+        // Each part prefixed with its length, so no two file sets hash the
+        // same bytes.
+        let bytes = std::fs::read(path).unwrap();
+        hash.write(&(name.len() as u64).to_le_bytes());
         hash.write(name.as_bytes());
-        hash.write(&std::fs::read(path).unwrap());
+        hash.write(&(bytes.len() as u64).to_le_bytes());
+        hash.write(&bytes);
         let _ = writeln!(
             code,
             "    ({name:?}, include_bytes!({:?})),",
@@ -60,7 +65,12 @@ fn main() {
         hash.0 & 0xffff_ffff_ffff
     );
     code.push_str("pub(crate) static TEMPLATES: &[(&str, &str)] = &[\n");
-    for (name, path) in files(&templates_dir) {
+    // Only `.html` files, so a backup or merge leftover beside them is not
+    // compiled as a template.
+    for (name, path) in files(&templates_dir)
+        .into_iter()
+        .filter(|(_, path)| extension(path) == "html")
+    {
         let _ = writeln!(
             code,
             "    ({name:?}, include_str!({:?})),",

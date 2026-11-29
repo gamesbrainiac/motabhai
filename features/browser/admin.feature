@@ -11,7 +11,7 @@ Feature: The admin in a browser
       [fields.quote]
       type = "string"
 
-      [fields.by]
+      [fields.attribution]
       type = "string"
       """
     And the file "models/page.toml":
@@ -54,8 +54,9 @@ Feature: The admin in a browser
     And I open "/admin/edit?key=/about" in the browser
     And I type "About us" into "Title"
     And I choose "Quote" in "Block type"
-    And I click "Add block"
-    Then the page soon shows "By"
+    Then the page does not show "Attribution"
+    When I click "Add block"
+    Then the page soon shows "Attribution"
     And the page has not reloaded
     And the input "Title" holds "About us"
     And the file "content/about/index.md" contains 'title = "About"'
