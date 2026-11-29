@@ -88,7 +88,7 @@ but not built yet, in the given phase of [`PLAN.md`](PLAN.md).
 | Deploy command | ✅ rsync, FTP, GitHub Pages | 🔜 phase 7: GitHub Pages, then rsync and S3 |
 | Plugins | ✅ Python packages | 🔜 phase 7, mechanism not decided yet |
 
-## Getting started
+## Quickstart
 
 You need Rust 1.100 or later. There are no release binaries yet, so build
 from source:
@@ -97,13 +97,43 @@ from source:
 cargo install --path crates/motabhai
 ```
 
-Create a site from the starter template, then run the dev server:
+**1. Create a site and start the dev server.**
 
 ```sh
-motabhai new mysite
+motabhai new mysite     # or: motabhai new mysite --tailwind
 cd mysite
-motabhai serve          # http://127.0.0.1:5000/, admin at /admin/
+motabhai serve          # http://127.0.0.1:5000/
 ```
+
+**2. Open <http://127.0.0.1:5000/>.** The starter site has a home page, an
+about page and a blog with one post. Every page the dev server serves has
+an Edit button in the corner.
+
+![The starter site's first blog post, with the Edit button in the bottom right corner](docs/images/quickstart-site.png)
+
+**3. Open the admin at <http://127.0.0.1:5000/admin/>.** It lists every
+page of the site as a tree, with each page's path and model.
+
+![The admin's page tree: Welcome, About, Blog and the post Hello, world](docs/images/quickstart-admin-tree.png)
+
+**4. Edit a page.** Click a page in the tree, or the Edit button on the
+page itself. The form comes from the page's model, and the preview beside
+it reloads after each save. Save with the button below the form or with
+Ctrl+S (Cmd+S on a Mac). "Add child" on the blog's form creates a new post.
+
+![The edit form for the post Hello, world, with its fields on the left and a live preview on the right](docs/images/quickstart-admin-edit.png)
+
+Saving writes `content/blog/hello-world/index.md`. You can edit that file,
+a template or a stylesheet in your editor instead, and the browser reloads
+in the same way.
+
+**5. Build the site.**
+
+```sh
+motabhai build          # writes the finished site to public/
+```
+
+## Commands
 
 | Command | What it does |
 |---|---|
