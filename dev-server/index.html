@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dev server and admin UI · motabhai docs</title>
+  <meta name="description" content="motabhai serve rebuilds on every change, reloads the browser and shows build errors over the page. It also serves the admin UI, for editing content in the browser.">
+  <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/motabhai/css/main.2bc88400.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to the content</a>
+  <header class="site-header">
+    <a class="brand" href="/motabhai/">
+      <img src="/motabhai/images/mascot.svg" alt="" width="36" height="36">
+      <span>motabhai</span>
+    </a>
+    <nav class="top-links" aria-label="Project">
+      <a href="#pages" class="menu-link">Contents</a>
+      <a href="https://github.com/gamesbrainiac/motabhai">GitHub</a>
+      <a href="https://github.com/gamesbrainiac/motabhai/releases">Releases</a>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <main id="content" class="content">
+      
+<article class="prose">
+  <h1>Dev server and admin UI</h1>
+  <p class="lead">motabhai serve rebuilds on every change, reloads the browser and shows build errors over the page. It also serves the admin UI, for editing content in the browser.</p>
+  <h2>motabhai serve</h2>
+<pre style="background-color:#ffffff;">
+<span style="color:#323232;">motabhai serve                    </span><span style="font-style:italic;color:#969896;"># http://127.0.0.1:5000/
+</span><span style="color:#323232;">motabhai serve --port 8080
+</span><span style="color:#323232;">motabhai serve --port 0           </span><span style="font-style:italic;color:#969896;"># pick a free port
+</span><span style="color:#323232;">motabhai serve --output /tmp/site </span><span style="font-style:italic;color:#969896;"># build somewhere other than public/
+</span></pre>
+<p>The server builds the site into the output directory, serves it, and
+watches the project. When a file in <code>content/</code>, <code>models/</code>, <code>flowblocks/</code>,
+<code>templates/</code>, <code>databags/</code>, <code>assets/</code> or <code>motabhai.toml</code> changes, it
+rebuilds incrementally, and every open page reloads itself. A change that
+rebuilds nothing does not reload anything. Requests wait for a running
+rebuild, so you never see a half-built page.</p>
+<ul>
+<li><strong>Base path.</strong> The site is served under its base path. With
+<code>url = "https://user.github.io/repo/"</code> it is at
+<code>http://127.0.0.1:5000/repo/</code>, and <code>/</code> redirects there, so links behave
+exactly as they will once published.</li>
+<li><strong>Errors.</strong> A build error is printed in the terminal and shown over the
+page in the browser until it is fixed. The previous output is still
+served meanwhile.</li>
+<li><strong>404.</strong> A missing path is answered with the site's own <code>404.html</code>, if it
+has one, with status 404.</li>
+<li><strong>Directories.</strong> <code>/about</code> redirects to <code>/about/</code>.</li>
+<li><strong>Tailwind</strong> runs in watch mode, if the site uses it.</li>
+</ul>
+<p>The server injects a small live reload script into every HTML page it
+serves; the files in the output directory do not contain it. Build hooks
+do not run under <code>motabhai serve</code>; see <a href="/motabhai/hooks/">Build hooks</a>.</p>
+<h2>The admin UI</h2>
+<p>The dev server also serves an admin UI at <code>/admin/</code>,
+<a href="http://127.0.0.1:5000/admin/">http://127.0.0.1:5000/admin/</a> by default. It is part of the binary, has
+no accounts, and is meant for one person editing their own site on their
+own machine.</p>
+<ul>
+<li><strong>The tree</strong> lists every page with its path and model, as on the
+<a href="/motabhai/quickstart/">quickstart</a> page.</li>
+<li><strong>Edit forms</strong> come from the page's model, with one input per field
+type: text inputs, text areas, number inputs, checkboxes, date inputs,
+select boxes and checkbox groups. <code>strings</code> fields take one item per
+line. Each field's <code>description</code> is shown as help text, and placeholders
+show the default value. "Page settings" holds the system fields <code>_slug</code>,
+<code>_template</code>, <code>_hidden</code>, <code>_discoverable</code> and <code>_redirect_from</code>.</li>
+<li><strong>The flow block editor</strong> adds, removes and reorders the blocks of a
+<code>flow</code> field.</li>
+<li><strong>A live preview</strong> of the page sits beside the form on wide screens and
+reloads after each save.</li>
+<li><strong>Save</strong> with the button below the form, or with Ctrl+S (Cmd+S on a
+Mac). Invalid input is shown again with each problem and its error code,
+and nothing is written.</li>
+<li><strong>Pages</strong> can be created ("Add child", with an ID suggested from the
+title), moved, renamed and deleted. Moving a page moves its directory,
+with its children, translations and attachments.</li>
+<li><strong>Attachments</strong> can be uploaded and deleted. Uploading a file with the
+name of an existing attachment replaces it.</li>
+<li><strong>Translations</strong> are edited in their own form, which shows the primary
+language's values as placeholders, and saved to <code>index.&lt;code&gt;.md</code>.</li>
+<li><strong>The Edit button.</strong> Every page the dev server serves has an Edit button
+in the corner that opens that page's form. On tag pages and further
+pages of a list, it opens the page they belong to.</li>
+</ul>
+<h3>How it writes files</h3>
+<p>Saving rewrites only what changed. A value you did not touch is left
+exactly as written, comments and formatting in the front matter survive,
+and the body is kept byte for byte unless you changed it. Fields you
+empty are removed from the file, so the default applies again. The admin
+reads the files afresh on every request, so edits made in your editor show
+up at once, and the reverse.</p>
+<p>There is no undo, and two tabs saving the same page overwrite each other.
+Keep the site in version control.</p>
+<h3>Safety rules</h3>
+<p>The admin can write to your files, so it only answers this machine:</p>
+<ul>
+<li>It is <strong>only served on a loopback address</strong>. With the default
+<code>--host 127.0.0.1</code> it is on. With any other address, such as
+<code>--host 0.0.0.0</code> to try the site from a phone, the server says the admin
+is off, and <code>/admin/</code> is the site's 404.</li>
+<li>It answers only requests whose <code>Host</code> is <code>localhost</code> or a loopback IP,
+which defeats DNS rebinding.</li>
+<li>It refuses writes that a browser marks as coming from another site
+(through <code>Sec-Fetch-Site</code> or <code>Origin</code>), so a web page you visit cannot
+post to it.</li>
+</ul>
+<h3>Limits</h3>
+<ul>
+<li>The admin needs a site that loads. If a content or model file is broken,
+every admin page shows the error report instead, and the file has to be
+fixed in an editor.</li>
+<li><code>/admin/</code> shadows a page at <code>/admin/</code> when the base path is <code>/</code>.</li>
+<li>Moving a page does not update links to its old URL or add a
+<code>_redirect_from</code>.</li>
+<li><code>_model</code> cannot be changed in the admin, and date-times are plain text
+inputs.</li>
+</ul>
+
+</article>
+
+      <nav class="pager" aria-label="Previous and next page">
+        <a class="prev" href="/motabhai/assets/"><small>Previous</small>Assets and images</a>
+        <a class="next" href="/motabhai/deploy/"><small>Next</small>Deploying</a>
+      </nav>
+
+      <footer class="site-footer">
+        <p>
+          This site is built with motabhai itself.
+          <a href="https://github.com/gamesbrainiac/motabhai/blob/main/docs/content/dev-server/index.md">Edit this page on GitHub</a>.
+        </p>
+      </footer>
+    </main>
+
+    <nav id="pages" class="sidebar" aria-label="Documentation">
+      <h2>Getting started</h2>
+      <ul>
+        <li><a href="/motabhai/">Introduction</a></li>
+        <li><a href="/motabhai/installation/">Installation</a></li>
+        <li><a href="/motabhai/quickstart/">Quickstart</a></li>
+      </ul>
+      <h2>Guide</h2>
+      <ul>
+        <li><a href="/motabhai/configuration/">Project layout and config</a></li>
+        <li><a href="/motabhai/models/">Models and fields</a></li>
+        <li><a href="/motabhai/content/">Content files</a></li>
+        <li><a href="/motabhai/templates/">Templates</a></li>
+        <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
+        <li><a href="/motabhai/translations/">Translations</a></li>
+        <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
+        <li><a href="/motabhai/assets/">Assets and images</a></li>
+        <li><a href="/motabhai/dev-server/" aria-current="page">Dev server and admin</a></li>
+      </ul>
+      <h2>Publishing</h2>
+      <ul>
+        <li><a href="/motabhai/deploy/">Deploying</a></li>
+        <li><a href="/motabhai/hooks/">Build hooks</a></li>
+      </ul>
+      <h2>Reference</h2>
+      <ul>
+        <li><a href="/motabhai/cli/">Command line</a></li>
+      </ul>
+    </nav>
+  </div>
+</body>
+</html>

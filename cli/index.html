@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Command-line reference · motabhai docs</title>
+  <meta name="description" content="Every motabhai command and option.">
+  <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/motabhai/css/main.2bc88400.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to the content</a>
+  <header class="site-header">
+    <a class="brand" href="/motabhai/">
+      <img src="/motabhai/images/mascot.svg" alt="" width="36" height="36">
+      <span>motabhai</span>
+    </a>
+    <nav class="top-links" aria-label="Project">
+      <a href="#pages" class="menu-link">Contents</a>
+      <a href="https://github.com/gamesbrainiac/motabhai">GitHub</a>
+      <a href="https://github.com/gamesbrainiac/motabhai/releases">Releases</a>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <main id="content" class="content">
+      
+<article class="prose">
+  <h1>Command-line reference</h1>
+  <p class="lead">Every motabhai command and option.</p>
+  <pre><code>motabhai [OPTIONS] &lt;COMMAND&gt;
+</code></pre>
+<table><thead><tr><th>Command</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>motabhai new &lt;PATH&gt;</code></td><td>Creates a site from the starter template.</td></tr>
+<tr><td><code>motabhai check</code></td><td>Loads and validates the project without building it.</td></tr>
+<tr><td><code>motabhai build</code></td><td>Builds the site into the output directory.</td></tr>
+<tr><td><code>motabhai serve</code></td><td>Runs the dev server and the admin UI.</td></tr>
+<tr><td><code>motabhai deploy [TARGET]</code></td><td>Builds the site and deploys it to a target.</td></tr>
+<tr><td><code>motabhai clean</code></td><td>Removes the build output and the build state.</td></tr>
+<tr><td><code>motabhai help [COMMAND]</code></td><td>Prints help for motabhai or a command.</td></tr>
+</tbody></table>
+<h2>Global options</h2>
+<table><thead><tr><th>Option</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>-p</code>, <code>--project &lt;PATH&gt;</code></td><td>The project directory, or its <code>motabhai.toml</code>. By default motabhai searches upward from the current directory for <code>motabhai.toml</code>. A directory given here is not searched upward.</td></tr>
+<tr><td><code>-h</code>, <code>--help</code></td><td>Prints help.</td></tr>
+<tr><td><code>-V</code>, <code>--version</code></td><td>Prints the version.</td></tr>
+</tbody></table>
+<p><code>--project</code> can come before or after the command:
+<code>motabhai --project docs build</code> and <code>motabhai build --project docs</code> are the
+same.</p>
+<p>Every command exits with status 0 on success and non-zero on failure.
+Errors are printed with their code, such as
+<code>motabhai::content::unknown_field</code>, their file, line and column, and the
+source around them. Commands that load the site report every problem at
+once.</p>
+<h2>motabhai new</h2>
+<pre><code>motabhai new [--tailwind] &lt;PATH&gt;
+</code></pre>
+<p>Creates a new site at <code>PATH</code>: a config, models for pages and a blog,
+templates, a stylesheet, some content, a <code>.gitignore</code>, a
+<code>[deploy.github-pages]</code> target and a GitHub Actions workflow in
+<code>.github/workflows/deploy.yml</code>. The site is named after the directory. The
+directory may exist if it is empty; otherwise the command fails with
+<code>motabhai::new::not_empty</code> and writes nothing.</p>
+<table><thead><tr><th>Option</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>--tailwind</code></td><td>Styles the starter site with Tailwind CSS, pinned to the latest version this motabhai knows.</td></tr>
+</tbody></table>
+<h2>motabhai check</h2>
+<pre><code>motabhai check
+</code></pre>
+<p>Loads the config, the models and every content file, and reports every
+problem, without rendering anything. On success it prints a summary:</p>
+<pre><code>ok: My Site (/home/me/mysite/motabhai.toml)
+3 models, 7 records (1 hidden), 1 attachment
+</code></pre>
+<p>Template errors are only found by a build.</p>
+<h2>motabhai build</h2>
+<pre><code>motabhai build [-o DIR]
+</code></pre>
+<p>Runs the <code>before_build</code> hooks, builds the site, then runs the <code>after_build</code>
+hooks. The build is incremental: it redoes only the outputs whose inputs
+changed since the last build into the same directory, and removes outputs
+whose source is gone.</p>
+<table><thead><tr><th>Option</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>-o</code>, <code>--output &lt;DIR&gt;</code></td><td>The output directory. Defaults to <code>public</code> in the project root.</td></tr>
+</tbody></table>
+<p>The output directory cannot be the project root, a directory above it, or
+a source directory such as <code>content/</code> or anything inside one
+(<code>motabhai::build::unsafe_output</code>). Content
+errors stop the build before anything is written.</p>
+<h2>motabhai serve</h2>
+<pre><code>motabhai serve [--port PORT] [--host ADDRESS] [-o DIR]
+</code></pre>
+<p>Builds the site, serves it, rebuilds when files change and reloads the
+browser, and serves the admin UI at <code>/admin/</code>. Hooks are not run. See
+<a href="/motabhai/dev-server/">Dev server and admin UI</a>.</p>
+<table><thead><tr><th>Option</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>--port &lt;PORT&gt;</code></td><td>The port to listen on. <code>0</code> picks a free one. Default <code>5000</code>.</td></tr>
+<tr><td><code>--host &lt;ADDRESS&gt;</code></td><td>The address to listen on. Default <code>127.0.0.1</code>, so only this machine can connect. The admin UI is only served on a loopback address.</td></tr>
+<tr><td><code>-o</code>, <code>--output &lt;DIR&gt;</code></td><td>The directory to build into and serve. Defaults to <code>public</code> in the project root.</td></tr>
+</tbody></table>
+<h2>motabhai deploy</h2>
+<pre><code>motabhai deploy [TARGET] [-o DIR]
+</code></pre>
+<p>Builds the site as <code>motabhai build</code> does, hooks included, then deploys the
+output to the <code>[deploy.TARGET]</code> table of <code>motabhai.toml</code>. <code>TARGET</code> can be
+left out when there is exactly one target. See <a href="/motabhai/deploy/">Deploying</a>.</p>
+<table><thead><tr><th>Option</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>-o</code>, <code>--output &lt;DIR&gt;</code></td><td>The directory to build into and deploy from. Defaults to <code>public</code> in the project root.</td></tr>
+</tbody></table>
+<h2>motabhai clean</h2>
+<pre><code>motabhai clean [-o DIR]
+</code></pre>
+<p>Removes the output directory and the build state that belongs to it in
+<code>.motabhai/</code>, so the next build starts from scratch. The build state of
+other output directories is kept. Nothing to clean is not an error, and a
+source directory is never removed.</p>
+<table><thead><tr><th>Option</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>-o</code>, <code>--output &lt;DIR&gt;</code></td><td>The output directory to remove. Defaults to <code>public</code> in the project root.</td></tr>
+</tbody></table>
+<h2>Environment variables</h2>
+<table><thead><tr><th>Variable</th><th>Used by</th></tr></thead><tbody>
+<tr><td><code>MOTABHAI_CACHE_DIR</code></td><td>The per-user cache, where downloaded Tailwind executables are kept.</td></tr>
+<tr><td><code>MOTABHAI_TAILWIND_MIRROR</code></td><td>Where Tailwind executables are downloaded from, in place of Tailwind's GitHub releases.</td></tr>
+<tr><td><code>AWS_ACCESS_KEY_ID</code>, <code>AWS_SECRET_ACCESS_KEY</code>, <code>AWS_SESSION_TOKEN</code></td><td>Credentials for <code>s3</code> deploy targets.</td></tr>
+</tbody></table>
+<p>motabhai sets <code>MOTABHAI_ROOT</code> and <code>MOTABHAI_OUTPUT</code> for <a href="/motabhai/hooks/">build hooks</a>.</p>
+
+</article>
+
+      <nav class="pager" aria-label="Previous and next page">
+        <a class="prev" href="/motabhai/hooks/"><small>Previous</small>Build hooks</a>
+      </nav>
+
+      <footer class="site-footer">
+        <p>
+          This site is built with motabhai itself.
+          <a href="https://github.com/gamesbrainiac/motabhai/blob/main/docs/content/cli/index.md">Edit this page on GitHub</a>.
+        </p>
+      </footer>
+    </main>
+
+    <nav id="pages" class="sidebar" aria-label="Documentation">
+      <h2>Getting started</h2>
+      <ul>
+        <li><a href="/motabhai/">Introduction</a></li>
+        <li><a href="/motabhai/installation/">Installation</a></li>
+        <li><a href="/motabhai/quickstart/">Quickstart</a></li>
+      </ul>
+      <h2>Guide</h2>
+      <ul>
+        <li><a href="/motabhai/configuration/">Project layout and config</a></li>
+        <li><a href="/motabhai/models/">Models and fields</a></li>
+        <li><a href="/motabhai/content/">Content files</a></li>
+        <li><a href="/motabhai/templates/">Templates</a></li>
+        <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
+        <li><a href="/motabhai/translations/">Translations</a></li>
+        <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
+        <li><a href="/motabhai/assets/">Assets and images</a></li>
+        <li><a href="/motabhai/dev-server/">Dev server and admin</a></li>
+      </ul>
+      <h2>Publishing</h2>
+      <ul>
+        <li><a href="/motabhai/deploy/">Deploying</a></li>
+        <li><a href="/motabhai/hooks/">Build hooks</a></li>
+      </ul>
+      <h2>Reference</h2>
+      <ul>
+        <li><a href="/motabhai/cli/" aria-current="page">Command line</a></li>
+      </ul>
+    </nav>
+  </div>
+</body>
+</html>

@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Build hooks · motabhai docs</title>
+  <meta name="description" content="Shell commands that run before and after a build. They are motabhai&#x27;s extension mechanism for now: generate input before the build, or post-process the output after it.">
+  <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/motabhai/css/main.2bc88400.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to the content</a>
+  <header class="site-header">
+    <a class="brand" href="/motabhai/">
+      <img src="/motabhai/images/mascot.svg" alt="" width="36" height="36">
+      <span>motabhai</span>
+    </a>
+    <nav class="top-links" aria-label="Project">
+      <a href="#pages" class="menu-link">Contents</a>
+      <a href="https://github.com/gamesbrainiac/motabhai">GitHub</a>
+      <a href="https://github.com/gamesbrainiac/motabhai/releases">Releases</a>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <main id="content" class="content">
+      
+<article class="prose">
+  <h1>Build hooks</h1>
+  <p class="lead">Shell commands that run before and after a build. They are motabhai&#x27;s extension mechanism for now: generate input before the build, or post-process the output after it.</p>
+  <h2>The <code>[hooks]</code> table</h2>
+<pre><code class="language-toml">[hooks]
+before_build = ["./scripts/fetch-data.sh"]
+after_build = [
+  "npx -y pagefind --site \"$MOTABHAI_OUTPUT\"",
+]
+</code></pre>
+<table><thead><tr><th>Key</th><th>Type</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>before_build</code></td><td>list of strings</td><td>Commands run before the site is built.</td></tr>
+<tr><td><code>after_build</code></td><td>list of strings</td><td>Commands run after the site is built, and before a deploy.</td></tr>
+</tbody></table>
+<p>Each key is a list of commands, even for one command; a plain string, or a
+misspelt key, is a config error (<code>motabhai::toml</code>).</p>
+<h2>How hooks run</h2>
+<ul>
+<li>
+<p><code>motabhai build</code> and <code>motabhai deploy</code> run hooks. <code>motabhai serve</code> does
+<strong>not</strong>, so a hook that writes into the project cannot start an endless
+loop of rebuilds.</p>
+</li>
+<li>
+<p>Commands run one at a time, in the order listed, in the project root,
+whichever directory you ran motabhai from.</p>
+</li>
+<li>
+<p>Each command runs through <code>sh -c</code> (<code>cmd /C</code> on Windows), so pipes,
+<code>&amp;&amp;</code>, quoting and variables work as in a shell.</p>
+</li>
+<li>
+<p>Two environment variables are set:</p>
+<table><thead><tr><th>Variable</th><th>Value</th></tr></thead><tbody>
+<tr><td><code>MOTABHAI_ROOT</code></td><td>The project root.</td></tr>
+<tr><td><code>MOTABHAI_OUTPUT</code></td><td>The absolute path of the output directory, <code>public/</code> or whatever <code>--output</code> names.</td></tr>
+</tbody></table>
+</li>
+<li>
+<p>A command that exits with a non-zero status stops everything with
+<code>motabhai::hook::failed</code>, naming the command. A failing <code>before_build</code>
+hook stops the build before anything is built, and the commands after it
+do not run. A failing <code>after_build</code> hook fails the command, and with
+<code>motabhai deploy</code> nothing is deployed.</p>
+</li>
+</ul>
+<p>Because <code>after_build</code> runs before a deploy, what it writes into the output
+is deployed too.</p>
+<h2>Examples</h2>
+<h3>Search with Pagefind</h3>
+<p><a href="https://pagefind.app">Pagefind</a> indexes a built static site and writes a
+search index and UI beside it:</p>
+<pre><code class="language-toml">[hooks]
+after_build = ["npx -y pagefind --site \"$MOTABHAI_OUTPUT\""]
+</code></pre>
+<p>Then add its UI to a template:</p>
+<pre><code class="language-jinja">&lt;link href="{{ '/pagefind/pagefind-ui.css'|url }}" rel="stylesheet"&gt;
+&lt;script src="{{ '/pagefind/pagefind-ui.js'|url }}"&gt;&lt;/script&gt;
+&lt;div id="search"&gt;&lt;/div&gt;
+&lt;script&gt;
+  window.addEventListener("DOMContentLoaded", () =&gt; {
+    new PagefindUI({ element: "#search" });
+  });
+&lt;/script&gt;
+</code></pre>
+<p>The <code>pagefind/</code> directory is written after the build, so <code>motabhai serve</code>,
+which runs no hooks, does not have it. Run <code>motabhai build</code> once and serve
+<code>public/</code> with any static server to try search locally.</p>
+<h3>Generating a databag</h3>
+<p>A <code>before_build</code> hook can write files that the build then reads, such as a
+databag made from an API or another repository:</p>
+<pre><code class="language-toml">[hooks]
+before_build = ["curl -fsSL https://example.com/team.toml -o databags/team.toml"]
+</code></pre>
+<p>Since <code>motabhai serve</code> does not run it, run <code>motabhai build</code> (or the
+command itself) when the data should be refreshed.</p>
+<h3>Checking the output</h3>
+<pre><code class="language-toml">[hooks]
+after_build = ["test -f \"$MOTABHAI_OUTPUT/404.html\""]
+</code></pre>
+<p>A failing check stops a deploy.</p>
+
+</article>
+
+      <nav class="pager" aria-label="Previous and next page">
+        <a class="prev" href="/motabhai/deploy/"><small>Previous</small>Deploying</a>
+        <a class="next" href="/motabhai/cli/"><small>Next</small>Command line</a>
+      </nav>
+
+      <footer class="site-footer">
+        <p>
+          This site is built with motabhai itself.
+          <a href="https://github.com/gamesbrainiac/motabhai/blob/main/docs/content/hooks/index.md">Edit this page on GitHub</a>.
+        </p>
+      </footer>
+    </main>
+
+    <nav id="pages" class="sidebar" aria-label="Documentation">
+      <h2>Getting started</h2>
+      <ul>
+        <li><a href="/motabhai/">Introduction</a></li>
+        <li><a href="/motabhai/installation/">Installation</a></li>
+        <li><a href="/motabhai/quickstart/">Quickstart</a></li>
+      </ul>
+      <h2>Guide</h2>
+      <ul>
+        <li><a href="/motabhai/configuration/">Project layout and config</a></li>
+        <li><a href="/motabhai/models/">Models and fields</a></li>
+        <li><a href="/motabhai/content/">Content files</a></li>
+        <li><a href="/motabhai/templates/">Templates</a></li>
+        <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
+        <li><a href="/motabhai/translations/">Translations</a></li>
+        <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
+        <li><a href="/motabhai/assets/">Assets and images</a></li>
+        <li><a href="/motabhai/dev-server/">Dev server and admin</a></li>
+      </ul>
+      <h2>Publishing</h2>
+      <ul>
+        <li><a href="/motabhai/deploy/">Deploying</a></li>
+        <li><a href="/motabhai/hooks/" aria-current="page">Build hooks</a></li>
+      </ul>
+      <h2>Reference</h2>
+      <ul>
+        <li><a href="/motabhai/cli/">Command line</a></li>
+      </ul>
+    </nav>
+  </div>
+</body>
+</html>

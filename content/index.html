@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Content files · motabhai docs</title>
+  <meta name="description" content="Each page is a directory under content/ with an index.md: TOML front matter, then a Markdown body. Other files beside it are its attachments.">
+  <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/motabhai/css/main.2bc88400.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to the content</a>
+  <header class="site-header">
+    <a class="brand" href="/motabhai/">
+      <img src="/motabhai/images/mascot.svg" alt="" width="36" height="36">
+      <span>motabhai</span>
+    </a>
+    <nav class="top-links" aria-label="Project">
+      <a href="#pages" class="menu-link">Contents</a>
+      <a href="https://github.com/gamesbrainiac/motabhai">GitHub</a>
+      <a href="https://github.com/gamesbrainiac/motabhai/releases">Releases</a>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <main id="content" class="content">
+      
+<article class="prose">
+  <h1>Content files</h1>
+  <p class="lead">Each page is a directory under content/ with an index.md: TOML front matter, then a Markdown body. Other files beside it are its attachments.</p>
+  <h2>Pages are directories</h2>
+<p>The <code>content/</code> directory mirrors the site. <code>content/index.md</code> is the root
+page, and every directory below it with an <code>index.md</code> is a page whose URL
+follows the directory path:</p>
+<table><thead><tr><th>File</th><th>Page</th><th>URL</th></tr></thead><tbody>
+<tr><td><code>content/index.md</code></td><td><code>/</code></td><td><code>/</code></td></tr>
+<tr><td><code>content/blog/index.md</code></td><td><code>/blog</code></td><td><code>/blog/</code></td></tr>
+<tr><td><code>content/blog/first-post/index.md</code></td><td><code>/blog/first-post</code></td><td><code>/blog/first-post/</code></td></tr>
+</tbody></table>
+<p>The page's path, such as <code>/blog/first-post</code>, is its <strong>content path</strong>:
+templates use it to look pages up (<code>site.get("/blog/first-post")</code>), and
+links in Markdown can use it. Its URL can differ from it; see <code>_slug</code>
+below.</p>
+<p>Every directory under <code>content/</code> needs an <code>index.md</code>
+(<code>motabhai::content::missing_index</code>), and a site needs the root
+<code>content/index.md</code>.</p>
+<h2>Front matter and body</h2>
+<p>A content file is optional TOML front matter between two <code>+++</code> lines, then
+the body:</p>
+<pre><code>+++
+title = "First post"
+pub_date = 2026-11-29
+tags = ["rust", "cms"]
++++
+
+The body is Markdown, and goes to the model's body field.
+</code></pre>
+<ul>
+<li>Each key of the front matter is a field of the page's model, or a system
+field starting with <code>_</code>. Any other key is
+<code>motabhai::content::unknown_field</code>.</li>
+<li>The body, trimmed, goes to the field marked <code>body = true</code>. An empty body
+leaves that field unset.</li>
+<li>A file that does not start with <code>+++</code> is all body.</li>
+<li>Front matter that is never closed is
+<code>motabhai::content::unclosed_front_matter</code>.</li>
+</ul>
+<p>Values are TOML, so strings are quoted, dates are not, and lists use
+brackets. See <a href="/motabhai/models/">Models and field types</a> for what each type takes.
+Every file is checked, and all problems across the site are reported
+together.</p>
+<h2>System fields</h2>
+<p>Keys starting with <code>_</code> control how the page is treated. Templates read them
+like other fields, as in <code>this._slug</code>.</p>
+<table><thead><tr><th>Field</th><th>Type</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>_model</code></td><td>string</td><td>the parent's <code>children.model</code>, else <code>page</code></td><td>The page's model.</td></tr>
+<tr><td><code>_template</code></td><td>string</td><td>the model's <code>template</code></td><td>The template the page renders with.</td></tr>
+<tr><td><code>_slug</code></td><td>string</td><td>the directory name</td><td>The page's URL segment(s), relative to its parent's URL.</td></tr>
+<tr><td><code>_hidden</code></td><td>boolean</td><td><code>false</code>, or the parent model's <code>children.hidden</code></td><td>A hidden page, and everything below it, is not built.</td></tr>
+<tr><td><code>_discoverable</code></td><td>boolean</td><td><code>true</code></td><td>An undiscoverable page is built, but left out of <code>children</code> queries, tag pages, feeds and the sitemap.</td></tr>
+<tr><td><code>_redirect_from</code></td><td>list of strings</td><td>none</td><td>Old URLs that redirect to this page.</td></tr>
+<tr><td><code>_id</code></td><td>read-only</td><td></td><td>The directory name; <code>""</code> for the root.</td></tr>
+<tr><td><code>_path</code></td><td>read-only</td><td></td><td>The content path, such as <code>/blog/first-post</code>.</td></tr>
+<tr><td><code>_alt</code></td><td>read-only</td><td></td><td>The page's language code; see <a href="/motabhai/translations/">Translations</a>.</td></tr>
+</tbody></table>
+<p>Setting a read-only field is <code>motabhai::content::read_only_system_field</code>,
+and an unknown one, such as a misspelt <code>_hiden</code>, is
+<code>motabhai::content::unknown_system_field</code>.</p>
+<h3><code>_model</code></h3>
+<p>The model comes from <code>_model</code> if set, then from the parent model's
+<code>children.model</code>, then is <code>page</code>. A model that does not exist is
+<code>motabhai::content::unknown_model</code>; a site with no <code>page</code> model and a page
+that needs one is <code>motabhai::content::no_model</code>.</p>
+<h3><code>_slug</code></h3>
+<p><code>_slug</code> replaces the directory name in the URL, and may add segments.
+Children follow it:</p>
+<pre><code class="language-toml">_slug = "2026/11/post"     # served at /2026/11/post/
+</code></pre>
+<p>A slug is clean URL segments separated by <code>/</code>: no spaces, no leading or
+trailing <code>/</code>, no empty, <code>.</code> or <code>..</code> segments, and no <code>?</code> or <code>#</code>
+(<code>motabhai::content::invalid_slug</code>). The root page has no slug
+(<code>motabhai::content::slug_on_root</code>). Two pages, or a page and an
+attachment, cannot end up at the same URL
+(<code>motabhai::content::duplicate_url</code>); hidden pages do not claim one.</p>
+<h3><code>_hidden</code> and <code>_discoverable</code></h3>
+<pre><code class="language-toml">_hidden = true          # a draft: not built, not linked, not in the admin preview
+_discoverable = false   # built and reachable by URL, but not listed
+</code></pre>
+<p>Hidden pages can still be looked up directly in templates with <code>site.get</code>.
+Queries can include either kind with <code>include_hidden()</code> and
+<code>include_undiscoverable()</code>; see <a href="/motabhai/templates/">Templates</a>.</p>
+<h3><code>_redirect_from</code></h3>
+<pre><code class="language-toml">_redirect_from = ["/old-about/", "/about.html"]
+</code></pre>
+<p>Each old URL gets a small HTML page that sends the browser on with a meta
+refresh and points search engines at the new URL with a canonical link.
+GitHub Pages has no server-side redirects, so this works there too. A path
+whose last segment ends in <code>.html</code> or <code>.htm</code> is written as that file; any
+other gets <code>index.html</code> inside it.</p>
+<p>Old URLs must be paths on the site starting with <code>/</code>, not <code>/</code> itself, and
+without <code>..</code> (<code>motabhai::content::invalid_redirect</code>). They cannot be URLs a
+page is served at. A redirect follows its page, so it stays right when the
+page's slug changes.</p>
+<h2>Attachments</h2>
+<p>Every other file in a page's directory is an attachment of that page: an
+image, a PDF, anything. Attachments are copied beside the page in the
+output, so a relative link works:</p>
+<pre><code>content/blog/first-post/
+  index.md
+  hero.jpg       → public/blog/first-post/hero.jpg
+  slides.pdf     → public/blog/first-post/slides.pdf
+</code></pre>
+<pre style="background-color:#ffffff;">
+<span style="color:#a71d5d;">![</span><span style="color:#4183c4;">The hero image</span><span style="color:#a71d5d;">](</span><span style="font-style:italic;color:#4183c4;">hero.jpg</span><span style="color:#a71d5d;">)</span><span style="color:#323232;"> and </span><span style="color:#a71d5d;">[</span><span style="color:#4183c4;">the slides</span><span style="color:#a71d5d;">](</span><span style="font-style:italic;color:#4183c4;">slides.pdf</span><span style="color:#a71d5d;">)</span><span style="color:#323232;">.
+</span></pre>
+<p>Files starting with a dot, and translations such as <code>index.de.md</code>, are not
+attachments. A model can forbid attachments with <code>[attachments] enabled = false</code>. Templates list them as <code>this.attachments</code>, and image attachments
+have sizes, EXIF data and thumbnails; see <a href="/motabhai/assets/">Assets and images</a>.</p>
+<h2>Order of pages</h2>
+<p>Children are listed in the order their parent model's <code>children.order_by</code>
+gives, or by directory name. To order pages by hand, give the model an
+<code>integer</code> field and order by it, as this site does:</p>
+<pre><code class="language-toml"># models/page.toml
+[children]
+order_by = ["order", "title"]
+
+[fields.order]
+type = "integer"
+default = 1000
+</code></pre>
+
+</article>
+
+      <nav class="pager" aria-label="Previous and next page">
+        <a class="prev" href="/motabhai/models/"><small>Previous</small>Models and fields</a>
+        <a class="next" href="/motabhai/templates/"><small>Next</small>Templates</a>
+      </nav>
+
+      <footer class="site-footer">
+        <p>
+          This site is built with motabhai itself.
+          <a href="https://github.com/gamesbrainiac/motabhai/blob/main/docs/content/content/index.md">Edit this page on GitHub</a>.
+        </p>
+      </footer>
+    </main>
+
+    <nav id="pages" class="sidebar" aria-label="Documentation">
+      <h2>Getting started</h2>
+      <ul>
+        <li><a href="/motabhai/">Introduction</a></li>
+        <li><a href="/motabhai/installation/">Installation</a></li>
+        <li><a href="/motabhai/quickstart/">Quickstart</a></li>
+      </ul>
+      <h2>Guide</h2>
+      <ul>
+        <li><a href="/motabhai/configuration/">Project layout and config</a></li>
+        <li><a href="/motabhai/models/">Models and fields</a></li>
+        <li><a href="/motabhai/content/" aria-current="page">Content files</a></li>
+        <li><a href="/motabhai/templates/">Templates</a></li>
+        <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
+        <li><a href="/motabhai/translations/">Translations</a></li>
+        <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
+        <li><a href="/motabhai/assets/">Assets and images</a></li>
+        <li><a href="/motabhai/dev-server/">Dev server and admin</a></li>
+      </ul>
+      <h2>Publishing</h2>
+      <ul>
+        <li><a href="/motabhai/deploy/">Deploying</a></li>
+        <li><a href="/motabhai/hooks/">Build hooks</a></li>
+      </ul>
+      <h2>Reference</h2>
+      <ul>
+        <li><a href="/motabhai/cli/">Command line</a></li>
+      </ul>
+    </nav>
+  </div>
+</body>
+</html>

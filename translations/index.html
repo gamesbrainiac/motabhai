@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Translations · motabhai docs</title>
+  <meta name="description" content="A site can be written in several languages. Each page is translated field by field in index.&lt;lang&gt;.md, and every language is served under its own URL prefix.">
+  <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/motabhai/css/main.2bc88400.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to the content</a>
+  <header class="site-header">
+    <a class="brand" href="/motabhai/">
+      <img src="/motabhai/images/mascot.svg" alt="" width="36" height="36">
+      <span>motabhai</span>
+    </a>
+    <nav class="top-links" aria-label="Project">
+      <a href="#pages" class="menu-link">Contents</a>
+      <a href="https://github.com/gamesbrainiac/motabhai">GitHub</a>
+      <a href="https://github.com/gamesbrainiac/motabhai/releases">Releases</a>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <main id="content" class="content">
+      
+<article class="prose">
+  <h1>Translations</h1>
+  <p class="lead">A site can be written in several languages. Each page is translated field by field in index.&lt;lang&gt;.md, and every language is served under its own URL prefix.</p>
+  <h2>Declaring languages</h2>
+<p><code>project.language</code> is the primary language: the language of every
+<code>index.md</code>. Each <code>[alternatives.&lt;code&gt;]</code> table adds another:</p>
+<pre><code class="language-toml">[project]
+name = "My Site"
+language = "en"
+
+[alternatives.en]
+name = "English"
+
+[alternatives.de]
+name = "Deutsch"
+
+[alternatives.fr]
+name = "Français"
+url_prefix = "/francais/"
+</code></pre>
+<p>The table name is a language tag such as <code>de</code> or <code>pt-BR</code>
+(<code>motabhai::config::invalid_language</code>). <code>name</code> defaults to the code.
+<code>url_prefix</code> defaults to <code>/</code> for the primary language and <code>/&lt;code&gt;/</code> for
+the others; it must start and end with <code>/</code>
+(<code>motabhai::config::invalid_url_prefix</code>), and no two languages may share
+one (<code>motabhai::config::duplicate_url_prefix</code>).</p>
+<p>The primary language does not need a table. Give it one, as <code>en</code> above, to
+name it for a language switcher or to move it under a prefix of its own.
+Languages keep the order of the file, with the primary one first.</p>
+<h2>Translating a page</h2>
+<p>Every page exists in every language. In another language it reads
+<code>index.&lt;code&gt;.md</code> beside <code>index.md</code>, if there is one:</p>
+<pre><code>content/about/
+  index.md        # English
+  index.de.md     # German
+</code></pre>
+<pre><code>+++
+title = "Über uns"
++++
+
+Wir sind …
+</code></pre>
+<p>A translation overrides the primary page <strong>field by field</strong>. Each field it
+sets replaces the primary's; every other field falls back to <code>index.md</code>. A
+non-empty body replaces the primary's body. A page with no file for a
+language is the primary page in that language. So a German page can
+translate just the title and body and keep the dates, tags and images of
+the English one.</p>
+<p>Rules for translations:</p>
+<ul>
+<li>A translation cannot set <code>_model</code>
+(<code>motabhai::content::alternative_model</code>), and has no required fields of
+its own.</li>
+<li><code>_slug</code>, <code>_template</code>, <code>_hidden</code>, <code>_discoverable</code> and <code>_redirect_from</code> may
+differ per language. <code>_hidden</code> and <code>_discoverable</code> fall back to the
+primary's own setting; <code>_redirect_from</code> does not.</li>
+<li>A file for a language the config does not have, or for the primary
+language, is <code>motabhai::content::unknown_alternative</code>.</li>
+<li>Attachments are shared: they are copied beside the page in every
+language, so relative links work in all of them.</li>
+<li>A <code>slug_format</code> runs on each language's own fields, so translated titles
+give translated URLs.</li>
+<li>A flow field in a translation replaces the primary's blocks as a whole.</li>
+</ul>
+<h2>URLs</h2>
+<p>Each language is served under its prefix, below the base path:</p>
+<table><thead><tr><th>Page</th><th>English</th><th>German</th></tr></thead><tbody>
+<tr><td><code>/</code></td><td><code>/</code></td><td><code>/de/</code></td></tr>
+<tr><td><code>/about</code></td><td><code>/about/</code></td><td><code>/de/about/</code></td></tr>
+</tbody></table>
+<p>Each language's pages form their own tree, so <code>children</code>, <code>prev</code>, <code>next</code>
+and every query stay within one language.</p>
+<h2>Templates</h2>
+<p>Templates see the language of the page being rendered:</p>
+<ul>
+<li><code>this._alt</code> is the page's language code.</li>
+<li><code>site.get</code>, <code>site.query</code> and <code>site.root</code> find pages in the page's
+language. <code>site.get("/about", "en")</code> reaches another one.</li>
+<li><code>"/about"|url</code>, and links in Markdown, lead to the page in the same
+language: <code>/de/about/</code> on a German page.</li>
+<li><code>config.alternatives</code> lists every language with <code>code</code>, <code>name</code>,
+<code>url_prefix</code> and <code>primary</code>.</li>
+</ul>
+<p><code>this.alternatives</code> builds a language switcher. It lists the page in each
+language it is not hidden in, in config order, each with <code>alt</code> (the code),
+<code>name</code>, <code>record</code>, <code>url_path</code> and <code>is_current</code>:</p>
+<pre><code class="language-jinja">&lt;nav class="languages"&gt;
+  {% for alt in this.alternatives %}
+  &lt;a href="{{ alt|url }}" hreflang="{{ alt.alt }}"
+     {%- if alt.is_current %} aria-current="page"{% endif %}&gt;{{ alt.name }}&lt;/a&gt;
+  {% endfor %}
+&lt;/nav&gt;
+</code></pre>
+<p>Use <code>this._alt</code> for the <code>lang</code> attribute, since <code>config.language</code> is
+always the primary language:</p>
+<pre><code class="language-jinja">&lt;html lang="{{ this._alt }}"&gt;
+</code></pre>
+<h2>Building</h2>
+<p>Every language gets its own pages, feeds and tag pages. The sitemap lists
+every language and links each page to its translations with <code>xhtml:link</code>
+alternates. Editing <code>index.de.md</code> rebuilds only the German page; editing
+<code>index.md</code> rebuilds every language that may fall back to it.</p>
+<p><code>motabhai check</code> counts pages once and says how many languages there are.
+The admin UI edits translations too, saving them to <code>index.&lt;code&gt;.md</code>.</p>
+<h2>Limits</h2>
+<ul>
+<li>The 404 page is built for the primary language only.</li>
+<li>A tag page's language switcher links to the parent page in each language,
+and a paginated page's to page 1.</li>
+</ul>
+
+</article>
+
+      <nav class="pager" aria-label="Previous and next page">
+        <a class="prev" href="/motabhai/flow-blocks/"><small>Previous</small>Flow blocks</a>
+        <a class="next" href="/motabhai/listings/"><small>Next</small>Listings, feeds and URLs</a>
+      </nav>
+
+      <footer class="site-footer">
+        <p>
+          This site is built with motabhai itself.
+          <a href="https://github.com/gamesbrainiac/motabhai/blob/main/docs/content/translations/index.md">Edit this page on GitHub</a>.
+        </p>
+      </footer>
+    </main>
+
+    <nav id="pages" class="sidebar" aria-label="Documentation">
+      <h2>Getting started</h2>
+      <ul>
+        <li><a href="/motabhai/">Introduction</a></li>
+        <li><a href="/motabhai/installation/">Installation</a></li>
+        <li><a href="/motabhai/quickstart/">Quickstart</a></li>
+      </ul>
+      <h2>Guide</h2>
+      <ul>
+        <li><a href="/motabhai/configuration/">Project layout and config</a></li>
+        <li><a href="/motabhai/models/">Models and fields</a></li>
+        <li><a href="/motabhai/content/">Content files</a></li>
+        <li><a href="/motabhai/templates/">Templates</a></li>
+        <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
+        <li><a href="/motabhai/translations/" aria-current="page">Translations</a></li>
+        <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
+        <li><a href="/motabhai/assets/">Assets and images</a></li>
+        <li><a href="/motabhai/dev-server/">Dev server and admin</a></li>
+      </ul>
+      <h2>Publishing</h2>
+      <ul>
+        <li><a href="/motabhai/deploy/">Deploying</a></li>
+        <li><a href="/motabhai/hooks/">Build hooks</a></li>
+      </ul>
+      <h2>Reference</h2>
+      <ul>
+        <li><a href="/motabhai/cli/">Command line</a></li>
+      </ul>
+    </nav>
+  </div>
+</body>
+</html>

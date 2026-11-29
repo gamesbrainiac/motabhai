@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Project layout and motabhai.toml · motabhai docs</title>
+  <meta name="description" content="The directories of a motabhai project, and every table and key of its config file.">
+  <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/motabhai/css/main.2bc88400.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to the content</a>
+  <header class="site-header">
+    <a class="brand" href="/motabhai/">
+      <img src="/motabhai/images/mascot.svg" alt="" width="36" height="36">
+      <span>motabhai</span>
+    </a>
+    <nav class="top-links" aria-label="Project">
+      <a href="#pages" class="menu-link">Contents</a>
+      <a href="https://github.com/gamesbrainiac/motabhai">GitHub</a>
+      <a href="https://github.com/gamesbrainiac/motabhai/releases">Releases</a>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <main id="content" class="content">
+      
+<article class="prose">
+  <h1>Project layout and motabhai.toml</h1>
+  <p class="lead">The directories of a motabhai project, and every table and key of its config file.</p>
+  <h2>A project on disk</h2>
+<p>A project is a directory with a <code>motabhai.toml</code> file in it. Everything
+else is optional, though a site needs at least a root page and a model for
+it.</p>
+<pre><code>mysite/
+  motabhai.toml          # the site config: this page
+  models/                # one TOML file per page model
+    page.toml
+    blog-post.toml
+  flowblocks/            # one TOML file per flow block model
+    image.toml
+  content/               # one directory per page
+    index.md             # the root page
+    blog/
+      index.md
+      first-post/
+        index.md         # TOML front matter, then the Markdown body
+        index.de.md      # the German translation
+        hero.jpg         # an attachment
+  templates/             # MiniJinja templates
+    layout.html
+    page.html
+    blocks/image.html    # a flow block's template
+    404.html             # built to 404.html, if present
+  databags/              # data any template can read with bag()
+    menu.toml
+  assets/                # copied to the root of the output
+    css/main.css         # stylesheets are bundled, minified and fingerprinted
+  .motabhai/             # build state; not content
+  public/                # the default output directory
+</code></pre>
+<table><thead><tr><th>Directory</th><th>What it holds</th><th>Described in</th></tr></thead><tbody>
+<tr><td><code>models/</code></td><td>Page models: fields and how children behave</td><td><a href="/motabhai/models/">Models and fields</a></td></tr>
+<tr><td><code>flowblocks/</code></td><td>Flow block models</td><td><a href="/motabhai/flow-blocks/">Flow blocks</a></td></tr>
+<tr><td><code>content/</code></td><td>The pages, their translations and attachments</td><td><a href="/motabhai/content/">Content files</a></td></tr>
+<tr><td><code>templates/</code></td><td>Templates for pages, blocks, tag pages and the 404 page</td><td><a href="/motabhai/templates/">Templates</a></td></tr>
+<tr><td><code>databags/</code></td><td>TOML files read with <code>bag("name")</code></td><td><a href="/motabhai/templates/">Templates</a></td></tr>
+<tr><td><code>assets/</code></td><td>Stylesheets, scripts, images and other static files</td><td><a href="/motabhai/assets/">Assets and images</a></td></tr>
+</tbody></table>
+<p>Files and directories whose names start with a dot are ignored everywhere,
+so editor and macOS leftovers such as <code>._page.toml</code> do no harm.</p>
+<p>Build output goes to <code>public/</code> unless you pass <code>--output</code>. Build state, a
+cache of what the last build made from what, goes to <code>.motabhai/</code>. Both
+belong in <code>.gitignore</code>, and <code>motabhai new</code> adds them. The output directory
+may not be the project root, a directory above it, or a source directory
+such as <code>content/</code> or anything inside one
+(<code>motabhai::build::unsafe_output</code>), because a build removes whatever in it
+the build did not make.</p>
+<h3>Finding the project</h3>
+<p>Every command looks for <code>motabhai.toml</code> in the current directory and then
+in each parent, so you can run them from anywhere inside a project. To
+name the project instead, pass <code>-p</code>/<code>--project</code> with its directory or its
+<code>motabhai.toml</code>:</p>
+<pre style="background-color:#ffffff;">
+<span style="color:#323232;">motabhai build --project docs
+</span></pre>
+<p>An explicit directory is not searched upward. Outside any project, commands
+fail with <code>motabhai::project::not_found</code>.</p>
+<h2>motabhai.toml</h2>
+<p>The config is TOML. Only <code>[project]</code> and its <code>name</code> are required. Unknown
+tables and keys are errors (<code>motabhai::toml</code>), so a typo is reported rather
+than silently ignored, and every problem is reported with its line and
+column.</p>
+<p>A complete example:</p>
+<pre><code class="language-toml">[project]
+name = "My Site"
+url = "https://user.github.io/my-site/"
+language = "en"
+
+[css]
+browsers = ["defaults", "safari &gt;= 15"]
+minify = true
+fingerprint = true
+
+[tailwind]
+version = "4.3.5"
+input = "css/main.css"
+
+[alternatives.en]
+name = "English"
+
+[alternatives.de]
+name = "Deutsch"
+url_prefix = "/de/"
+
+[sitemap]
+enabled = true
+
+[deploy.github-pages]
+type = "github-pages"
+
+[hooks]
+after_build = ["npx pagefind --site \"$MOTABHAI_OUTPUT\""]
+</code></pre>
+<h3><code>[project]</code></h3>
+<table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>name</code></td><td>string</td><td>required</td><td>The site name, shown in templates as <code>config.name</code>. Must not be empty.</td></tr>
+<tr><td><code>url</code></td><td>string</td><td>none</td><td>The absolute <code>http</code> or <code>https</code> URL the site is published at. A trailing <code>/</code> is added if missing. It may not have a query or fragment.</td></tr>
+<tr><td><code>language</code></td><td>string</td><td><code>"en"</code></td><td>The primary language of the content, as a language tag such as <code>en</code>, <code>pt-BR</code> or <code>zh-Hant-TW</code>.</td></tr>
+</tbody></table>
+<p><code>url</code> matters in three ways:</p>
+<ul>
+<li><strong>The base path.</strong> Its path, such as <code>/my-site/</code> in
+<code>https://user.github.io/my-site/</code>, is the base path. Every link made with
+the <code>url</code> and <code>asseturl</code> filters, and every relative link in Markdown,
+starts with it, and <code>motabhai serve</code> serves the site under it. Without a
+<code>url</code> the base path is <code>/</code>.</li>
+<li><strong>Absolute links.</strong> Atom feeds and the sitemap need absolute URLs, so a
+model with a <code>[feed]</code> table on a site without a <code>url</code> is an error
+(<code>motabhai::model::feed_without_url</code>), and no <code>sitemap.xml</code> is built.</li>
+<li>Templates can read it as <code>config.url</code> and <code>config.base_path</code>.</li>
+</ul>
+<h3><code>[css]</code></h3>
+<p>How stylesheets in <code>assets/</code> are processed. See
+<a href="/motabhai/assets/">Assets and images</a>.</p>
+<table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>browsers</code></td><td>list of strings</td><td><code>["defaults"]</code></td><td><a href="https://browsersl.ist">Browserslist</a> queries naming the browsers to support. Vendor prefixes are added, and newer syntax such as nesting is rewritten, for exactly these. The list must not be empty.</td></tr>
+<tr><td><code>minify</code></td><td>boolean</td><td><code>true</code></td><td>Whether stylesheets are minified.</td></tr>
+<tr><td><code>fingerprint</code></td><td>boolean</td><td><code>true</code></td><td>Whether built stylesheets get a hash of their content in their file name, such as <code>css/main.3f2a9c1b.css</code>.</td></tr>
+</tbody></table>
+<h3><code>[tailwind]</code></h3>
+<p>Present only for sites that use Tailwind CSS. See
+<a href="/motabhai/assets/">Assets and images</a>.</p>
+<table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>version</code></td><td>string</td><td>required</td><td>The pinned Tailwind CSS version, an exact 4.x version such as <code>"4.3.5"</code>. Ranges, <code>latest</code> and version 3 are refused.</td></tr>
+<tr><td><code>input</code></td><td>string</td><td><code>"css/main.css"</code></td><td>The stylesheet Tailwind compiles, as a <code>.css</code> path inside <code>assets/</code>.</td></tr>
+</tbody></table>
+<h3><code>[alternatives.&lt;code&gt;]</code></h3>
+<p>One table per language of the content. The table name is the language tag.
+See <a href="/motabhai/translations/">Translations</a>.</p>
+<table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>name</code></td><td>string</td><td>the code</td><td>The language's name, for a language switcher, such as <code>"Deutsch"</code>.</td></tr>
+<tr><td><code>url_prefix</code></td><td>string</td><td><code>/</code> for the primary language, <code>/&lt;code&gt;/</code> otherwise</td><td>The URL path the language is served under. It starts and ends with <code>/</code>. Two languages cannot share one.</td></tr>
+</tbody></table>
+<p>The primary language is <code>project.language</code>. It may have a table too, to
+give it a name or move it under a prefix.</p>
+<h3><code>[sitemap]</code></h3>
+<table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>enabled</code></td><td>boolean</td><td><code>true</code></td><td>Whether to build <code>sitemap.xml</code>. It is only built for a site with a <code>project.url</code>.</td></tr>
+</tbody></table>
+<h3><code>[deploy.&lt;name&gt;]</code></h3>
+<p>One table per place the site is published to, with a <code>type</code> of
+<code>github-pages</code>, <code>rsync</code> or <code>s3</code> and that type's settings. They are
+described in <a href="/motabhai/deploy/">Deploying</a>.</p>
+<h3><code>[hooks]</code></h3>
+<p><code>before_build</code> and <code>after_build</code>, lists of shell commands run around
+<code>motabhai build</code> and <code>motabhai deploy</code>. See <a href="/motabhai/hooks/">Build hooks</a>.</p>
+
+</article>
+
+      <nav class="pager" aria-label="Previous and next page">
+        <a class="prev" href="/motabhai/quickstart/"><small>Previous</small>Quickstart</a>
+        <a class="next" href="/motabhai/models/"><small>Next</small>Models and fields</a>
+      </nav>
+
+      <footer class="site-footer">
+        <p>
+          This site is built with motabhai itself.
+          <a href="https://github.com/gamesbrainiac/motabhai/blob/main/docs/content/configuration/index.md">Edit this page on GitHub</a>.
+        </p>
+      </footer>
+    </main>
+
+    <nav id="pages" class="sidebar" aria-label="Documentation">
+      <h2>Getting started</h2>
+      <ul>
+        <li><a href="/motabhai/">Introduction</a></li>
+        <li><a href="/motabhai/installation/">Installation</a></li>
+        <li><a href="/motabhai/quickstart/">Quickstart</a></li>
+      </ul>
+      <h2>Guide</h2>
+      <ul>
+        <li><a href="/motabhai/configuration/" aria-current="page">Project layout and config</a></li>
+        <li><a href="/motabhai/models/">Models and fields</a></li>
+        <li><a href="/motabhai/content/">Content files</a></li>
+        <li><a href="/motabhai/templates/">Templates</a></li>
+        <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
+        <li><a href="/motabhai/translations/">Translations</a></li>
+        <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
+        <li><a href="/motabhai/assets/">Assets and images</a></li>
+        <li><a href="/motabhai/dev-server/">Dev server and admin</a></li>
+      </ul>
+      <h2>Publishing</h2>
+      <ul>
+        <li><a href="/motabhai/deploy/">Deploying</a></li>
+        <li><a href="/motabhai/hooks/">Build hooks</a></li>
+      </ul>
+      <h2>Reference</h2>
+      <ul>
+        <li><a href="/motabhai/cli/">Command line</a></li>
+      </ul>
+    </nav>
+  </div>
+</body>
+</html>

@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>motabhai: Introduction</title>
+  <meta name="description" content="A static CMS in the spirit of Lektor, written in Rust: a build engine, a dev server and a browser-based admin UI in one binary.">
+  <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/motabhai/css/main.2bc88400.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to the content</a>
+  <header class="site-header">
+    <a class="brand" href="/motabhai/">
+      <img src="/motabhai/images/mascot.svg" alt="" width="36" height="36">
+      <span>motabhai</span>
+    </a>
+    <nav class="top-links" aria-label="Project">
+      <a href="#pages" class="menu-link">Contents</a>
+      <a href="https://github.com/gamesbrainiac/motabhai">GitHub</a>
+      <a href="https://github.com/gamesbrainiac/motabhai/releases">Releases</a>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <main id="content" class="content">
+      
+<article class="prose">
+  <div class="hero">
+    <img src="/motabhai/images/mascot.svg" alt="Motabhai, a chubby, smiling big brother in a kurta who waves and holds a letter in front of him" width="160" height="160">
+    <div>
+      <h1>motabhai</h1>
+      <p class="lead">A static CMS in the spirit of Lektor, written in Rust: a build engine, a dev server and a browser-based admin UI in one binary.</p>
+    </div>
+  </div>
+  <p>motabhai builds websites from a directory of plain files: TOML models that
+describe your pages, Markdown content with TOML front matter, and
+<a href="https://github.com/mitsuhiko/minijinja">Jinja2-style</a> templates. The
+result is a folder of static HTML you can host anywhere.</p>
+<p>It borrows its ideas from <a href="https://www.getlektor.com/">Lektor</a> but not its
+file formats, so Lektor sites do not run on it unchanged.</p>
+<h2>One binary</h2>
+<p>Everything ships in a single executable. There is no runtime to install, no
+<code>node_modules</code> and no plugin packages to keep in step:</p>
+<ul>
+<li><code>motabhai build</code> renders the site, redoing only what changed since the
+last build.</li>
+<li><code>motabhai serve</code> runs a dev server that rebuilds on every change, reloads
+the browser and shows build errors over the page.</li>
+<li>The same dev server hosts an <strong>admin UI</strong> at <code>/admin/</code>, with edit forms
+generated from your models, so pages can be written and rearranged in
+the browser.</li>
+<li><code>motabhai deploy</code> builds the site and publishes it to GitHub Pages, a
+server over rsync, or S3-compatible storage.</li>
+</ul>
+<h2>What it does</h2>
+<ul>
+<li><strong>Models and content.</strong> Each page has a model, a TOML file listing its
+fields and their types. Content lives in one directory per page, as an
+<code>index.md</code> file. Other files in that directory are the page's
+attachments.</li>
+<li><strong>Templates and queries.</strong> Templates see the page as <code>this</code>, the whole
+site as <code>site</code>, the config as <code>config</code> and data files through <code>bag()</code>.
+Queries chain, as in
+<code>this.children.filter(tags__contains="rust").order_by("-pub_date").limit(5)</code>.</li>
+<li><strong>Markdown</strong> with tables, footnotes, task lists and highlighted code.
+Relative links resolve to the right URLs.</li>
+<li><strong>Base paths.</strong> A site served from a subdirectory, such as a GitHub Pages
+project site at <code>https://user.github.io/repo/</code>, links correctly, because
+the base path comes from the configured <code>url</code>. This site is one.</li>
+<li><strong>Incremental builds.</strong> Every output records the inputs it read, so the
+next build redoes only what is affected and removes what is gone. The
+result always matches a clean build.</li>
+<li><strong>Stylesheets.</strong> <a href="https://lightningcss.dev">Lightning CSS</a> is built in: it
+bundles <code>@import</code>s, adds vendor prefixes, rewrites newer syntax for the
+browsers you name, minifies, and fingerprints the file name.
+<a href="https://tailwindcss.com">Tailwind CSS</a> is an opt-in.</li>
+<li><strong>Images.</strong> Image attachments expose their size, format and EXIF data,
+and <code>thumbnail()</code> makes resized copies during the build.</li>
+<li><strong>Flow blocks</strong>, <strong>translations</strong>, <strong>pagination</strong>, <strong>tag pages</strong>, <strong>Atom
+feeds</strong>, a <strong>sitemap</strong>, a <strong>404 page</strong>, date-based URLs and redirects.</li>
+<li><strong>Errors you can act on.</strong> Every error has a code such as
+<code>motabhai::content::unknown_field</code>, names its file, line and column, and
+shows the source around it. A build reports all of them at once.</li>
+</ul>
+<h2>Where to go next</h2>
+<ul>
+<li><a href="/motabhai/installation/">Install motabhai</a>, then follow the
+<a href="/motabhai/quickstart/">quickstart</a> to make and preview a site.</li>
+<li><a href="/motabhai/configuration/">Project layout and configuration</a> describes the files of
+a site, and the guide pages after it go through each part in turn.</li>
+<li><a href="/motabhai/deploy/">Deploying</a> covers publishing, and the
+<a href="/motabhai/cli/">command-line reference</a> lists every command and option.</li>
+</ul>
+<blockquote>
+<p>motabhai is young. Version 0.1.0 is its first release, and file formats
+may still change between releases.</p>
+</blockquote>
+
+</article>
+
+      <nav class="pager" aria-label="Previous and next page">
+        <a class="next" href="/motabhai/installation/"><small>Next</small>Installation</a>
+      </nav>
+
+      <footer class="site-footer">
+        <p>
+          This site is built with motabhai itself.
+          <a href="https://github.com/gamesbrainiac/motabhai/blob/main/docs/content/index.md">Edit this page on GitHub</a>.
+        </p>
+      </footer>
+    </main>
+
+    <nav id="pages" class="sidebar" aria-label="Documentation">
+      <h2>Getting started</h2>
+      <ul>
+        <li><a href="/motabhai/" aria-current="page">Introduction</a></li>
+        <li><a href="/motabhai/installation/">Installation</a></li>
+        <li><a href="/motabhai/quickstart/">Quickstart</a></li>
+      </ul>
+      <h2>Guide</h2>
+      <ul>
+        <li><a href="/motabhai/configuration/">Project layout and config</a></li>
+        <li><a href="/motabhai/models/">Models and fields</a></li>
+        <li><a href="/motabhai/content/">Content files</a></li>
+        <li><a href="/motabhai/templates/">Templates</a></li>
+        <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
+        <li><a href="/motabhai/translations/">Translations</a></li>
+        <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
+        <li><a href="/motabhai/assets/">Assets and images</a></li>
+        <li><a href="/motabhai/dev-server/">Dev server and admin</a></li>
+      </ul>
+      <h2>Publishing</h2>
+      <ul>
+        <li><a href="/motabhai/deploy/">Deploying</a></li>
+        <li><a href="/motabhai/hooks/">Build hooks</a></li>
+      </ul>
+      <h2>Reference</h2>
+      <ul>
+        <li><a href="/motabhai/cli/">Command line</a></li>
+      </ul>
+    </nav>
+  </div>
+</body>
+</html>

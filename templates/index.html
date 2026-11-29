@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Templates · motabhai docs</title>
+  <meta name="description" content="Templates are MiniJinja, with Jinja2 syntax. They see the page as this, the site as site, the config as config, and data files through bag().">
+  <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/motabhai/css/main.2bc88400.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to the content</a>
+  <header class="site-header">
+    <a class="brand" href="/motabhai/">
+      <img src="/motabhai/images/mascot.svg" alt="" width="36" height="36">
+      <span>motabhai</span>
+    </a>
+    <nav class="top-links" aria-label="Project">
+      <a href="#pages" class="menu-link">Contents</a>
+      <a href="https://github.com/gamesbrainiac/motabhai">GitHub</a>
+      <a href="https://github.com/gamesbrainiac/motabhai/releases">Releases</a>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <main id="content" class="content">
+      
+<article class="prose">
+  <h1>Templates</h1>
+  <p class="lead">Templates are MiniJinja, with Jinja2 syntax. They see the page as this, the site as site, the config as config, and data files through bag().</p>
+  <p>Templates live in <code>templates/</code> and use
+<a href="https://github.com/mitsuhiko/minijinja">MiniJinja</a>, a Rust implementation
+of Jinja2. Everything in the
+<a href="https://docs.rs/minijinja/latest/minijinja/syntax/index.html">MiniJinja syntax documentation</a>
+works: <code>{% extends %}</code>, <code>{% block %}</code>, <code>{% include %}</code>, <code>{% macro %}</code>,
+<code>{% for %}</code> with <code>{% else %}</code>, <code>{% set %}</code>, and the built-in filters and
+tests such as <code>join</code>, <code>length</code>, <code>default</code>, <code>selectattr</code>, <code>first</code> and
+<code>is defined</code>.</p>
+<h2>Which template a page uses</h2>
+<p>Every page that is built is rendered to <code>&lt;URL&gt;index.html</code>: the page <code>/about</code>
+becomes <code>about/index.html</code>. Its template is, in order:</p>
+<ol>
+<li>the page's <code>_template</code>, if set;</li>
+<li>the model's <code>[model] template</code>, if set;</li>
+<li><code>&lt;model id&gt;.html</code>, such as <code>blog-post.html</code>.</li>
+</ol>
+<p>A missing template is <code>motabhai::template::not_found</code>, reported on the
+page. Templates can be in subdirectories and are named by their path in
+<code>templates/</code>, as in <code>{% include "partials/footer.html" %}</code>.</p>
+<pre><code class="language-jinja">{# templates/layout.html #}
+&lt;!doctype html&gt;
+&lt;html lang="{{ config.language }}"&gt;
+&lt;head&gt;
+  &lt;title&gt;{% block title %}{{ this.title }}{% endblock %} · {{ config.name }}&lt;/title&gt;
+  &lt;link rel="stylesheet" href="{{ '/css/main.css'|asseturl }}"&gt;
+&lt;/head&gt;
+&lt;body&gt;
+  {% block body %}{% endblock %}
+&lt;/body&gt;
+&lt;/html&gt;
+</code></pre>
+<pre><code class="language-jinja">{# templates/page.html #}
+{% extends "layout.html" %}
+{% block body %}
+&lt;h1&gt;{{ this.title }}&lt;/h1&gt;
+{{ this.body }}
+{% endblock %}
+</code></pre>
+<p>Other templates have special roles: flow block templates, which default to
+<code>blocks/&lt;block id&gt;.html</code> (<a href="/motabhai/flow-blocks/">Flow blocks</a>); the tag page
+template, <code>tag.html</code> by default; and <code>404.html</code>
+(<a href="/motabhai/listings/">Listings, feeds and URLs</a>).</p>
+<h2>Escaping and undefined values</h2>
+<p>Output of templates whose names end in <code>.html</code>, <code>.htm</code> or <code>.xml</code> is
+HTML-escaped: <code>Fish &amp; &lt;Chips&gt;</code> prints as <code>Fish &amp;amp; &amp;lt;Chips&amp;gt;</code>.
+Values that are already HTML are not escaped: <code>markdown</code> and <code>html</code> fields,
+flow fields and the <code>markdown</code> filter's output. A template with another
+extension, such as <code>page.txt</code>, is not escaped at all.</p>
+<p>Using anything undefined is an error rather than an empty string:
+<code>{{ this.titel }}</code> for a field the model does not declare is
+<code>motabhai::template::undefined</code>, with the template's line and column. A
+declared field that the page leaves out is <code>none</code>, which prints as
+nothing, so <code>{% if this.summary %}</code> is the way to test for one. Use
+<code>is defined</code> to test a name without failing.</p>
+<p>Template errors are reported once per template, however many pages use
+it, and errors in different templates are reported together.</p>
+<h2>Globals</h2>
+<table><thead><tr><th>Name</th><th>What it is</th></tr></thead><tbody>
+<tr><td><code>this</code></td><td>The page being rendered.</td></tr>
+<tr><td><code>site</code></td><td>The whole site: <code>site.root</code>, <code>site.get()</code> and <code>site.query()</code>.</td></tr>
+<tr><td><code>config</code></td><td>Values from <code>motabhai.toml</code>.</td></tr>
+<tr><td><code>bag(name, ...)</code></td><td>A function reading the TOML files in <code>databags/</code>.</td></tr>
+<tr><td><code>tag</code></td><td>On tag pages only: the tag being shown.</td></tr>
+<tr><td><code>record</code></td><td>In flow block templates only: the page the block belongs to (<code>this</code> is the block).</td></tr>
+</tbody></table>
+<h3><code>this</code>: pages</h3>
+<p>A page reads its fields as attributes: <code>this.title</code>, <code>this.pub_date</code>. It
+also has:</p>
+<table><thead><tr><th>Attribute</th><th>Value</th></tr></thead><tbody>
+<tr><td>any field</td><td>The field's value; see the type table in <a href="/motabhai/models/">Models and field types</a>.</td></tr>
+<tr><td><code>_id</code>, <code>_path</code>, <code>_alt</code>, <code>_model</code>, <code>_template</code>, <code>_slug</code>, <code>_hidden</code>, <code>_discoverable</code></td><td>The system fields.</td></tr>
+<tr><td><code>url_path</code></td><td>The page's URL path without the base path, such as <code>/blog/first-post/</code>. Use the <code>url</code> filter for links.</td></tr>
+<tr><td><code>parent</code></td><td>The parent page; <code>none</code> for the root.</td></tr>
+<tr><td><code>children</code></td><td>A query of the children; see below.</td></tr>
+<tr><td><code>prev</code>, <code>next</code></td><td>The previous and next sibling in the parent's default order, or <code>none</code>. Pages left out of that listing have neither.</td></tr>
+<tr><td><code>attachments</code></td><td>The page's attachments, in name order.</td></tr>
+<tr><td><code>alternatives</code></td><td>The page in each language, for a language switcher; see <a href="/motabhai/translations/">Translations</a>.</td></tr>
+<tr><td><code>pagination</code></td><td>On paginated pages only; see <a href="/motabhai/listings/">Listings, feeds and URLs</a>.</td></tr>
+<tr><td><code>tag_pages</code></td><td>The tag pages of a model with <code>[tags]</code>.</td></tr>
+<tr><td><code>tag_page(tag)</code></td><td>One tag page, as in <code>this.parent.tag_page("rust")</code>.</td></tr>
+</tbody></table>
+<p>A page prints as its content path, and two pages compare equal when they
+are the same page, so <code>{% if page == this %}</code> marks the current page in a
+menu.</p>
+<pre><code class="language-jinja">&lt;nav&gt;
+  {% if this.next %}&lt;a href="{{ this.next|url }}"&gt;← {{ this.next.title }}&lt;/a&gt;{% endif %}
+  {% if this.prev %}&lt;a href="{{ this.prev|url }}"&gt;{{ this.prev.title }} →&lt;/a&gt;{% endif %}
+&lt;/nav&gt;
+</code></pre>
+<h3>Attachments</h3>
+<p>Each item of <code>this.attachments</code> has:</p>
+<table><thead><tr><th>Attribute</th><th>Value</th></tr></thead><tbody>
+<tr><td><code>id</code></td><td>The file name, such as <code>hero.jpg</code>.</td></tr>
+<tr><td><code>path</code></td><td>The content path, such as <code>/blog/first-post/hero.jpg</code>.</td></tr>
+<tr><td><code>url_path</code></td><td>The URL path without the base path.</td></tr>
+<tr><td><code>record</code></td><td>The page it belongs to.</td></tr>
+<tr><td><code>width</code>, <code>height</code>, <code>format</code>, <code>exif</code></td><td>For images; <code>none</code> otherwise.</td></tr>
+<tr><td><code>thumbnail(width, height, mode)</code></td><td>A resized copy of an image.</td></tr>
+</tbody></table>
+<p>Images are described in <a href="/motabhai/assets/">Assets and images</a>.</p>
+<h3><code>site</code></h3>
+<table><thead><tr><th>Use</th><th>Result</th></tr></thead><tbody>
+<tr><td><code>site.root</code></td><td>The root page.</td></tr>
+<tr><td><code>site.get("/blog/first-post")</code></td><td>The page at that content path, or <code>none</code>. Hidden pages are found too. A trailing <code>/</code> or missing leading <code>/</code> is fine.</td></tr>
+<tr><td><code>site.get("/about", "de")</code></td><td>The page in another language.</td></tr>
+<tr><td><code>site.query("/blog")</code></td><td>A query of that page's children, like <code>site.get("/blog").children</code>.</td></tr>
+</tbody></table>
+<p>All of them work in the language of the page being rendered.</p>
+<h3><code>config</code></h3>
+<table><thead><tr><th>Attribute</th><th>Value</th></tr></thead><tbody>
+<tr><td><code>config.name</code></td><td><code>project.name</code>.</td></tr>
+<tr><td><code>config.url</code></td><td><code>project.url</code>, always ending in <code>/</code>, or <code>none</code>.</td></tr>
+<tr><td><code>config.language</code></td><td>The primary language, <code>project.language</code>.</td></tr>
+<tr><td><code>config.base_path</code></td><td>The base path, such as <code>/repo/</code>, or <code>/</code>.</td></tr>
+<tr><td><code>config.alternatives</code></td><td>Every language, primary first, each with <code>code</code>, <code>name</code>, <code>url_prefix</code> and <code>primary</code>.</td></tr>
+</tbody></table>
+<h3><code>bag()</code>: databags</h3>
+<p>A databag is a TOML file in <code>databags/</code>. <code>bag("menu")</code> returns all of
+<code>databags/menu.toml</code>:</p>
+<pre><code class="language-toml"># databags/menu.toml
+[[items]]
+label = "Home"
+path = "/"
+
+[[items]]
+label = "Blog"
+path = "/blog"
+</code></pre>
+<pre><code class="language-jinja">{% for item in bag("menu").items %}
+&lt;a href="{{ item.path|url }}"&gt;{{ item.label }}&lt;/a&gt;
+{% endfor %}
+</code></pre>
+<p>A dotted name, or more arguments, looks inside the file. Numbers index
+lists, and a key that is not there is <code>none</code> rather than an error:</p>
+<pre><code class="language-jinja">{{ bag("menu.items.0.label") }}       {# Home #}
+{{ bag("menu", "items", 1, "path") }}  {# /blog #}
+</code></pre>
+<p>An unknown databag is <code>motabhai::template::unknown_databag</code>. A page that
+reads any part of a databag is rebuilt when the file changes.</p>
+<h2>Filters</h2>
+<table><thead><tr><th>Filter</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>url</code></td><td>Makes a link that works under the base path.</td></tr>
+<tr><td><code>asseturl</code></td><td>Links to a file in <code>assets/</code>, by its fingerprinted name if it has one.</td></tr>
+<tr><td><code>markdown</code></td><td>Renders a string as Markdown, resolving links against the page being rendered.</td></tr>
+<tr><td><code>dateformat(format)</code></td><td>Formats a date or date-time with a <a href="https://docs.rs/jiff/latest/jiff/fmt/strtime/index.html">strftime</a> format. The default format is <code>%Y-%m-%d</code>.</td></tr>
+</tbody></table>
+<h3><code>url</code></h3>
+<p><code>url</code> takes a page, an attachment, a thumbnail, a tag page, a page of a
+paginated list, an entry of <code>this.alternatives</code>, or a string, and returns
+a link under the base path. On a site whose <code>url</code> is
+<code>https://user.github.io/repo/</code>, rendering <code>/about</code> (served at
+<code>/about-us/</code>):</p>
+<table><thead><tr><th>Expression</th><th>Result</th></tr></thead><tbody>
+<tr><td><code>this|url</code></td><td><code>/repo/about-us/</code></td></tr>
+<tr><td><code>site.root|url</code></td><td><code>/repo/</code></td></tr>
+<tr><td><code>"/about"|url</code></td><td><code>/repo/about-us/</code>: a content path links to the page</td></tr>
+<tr><td><code>"/about?x=1#team"|url</code></td><td><code>/repo/about-us/?x=1#team</code></td></tr>
+<tr><td><code>"/blog/feed.xml"|url</code></td><td><code>/repo/blog/feed.xml</code></td></tr>
+<tr><td><code>"photo.jpg"|url</code></td><td><code>/repo/about-us/photo.jpg</code>: relative to the page</td></tr>
+<tr><td><code>"../"|url</code></td><td><code>/repo/</code></td></tr>
+<tr><td><code>"https://example.com/x"|url</code></td><td>unchanged, as are <code>//host/...</code>, <code>#top</code> and <code>mailto:</code> links</td></tr>
+</tbody></table>
+<p>Anything else, such as a number, is <code>motabhai::template::invalid_url</code>.</p>
+<h3><code>asseturl</code></h3>
+<pre><code class="language-jinja">&lt;link rel="stylesheet" href="{{ '/css/main.css'|asseturl }}"&gt;
+{# /repo/css/main.3f2a9c1b.css #}
+</code></pre>
+<p>The path is relative to <code>assets/</code>, with or without a leading <code>/</code>. A file
+that does not exist, or a stylesheet partial whose name starts with <code>_</code>, is
+<code>motabhai::template::missing_asset</code>.</p>
+<h3><code>markdown</code></h3>
+<pre><code class="language-jinja">{{ this.summary|markdown }}
+</code></pre>
+<h3><code>dateformat</code></h3>
+<p>Dates print as ISO 8601 text, such as <code>2026-11-29</code> or
+<code>2026-11-29T08:30:00+01:00</code>. <code>dateformat</code> formats them, and also accepts
+ISO 8601 strings:</p>
+<pre><code class="language-jinja">{{ this.pub_date|dateformat("%d %B %Y") }}   {# 29 November 2026 #}
+{{ this.pub_date|dateformat("%B %-d, %Y") }} {# November 29, 2026 #}
+{{ this.updated|dateformat("%H:%M %z") }}    {# 08:30 +0100 #}
+</code></pre>
+<p>Something that is not a date, or a format the value cannot fill (such as
+<code>%z</code> for a date-time without an offset), is
+<code>motabhai::template::invalid_date</code>. There is no time zone database, so
+date-times print in the offset they were written with.</p>
+<h2>Queries</h2>
+<p><code>this.children</code> and <code>site.query(path)</code> are queries. A query does nothing
+until a template iterates it or asks for a result, so chaining is cheap:</p>
+<pre><code class="language-jinja">{% for post in this.children.filter(tags__contains="rust").order_by("-pub_date").limit(5) %}
+  &lt;a href="{{ post|url }}"&gt;{{ post.title }}&lt;/a&gt;
+{% else %}
+  &lt;p&gt;No posts yet.&lt;/p&gt;
+{% endfor %}
+</code></pre>
+<p>By default a query lists the children in the parent model's
+<code>children.order_by</code> order (else by <code>_id</code>), leaving out hidden and
+undiscoverable pages.</p>
+<table><thead><tr><th>Method</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>filter(field=value, ...)</code></td><td>Keeps pages matching every condition. Calls chain, and each adds conditions.</td></tr>
+<tr><td><code>order_by("field", "-other", ...)</code></td><td>Replaces the order. A leading <code>-</code> sorts descending. Pages without the field sort first.</td></tr>
+<tr><td><code>limit(n)</code></td><td>At most <code>n</code> pages.</td></tr>
+<tr><td><code>offset(n)</code></td><td>Skips the first <code>n</code> pages.</td></tr>
+<tr><td><code>include_hidden()</code></td><td>Includes hidden pages. <code>include_hidden(false)</code> turns it off again.</td></tr>
+<tr><td><code>include_undiscoverable()</code></td><td>Includes undiscoverable pages, likewise.</td></tr>
+<tr><td><code>first()</code></td><td>The first page, or <code>none</code>.</td></tr>
+<tr><td><code>count()</code></td><td>The number of pages.</td></tr>
+<tr><td><code>all()</code></td><td>The pages as a list.</td></tr>
+</tbody></table>
+<p>A query is also iterable, works with <code>|length</code>, and is false when empty.</p>
+<h3>Filter conditions</h3>
+<p>A condition is a keyword argument: <code>field=value</code> for equality, or
+<code>field__op=value</code> with one of these operators:</p>
+<table><thead><tr><th>Operator</th><th>Matches when the field</th></tr></thead><tbody>
+<tr><td><code>field=value</code></td><td>equals the value</td></tr>
+<tr><td><code>field__ne=value</code></td><td>differs from it; a page without the field always differs</td></tr>
+<tr><td><code>field__lt</code>, <code>field__le</code>, <code>field__gt</code>, <code>field__ge</code></td><td>is less than, at most, greater than, at least the value</td></tr>
+<tr><td><code>field__contains=value</code></td><td>is a list holding the value, or text containing it</td></tr>
+</tbody></table>
+<pre><code class="language-jinja">this.children.filter(featured=true)
+this.children.filter(pub_date__ge="2026-01-01", tags__contains="rust")
+this.children.filter(_model="blog-post")
+</code></pre>
+<p>Dates are compared with ISO 8601 text, such as <code>"2026-02-15"</code>. System
+fields work too. Values can be text, numbers, booleans or lists of text.
+An unknown operator, a positional argument or any other malformed query is
+<code>motabhai::template::invalid_query</code>.</p>
+<h2>Incremental builds and templates</h2>
+<p>Every page records what it read while rendering: its page, every template
+it extended or included, every other page, query, databag, asset link and
+config value it used. The next build re-renders only the pages whose inputs
+changed. Queries are recorded with their results, so a listing is redone
+when a page is added to it or removed from it, not when an unrelated page
+changes. Nothing in a template needs to declare this.</p>
+
+</article>
+
+      <nav class="pager" aria-label="Previous and next page">
+        <a class="prev" href="/motabhai/content/"><small>Previous</small>Content files</a>
+        <a class="next" href="/motabhai/flow-blocks/"><small>Next</small>Flow blocks</a>
+      </nav>
+
+      <footer class="site-footer">
+        <p>
+          This site is built with motabhai itself.
+          <a href="https://github.com/gamesbrainiac/motabhai/blob/main/docs/content/templates/index.md">Edit this page on GitHub</a>.
+        </p>
+      </footer>
+    </main>
+
+    <nav id="pages" class="sidebar" aria-label="Documentation">
+      <h2>Getting started</h2>
+      <ul>
+        <li><a href="/motabhai/">Introduction</a></li>
+        <li><a href="/motabhai/installation/">Installation</a></li>
+        <li><a href="/motabhai/quickstart/">Quickstart</a></li>
+      </ul>
+      <h2>Guide</h2>
+      <ul>
+        <li><a href="/motabhai/configuration/">Project layout and config</a></li>
+        <li><a href="/motabhai/models/">Models and fields</a></li>
+        <li><a href="/motabhai/content/">Content files</a></li>
+        <li><a href="/motabhai/templates/" aria-current="page">Templates</a></li>
+        <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
+        <li><a href="/motabhai/translations/">Translations</a></li>
+        <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
+        <li><a href="/motabhai/assets/">Assets and images</a></li>
+        <li><a href="/motabhai/dev-server/">Dev server and admin</a></li>
+      </ul>
+      <h2>Publishing</h2>
+      <ul>
+        <li><a href="/motabhai/deploy/">Deploying</a></li>
+        <li><a href="/motabhai/hooks/">Build hooks</a></li>
+      </ul>
+      <h2>Reference</h2>
+      <ul>
+        <li><a href="/motabhai/cli/">Command line</a></li>
+      </ul>
+    </nav>
+  </div>
+</body>
+</html>

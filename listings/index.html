@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Listings, feeds and URLs · motabhai docs</title>
+  <meta name="description" content="Pagination, tag pages and Atom feeds come from tables on a model. A site with a URL gets a sitemap; templates/404.html becomes 404.html. Slug formats and redirects shape URLs.">
+  <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/motabhai/css/main.2bc88400.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to the content</a>
+  <header class="site-header">
+    <a class="brand" href="/motabhai/">
+      <img src="/motabhai/images/mascot.svg" alt="" width="36" height="36">
+      <span>motabhai</span>
+    </a>
+    <nav class="top-links" aria-label="Project">
+      <a href="#pages" class="menu-link">Contents</a>
+      <a href="https://github.com/gamesbrainiac/motabhai">GitHub</a>
+      <a href="https://github.com/gamesbrainiac/motabhai/releases">Releases</a>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <main id="content" class="content">
+      
+<article class="prose">
+  <h1>Listings, feeds and URLs</h1>
+  <p class="lead">Pagination, tag pages and Atom feeds come from tables on a model. A site with a URL gets a sitemap; templates/404.html becomes 404.html. Slug formats and redirects shape URLs.</p>
+  <p>The examples on this page use a blog: a page <code>/blog</code> with the model <code>blog</code>,
+whose children are posts.</p>
+<pre><code class="language-toml"># models/blog.toml
+[children]
+model = "post"
+order_by = ["-pub_date"]
+
+[pagination]
+per_page = 10
+
+[tags]
+field = "tags"
+
+[feed]
+limit = 20
+
+[fields.title]
+type = "string"
+</code></pre>
+<pre><code class="language-toml"># models/post.toml
+[fields.title]
+type = "string"
+
+[fields.pub_date]
+type = "date"
+
+[fields.tags]
+type = "strings"
+default = []
+
+[fields.body]
+type = "markdown"
+body = true
+</code></pre>
+<h2>Pagination</h2>
+<p>A model with a <code>[pagination]</code> table lists its children over several pages.</p>
+<table><thead><tr><th>Key</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>per_page</code></td><td><code>10</code></td><td>How many children each page lists. At least 1 (<code>motabhai::model::invalid_count</code>).</td></tr>
+<tr><td><code>url_suffix</code></td><td><code>"page"</code></td><td>The URL segment before the page number (<code>motabhai::model::invalid_url_segment</code> if it is not one clean segment).</td></tr>
+</tbody></table>
+<p>Page 1 is the page itself, <code>/blog/</code>. Page 2 and on are at
+<code>/blog/page/2/</code>, <code>/blog/page/3/</code> and so on, all rendered with the page's
+template. A page with no children still has page 1. Pages appear and
+disappear as children come and go.</p>
+<p>On these pages <code>this.pagination</code> has:</p>
+<table><thead><tr><th>Attribute</th><th>Value</th></tr></thead><tbody>
+<tr><td><code>page</code></td><td>This page's number, from 1.</td></tr>
+<tr><td><code>pages</code></td><td>How many pages there are.</td></tr>
+<tr><td><code>per_page</code></td><td>The <code>per_page</code> setting.</td></tr>
+<tr><td><code>total</code></td><td>How many children there are in all.</td></tr>
+<tr><td><code>items</code></td><td>This page's children, as a query.</td></tr>
+<tr><td><code>prev</code>, <code>next</code></td><td>The previous and next page, each with <code>page</code> and <code>url_path</code>, or <code>none</code> at the ends.</td></tr>
+</tbody></table>
+<p><code>this.pagination</code> is undefined on pages whose model has no
+<code>[pagination]</code>.</p>
+<pre><code class="language-jinja">{% for post in this.pagination.items %}
+  &lt;h2&gt;&lt;a href="{{ post|url }}"&gt;{{ post.title }}&lt;/a&gt;&lt;/h2&gt;
+{% endfor %}
+
+&lt;nav&gt;
+  {% if this.pagination.prev %}&lt;a href="{{ this.pagination.prev|url }}"&gt;Newer&lt;/a&gt;{% endif %}
+  Page {{ this.pagination.page }} of {{ this.pagination.pages }}
+  {% if this.pagination.next %}&lt;a href="{{ this.pagination.next|url }}"&gt;Older&lt;/a&gt;{% endif %}
+&lt;/nav&gt;
+</code></pre>
+<p>Relative links on page <code>n</code> resolve against that page's URL. There is no
+list of every page for numbered navigation yet; build one from <code>pages</code> if
+you need it.</p>
+<h2>Tag pages</h2>
+<p>A model with a <code>[tags]</code> table gets a page for each tag its children use.</p>
+<table><thead><tr><th>Key</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>field</code></td><td><code>"tags"</code></td><td>The children's field holding their tags: a <code>strings</code> or <code>checkboxes</code> field.</td></tr>
+<tr><td><code>template</code></td><td><code>"tag.html"</code></td><td>The template of each tag page.</td></tr>
+<tr><td><code>url_suffix</code></td><td><code>"tag"</code></td><td>The URL segment before the tag.</td></tr>
+</tbody></table>
+<p>Each tag page is at <code>&lt;page URL&gt;&lt;url_suffix&gt;/&lt;tag&gt;/</code>, with the tag made into
+a slug: the tag <code>Static Sites</code> of <code>/blog</code> is at <code>/blog/tag/static-sites/</code>.
+Only children that the default <code>children</code> query lists count, so hidden and
+undiscoverable posts add no tags. A tag no child has any more loses its
+page.</p>
+<p>In the tag template, <code>this</code> is the parent page (the blog), and <code>tag</code> has
+<code>name</code>, <code>url_path</code> and <code>items</code>, a query of the children with the tag:</p>
+<pre><code class="language-jinja">{# templates/tag.html #}
+{% extends "layout.html" %}
+{% block body %}
+&lt;h1&gt;Posts tagged “{{ tag.name }}”&lt;/h1&gt;
+{% for post in tag.items %}
+  &lt;a href="{{ post|url }}"&gt;{{ post.title }}&lt;/a&gt;
+{% endfor %}
+{% endblock %}
+</code></pre>
+<p>The parent lists its tags as <code>this.tag_pages</code>, sorted alphabetically
+ignoring case, and <code>tag_page("rust")</code> finds one. <code>url</code> links to either:</p>
+<pre><code class="language-jinja">{# on the blog #}
+{% for tag in this.tag_pages %}&lt;a href="{{ tag|url }}"&gt;{{ tag.name }}&lt;/a&gt;{% endfor %}
+
+{# on a post #}
+{% for tag in this.tags %}&lt;a href="{{ this.parent.tag_page(tag)|url }}"&gt;{{ tag }}&lt;/a&gt;{% endfor %}
+</code></pre>
+<p>Calling <code>tag_page</code> on a page whose model has no <code>[tags]</code> is
+<code>motabhai::template::no_tag_pages</code>. Tag pages are not paginated, and two
+tags that make the same slug, such as <code>Rust</code> and <code>rust</code>, collide as
+<code>motabhai::build::output_conflict</code>.</p>
+<h2>Atom feeds</h2>
+<p>A model with a <code>[feed]</code> table gets an Atom feed of its children, written by
+motabhai rather than a template.</p>
+<table><thead><tr><th>Key</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>filename</code></td><td><code>"feed.xml"</code></td><td>The file name, beside the page: <code>/blog/feed.xml</code>.</td></tr>
+<tr><td><code>title</code></td><td>the page's <code>title</code> field, else the site name</td><td>The feed title.</td></tr>
+<tr><td><code>limit</code></td><td><code>20</code></td><td>The most entries the feed holds.</td></tr>
+<tr><td><code>item_title</code></td><td><code>"title"</code></td><td>The children's field holding each entry's title.</td></tr>
+<tr><td><code>item_body</code></td><td><code>"body"</code></td><td>The children's field holding each entry's content.</td></tr>
+<tr><td><code>item_date</code></td><td><code>"pub_date"</code></td><td>The children's <code>date</code> or <code>datetime</code> field giving each entry's date.</td></tr>
+</tbody></table>
+<p>Entries are the children that have a date, in the <code>children</code> order, up to
+<code>limit</code>. A date counts as midnight UTC, and a date-time without an offset
+as UTC. Links in the feed are absolute, so the site needs a <code>project.url</code>
+(<code>motabhai::model::feed_without_url</code>). Each language gets its own feed.</p>
+<p>Link to it from your layout:</p>
+<pre><code class="language-jinja">&lt;link rel="alternate" type="application/atom+xml" href="{{ '/blog/feed.xml'|url }}"&gt;
+</code></pre>
+<h2>Sitemap</h2>
+<p>A site with a <code>project.url</code> gets <code>sitemap.xml</code> at its root. It lists every
+built, discoverable page in every language, then each one's tag pages; on a
+multilingual site each URL carries links to its translations. Further
+pages of paginated lists are left out. Turn it off with:</p>
+<pre><code class="language-toml">[sitemap]
+enabled = false
+</code></pre>
+<h2>The 404 page</h2>
+<p>If <code>templates/404.html</code> exists, it is built to <code>404.html</code> at the root of
+the output, with the root page as <code>this</code>. GitHub Pages, and most static
+hosts, serve that file for missing pages, and so does <code>motabhai serve</code>.</p>
+<pre><code class="language-jinja">{% extends "layout.html" %}
+{% block body %}
+&lt;h1&gt;Page not found&lt;/h1&gt;
+&lt;p&gt;&lt;a href="{{ site.root|url }}"&gt;Back to the home page&lt;/a&gt;&lt;/p&gt;
+{% endblock %}
+</code></pre>
+<h2>Slug formats</h2>
+<p>A parent model's <code>children.slug_format</code> gives its children their URLs, for
+example by date:</p>
+<pre><code class="language-toml"># models/blog.toml
+[children]
+model = "post"
+slug_format = "{pub_date:%Y/%m}/{_id}"
+</code></pre>
+<p>The post <code>content/blog/hello/index.md</code> with <code>pub_date = 2026-11-29</code> is
+then served at <code>/blog/2026/11/hello/</code>.</p>
+<p>A format is text with fields of the child in braces:</p>
+<ul>
+<li>A <code>date</code> or <code>datetime</code> field takes a strftime format after <code>:</code>;
+without one it is ISO 8601: <code>{pub_date}</code> gives <code>2026-11-29</code>.</li>
+<li>Text fields are made into slugs: <code>{title}</code> with the title
+<code>Hello, World!</code> gives <code>hello-world</code>.</li>
+<li><code>_id</code> is used as it is.</li>
+</ul>
+<table><thead><tr><th>Format</th><th>URL of the post <code>first</code></th></tr></thead><tbody>
+<tr><td><code>{_id}</code></td><td><code>/blog/first/</code></td></tr>
+<tr><td><code>{pub_date}-{_id}</code></td><td><code>/blog/2026-03-04-first/</code></td></tr>
+<tr><td><code>{pub_date:%Y}/{_id}</code></td><td><code>/blog/2026/first/</code></td></tr>
+<tr><td><code>post-{title}</code></td><td><code>/blog/post-grüße-aus-köln/</code> for the title <code>Grüße aus Köln</code></td></tr>
+</tbody></table>
+<p>A format needs at least one field and balanced braces
+(<code>motabhai::model::invalid_slug_format</code>). A child without a field its
+format needs, or whose result is not a valid slug, is
+<code>motabhai::content::invalid_slug_format</code>. A child's own <code>_slug</code> wins over
+the format. Formats apply to direct children only.</p>
+<h2>Redirects</h2>
+<p>When a page moves, list its old URLs in <code>_redirect_from</code>, and each gets a
+page that redirects to the new one:</p>
+<pre><code class="language-toml">_redirect_from = ["/about-us/", "/old/about.html"]
+</code></pre>
+<p>See <a href="/motabhai/content/">Content files</a> for the rules. Moving a page in the admin UI
+does not add these for you.</p>
+
+</article>
+
+      <nav class="pager" aria-label="Previous and next page">
+        <a class="prev" href="/motabhai/translations/"><small>Previous</small>Translations</a>
+        <a class="next" href="/motabhai/assets/"><small>Next</small>Assets and images</a>
+      </nav>
+
+      <footer class="site-footer">
+        <p>
+          This site is built with motabhai itself.
+          <a href="https://github.com/gamesbrainiac/motabhai/blob/main/docs/content/listings/index.md">Edit this page on GitHub</a>.
+        </p>
+      </footer>
+    </main>
+
+    <nav id="pages" class="sidebar" aria-label="Documentation">
+      <h2>Getting started</h2>
+      <ul>
+        <li><a href="/motabhai/">Introduction</a></li>
+        <li><a href="/motabhai/installation/">Installation</a></li>
+        <li><a href="/motabhai/quickstart/">Quickstart</a></li>
+      </ul>
+      <h2>Guide</h2>
+      <ul>
+        <li><a href="/motabhai/configuration/">Project layout and config</a></li>
+        <li><a href="/motabhai/models/">Models and fields</a></li>
+        <li><a href="/motabhai/content/">Content files</a></li>
+        <li><a href="/motabhai/templates/">Templates</a></li>
+        <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
+        <li><a href="/motabhai/translations/">Translations</a></li>
+        <li><a href="/motabhai/listings/" aria-current="page">Listings, feeds and URLs</a></li>
+        <li><a href="/motabhai/assets/">Assets and images</a></li>
+        <li><a href="/motabhai/dev-server/">Dev server and admin</a></li>
+      </ul>
+      <h2>Publishing</h2>
+      <ul>
+        <li><a href="/motabhai/deploy/">Deploying</a></li>
+        <li><a href="/motabhai/hooks/">Build hooks</a></li>
+      </ul>
+      <h2>Reference</h2>
+      <ul>
+        <li><a href="/motabhai/cli/">Command line</a></li>
+      </ul>
+    </nav>
+  </div>
+</body>
+</html>
