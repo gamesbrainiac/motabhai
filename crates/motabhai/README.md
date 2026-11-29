@@ -9,6 +9,8 @@ and a browser-based admin UI.
 - Dependency-tracked incremental builds
 - Flow blocks, translations, pagination, tag pages, Atom feeds, sitemaps
 - Lightning CSS built in, Tailwind CSS optional, image thumbnails
+- Themes: templates and assets in `themes/`, which the site's own files
+  replace one by one
 - `motabhai deploy` to GitHub Pages, rsync or S3, with build hooks
 
 ```sh

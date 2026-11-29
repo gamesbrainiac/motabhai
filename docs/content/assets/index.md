@@ -18,6 +18,9 @@ Everything in `assets/` is copied to the root of the output:
 <img src="{{ '/images/logo.svg'|asseturl }}" alt="">
 ```
 
+With a [theme](/themes), the theme's `assets/` are built too, and a file
+of the site's `assets/` replaces the theme's file of the same path.
+
 An asset and a page cannot have the same output path
 (`motabhai::build::output_conflict`).
 
@@ -26,10 +29,12 @@ An asset and a page cannot have the same output path
 Every `.css` file in `assets/` is processed with
 [Lightning CSS](https://lightningcss.dev), which is built into motabhai:
 
-- `@import`s of local files are bundled into the stylesheet. Imports of
-  URLs are kept as they are.
+- `@import`s of local files are bundled into the stylesheet. A path is
+  relative to the importing file, or to `assets/` if it starts with `/`.
+  Imports of URLs are kept as they are.
 - Newer syntax, such as nesting, is rewritten, and vendor prefixes are
-  added, for the browsers `css.browsers` names.
+  added, for the browsers `css.browsers` names:
+  [Browserslist](https://browsersl.ist) queries, `["defaults"]` unless set.
 - The result is minified, unless `css.minify = false`.
 - The file name gets a hash of the built stylesheet, such as
   `css/main.3f2a9c1b.css`, unless `css.fingerprint = false`. `asseturl`
@@ -60,8 +65,11 @@ browsers = ["safari 15"]   # nesting rewritten, -webkit-user-select added
 
 A syntax error, an import that does not exist, or an import from outside
 `assets/` fails the build with a location (`motabhai::css::syntax`,
-`motabhai::css::import`). Only stylesheets are fingerprinted; other assets
-keep their names. `url()` references inside stylesheets are not rewritten,
+`motabhai::css::import`), as does an error Lightning CSS reports while
+minifying or writing the stylesheet (`motabhai::css::invalid`). A query in
+`css.browsers` that Browserslist does not know is
+`motabhai::config::invalid_browsers`. Only stylesheets are fingerprinted;
+other assets keep their names. `url()` references inside stylesheets are not rewritten,
 so keep them relative to the stylesheet.
 
 Changing a stylesheet changes its hash, which rebuilds the pages that link
@@ -90,8 +98,9 @@ Tailwind standalone executable on the input, scanning `templates/`,
 `content/` and the templates of the [theme](/themes) in use for class
 names, so classes typed into content work too. Its
 output then goes through the same Lightning CSS processing and
-fingerprinting as any stylesheet. `motabhai serve` runs Tailwind in watch
-mode.
+fingerprinting as any stylesheet. Only the input is compiled by Tailwind;
+other stylesheets are built as usual. `motabhai serve` runs Tailwind in
+watch mode.
 
 motabhai finds the executable in this order:
 
@@ -104,7 +113,8 @@ The cache is `MOTABHAI_CACHE_DIR` if set, else `~/Library/Caches/motabhai`
 on macOS, `$XDG_CACHE_HOME/motabhai` or `~/.cache/motabhai` on Linux, and
 `%LOCALAPPDATA%\motabhai` on Windows. `MOTABHAI_TAILWIND_MIRROR` replaces
 the download location. CI runners need no extra step: the first build
-downloads Tailwind.
+downloads Tailwind. Tailwind publishes executables for macOS and Linux on
+x64 and arm64, and for Windows on x64.
 
 Errors:
 
@@ -113,7 +123,7 @@ Errors:
 | `motabhai::config::invalid_tailwind_version` | The version is not an exact 4.x version. |
 | `motabhai::config::invalid_tailwind_input` | The input is not a `.css` path inside `assets/`. |
 | `motabhai::tailwind::missing_input` | The input stylesheet does not exist. |
-| `motabhai::tailwind::unavailable` | The pinned version is not on the `PATH` or in the cache, and cannot be downloaded, for example offline. |
+| `motabhai::tailwind::unavailable` | The pinned version is not on the `PATH` or in the cache, and cannot be downloaded, for example offline or on a platform Tailwind has no executable for. |
 | `motabhai::tailwind::checksum` | A download did not match its checksum. It is not kept. |
 | `motabhai::tailwind::failed` | Tailwind itself reported an error. |
 
@@ -141,10 +151,18 @@ For other files these are `none`.
 ### EXIF data
 
 `exif` has these attributes, each `none` when the image does not have it:
-`camera_make`, `camera_model`, `lens_make`, `lens_model`, `artist`,
-`copyright`, `description`, `created_at`, `iso`, `f_num`, `aperture`,
-`focal_length`, `exposure_time`, `latitude`, `longitude`, `altitude` and
-`orientation`.
+
+| Attribute | Value |
+|---|---|
+| `camera_make`, `camera_model`, `lens_make`, `lens_model` | Text. |
+| `artist`, `copyright`, `description` | Text. |
+| `created_at` | When the photo was taken, as ISO 8601 text such as `2026-11-29T10:30:00`, which `dateformat` accepts. |
+| `iso` | A whole number, such as `400`. |
+| `f_num`, `aperture`, `focal_length` | Numbers, such as `2.8` and `23.0`. |
+| `exposure_time` | Text, in seconds: `1/250`, or `2` for a long exposure. |
+| `latitude`, `longitude` | Decimal degrees, negative for south and west. |
+| `altitude` | A number, negative below sea level. |
+| `orientation` | The EXIF orientation, 1 to 8. |
 
 ```jinja
 {% set exif = image.exif %}
@@ -170,7 +188,7 @@ Arguments can be given by position or by name, and any can be left out or
 | Mode | Result |
 |---|---|
 | `"fit"` (default) | Fits inside the width and height, keeping the aspect ratio. With one of them, the other follows. |
-| `"crop"` | Fills exactly the width and height, cutting off what does not fit. Needs both. |
+| `"crop"` | Fills exactly the width and height, keeping the centre and cutting off what does not fit. Needs both. |
 | `"stretch"` | Exactly the width and height, distorting the image. Needs both. |
 
 For a 40×30 image `photo.png`:
@@ -185,8 +203,12 @@ For a 40×30 image `photo.png`:
 | `thumbnail(20, 20, "crop")` | `photo@20x20_crop.png` | 20×20 |
 | `thumbnail(80, 60, mode="stretch")` | `photo@80x60.png` | 80×60 |
 
-Thumbnails are written beside the image. Only the thumbnails some page asks
-for are built, each once, and they are rebuilt only when the image changes.
-JPEGs turned by their EXIF orientation get upright thumbnails. A size that
+Thumbnails are written beside the image, in the image's own format, and
+carry no EXIF data. Only the thumbnails some page asks for are built, each
+once, and they are rebuilt only when the image changes. A thumbnail of a
+hidden page's image is built, though the image itself is not. JPEGs turned
+by their EXIF orientation get upright thumbnails. A thumbnail that would
+get the name of a file that is already there, such as an attachment named
+`photo@20x15.png`, is `motabhai::build::output_conflict`. A size that
 is not a positive whole number, an unknown mode, or a file that is not an
 image is `motabhai::template::invalid_thumbnail`.

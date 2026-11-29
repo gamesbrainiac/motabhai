@@ -11,8 +11,9 @@ fields, and a template that renders one block.
 
 ## Block models
 
-A block model is `flowblocks/<id>.toml`. It has an optional `[block]`
-table and `[fields.*]` tables exactly like a page model's:
+A block model is `flowblocks/<id>.toml`. Its ID follows the rules for
+model IDs (`motabhai::flowblock::invalid_id`). It has an optional `[block]`
+table and `[fields.*]` tables like a page model's:
 
 ```toml
 # flowblocks/text.toml
@@ -47,17 +48,18 @@ type = "string"
 | Key of `[block]` | Default | Meaning |
 |---|---|---|
 | `label` | the humanised ID | The name shown in the admin's block editor. |
-| `template` | `blocks/<id>.html` | The template one block renders with. |
+| `template` | `blocks/<id>.html` | The template one block renders with. It must not be empty (`motabhai::model::empty_template`). |
 
 A block has no body field (`motabhai::flowblock::body_field`) and no flow
 fields of its own, since blocks do not nest
-(`motabhai::flowblock::nested_flow`).
+(`motabhai::flowblock::nested_flow`). The names reserved in page models,
+such as `children`, are free for a block's fields.
 
 ## The flow field
 
 A page model declares a field of type `flow`. `blocks` limits which block
 models it takes; without it, every block model is allowed. A flow field has
-no default.
+no default (`motabhai::model::invalid_default`).
 
 ```toml
 # models/page.toml
@@ -111,8 +113,14 @@ Blocks are checked like pages, and errors point into the block:
 - a `_block` that is not a block model: `motabhai::content::unknown_block`;
 - a block model the field does not allow:
   `motabhai::content::block_not_allowed`;
+- a key starting with `_` other than `_block`:
+  `motabhai::content::unknown_system_field`;
+- a field that is not an array, a block that is not a table, or a `_block`
+  that is not a string: `motabhai::field::wrong_type`;
 - missing required fields, unknown fields and invalid values, with the same
   codes as for pages.
+
+A block gets the defaults of its block model for the fields it leaves out.
 
 In the admin UI, a flow field is edited with a block editor that adds,
 removes and reorders blocks.
@@ -128,7 +136,8 @@ one after another:
 ```
 
 In a block template, `this` is the block, with `_block` and its fields,
-and `record` is the page the block belongs to:
+and `record` is the page the block belongs to. A field the block leaves
+out, with no default, is `none`:
 
 ```jinja
 {# templates/blocks/text.html #}
@@ -156,7 +165,10 @@ prints as that block rendered, and its fields can be read too:
 ```
 
 `this.content.blocks` is the same list, `this.content|length` counts the
-blocks, and a field with no blocks is false.
+blocks, and a field with no blocks is false. On a page that leaves the
+field out altogether it is `none`, which also prints as nothing and is
+false, but has no `blocks` or length; test it with
+`{% if this.content %}` first.
 
 A block template's errors point into that template. A page depends on the
 templates of the blocks it shows, so editing one rebuilds just those pages;
@@ -166,6 +178,9 @@ editing a block model rebuilds the whole site.
 
 - Blocks cannot nest, and a block has no attachments of its own; an image
   block names one of its page's attachments, as above.
+- A block template can print a flow field of `record`, but not without
+  end: block templates nested more than 8 deep are
+  `motabhai::template::block`.
 - In a translation, a flow field is all or nothing: if `index.de.md` sets
   it, its blocks replace the primary language's blocks.
 - Atom feeds cannot use a flow field as entry content.

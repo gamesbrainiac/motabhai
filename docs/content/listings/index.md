@@ -56,8 +56,10 @@ A model with a `[pagination]` table lists its children over several pages.
 
 Page 1 is the page itself, `/blog/`. Page 2 and on are at
 `/blog/page/2/`, `/blog/page/3/` and so on, all rendered with the page's
-template. A page with no children still has page 1. Pages appear and
-disappear as children come and go.
+template. The children are those the default `children` query lists, in
+its order, so hidden and undiscoverable ones are left out. A page with no
+children still has page 1. Pages appear and disappear as children come and
+go.
 
 On these pages `this.pagination` has:
 
@@ -68,7 +70,7 @@ On these pages `this.pagination` has:
 | `per_page` | The `per_page` setting. |
 | `total` | How many children there are in all. |
 | `items` | This page's children, as a query. |
-| `prev`, `next` | The previous and next page, each with `page` and `url_path`, or `none` at the ends. |
+| `prev`, `next` | The previous and next page, each with `page` and `url_path`, or `none` at the ends. `url` links to either. |
 
 `this.pagination` is undefined on pages whose model has no
 `[pagination]`.
@@ -95,18 +97,20 @@ A model with a `[tags]` table gets a page for each tag its children use.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `field` | `"tags"` | The children's field holding their tags: a `strings` or `checkboxes` field. |
-| `template` | `"tag.html"` | The template of each tag page. |
-| `url_suffix` | `"tag"` | The URL segment before the tag. |
+| `field` | `"tags"` | The children's field holding their tags: a `strings` or `checkboxes` field (`motabhai::model::invalid_field_name` if it is not a field name). |
+| `template` | `"tag.html"` | The template of each tag page. It must not be empty (`motabhai::model::empty_template`). |
+| `url_suffix` | `"tag"` | The URL segment before the tag (`motabhai::model::invalid_url_segment` if it is not one clean segment). |
 
 Each tag page is at `<page URL><url_suffix>/<tag>/`, with the tag made into
 a slug: the tag `Static Sites` of `/blog` is at `/blog/tag/static-sites/`.
+A tag with no letters or digits is used as it is.
 Only children that the default `children` query lists count, so hidden and
 undiscoverable posts add no tags. A tag no child has any more loses its
 page.
 
 In the tag template, `this` is the parent page (the blog), and `tag` has
-`name`, `url_path` and `items`, a query of the children with the tag:
+`name`, `url_path` and `items`, a query of the children with the tag. It
+prints as its name:
 
 ```jinja
 {# templates/tag.html #}
@@ -131,7 +135,8 @@ ignoring case, and `tag_page("rust")` finds one. `url` links to either:
 ```
 
 Calling `tag_page` on a page whose model has no `[tags]` is
-`motabhai::template::no_tag_pages`. Tag pages are not paginated, and two
+`motabhai::template::no_tag_pages`, and `this.tag_pages` is undefined
+there. Tag pages are not paginated, and two
 tags that make the same slug, such as `Rust` and `rust`, collide as
 `motabhai::build::output_conflict`.
 
@@ -142,16 +147,23 @@ motabhai rather than a template.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `filename` | `"feed.xml"` | The file name, beside the page: `/blog/feed.xml`. |
+| `filename` | `"feed.xml"` | The file name, beside the page: `/blog/feed.xml`. One URL segment (`motabhai::model::invalid_url_segment`). |
 | `title` | the page's `title` field, else the site name | The feed title. |
-| `limit` | `20` | The most entries the feed holds. |
+| `limit` | `20` | The most entries the feed holds. At least 1 (`motabhai::model::invalid_count`). |
 | `item_title` | `"title"` | The children's field holding each entry's title. |
 | `item_body` | `"body"` | The children's field holding each entry's content. |
 | `item_date` | `"pub_date"` | The children's `date` or `datetime` field giving each entry's date. |
 
-Entries are the children that have a date, in the `children` order, up to
-`limit`. A date counts as midnight UTC, and a date-time without an offset
-as UTC. Links in the feed are absolute, so the site needs a `project.url`
+The three `item_` keys take field names
+(`motabhai::model::invalid_field_name`).
+
+Entries are the children that have a date, in the default `children`
+order, up to `limit`; hidden and undiscoverable children are left out. A
+date counts as midnight UTC, and a date-time without an offset as UTC. The
+feed's own date is that of its newest entry, and its author is the site
+name. An entry's content is its body as HTML: Markdown is rendered, HTML
+is used as it is, and plain text is escaped. An entry with no body has no
+content. Links in the feed are absolute, so the site needs a `project.url`
 (`motabhai::model::feed_without_url`). Each language gets its own feed.
 
 Link to it from your layout:
@@ -204,10 +216,12 @@ then served at `/blog/2026/11/hello/`.
 A format is text with fields of the child in braces:
 
 - A `date` or `datetime` field takes a strftime format after `:`;
-  without one it is ISO 8601: `{pub_date}` gives `2026-11-29`.
-- Text fields are made into slugs: `{title}` with the title
-  `Hello, World!` gives `hello-world`.
-- `_id` is used as it is.
+  without one it is the ISO 8601 date: `{pub_date}` gives `2026-11-29`.
+- Any other field is made into a slug: `{title}` with the title
+  `Hello, World!` gives `hello-world`. Letters and digits are kept, in
+  lower case; spaces and separators such as `-`, `_`, `.`, `,` and `/`
+  become one `-`, and anything else is dropped.
+- `_id` is used as it is. It is the only system field a format can use.
 
 | Format | URL of the post `first` |
 |---|---|
@@ -218,9 +232,10 @@ A format is text with fields of the child in braces:
 
 A format needs at least one field and balanced braces
 (`motabhai::model::invalid_slug_format`). A child without a field its
-format needs, or whose result is not a valid slug, is
-`motabhai::content::invalid_slug_format`. A child's own `_slug` wins over
-the format. Formats apply to direct children only.
+format needs, a strftime format on a field that is not a date, or a result
+that is not a valid slug, is `motabhai::content::invalid_slug_format`. A
+child's own `_slug` wins over the format. Formats apply to direct children
+only.
 
 ## Redirects
 

@@ -73,8 +73,10 @@ declared field that the page leaves out is `none`, which prints as
 nothing, so `{% if this.summary %}` is the way to test for one. Use
 `is defined` to test a name without failing.
 
-Template errors are reported once per template, however many pages use
-it, and errors in different templates are reported together.
+A syntax error is `motabhai::template::syntax`, and any other failure
+while rendering is `motabhai::template::render`. Both point into the
+template. Template errors are reported once per template, however many
+pages use it, and errors in different templates are reported together.
 
 ## Globals
 
@@ -106,6 +108,9 @@ also has:
 | `tag_pages` | The tag pages of a model with `[tags]`. |
 | `tag_page(tag)` | One tag page, as in `this.parent.tag_page("rust")`. |
 
+`pagination` and `tag_pages` are undefined on a page whose model has no
+`[pagination]` or `[tags]` table.
+
 A page prints as its content path, and two pages compare equal when they
 are the same page, so `{% if page == this %}` marks the current page in a
 menu.
@@ -130,7 +135,8 @@ Each item of `this.attachments` has:
 | `width`, `height`, `format`, `exif` | For images; `none` otherwise. |
 | `thumbnail(width, height, mode)` | A resized copy of an image. |
 
-Images are described in [Assets and images](/assets).
+An attachment prints as its content path, and `url` links to it. Images
+are described in [Assets and images](/assets).
 
 ### `site`
 
@@ -141,7 +147,9 @@ Images are described in [Assets and images](/assets).
 | `site.get("/about", "de")` | The page in another language. |
 | `site.query("/blog")` | A query of that page's children, like `site.get("/blog").children`. |
 
-All of them work in the language of the page being rendered.
+All of them work in the language of the page being rendered. A language
+the site does not have, or anything but a content path, is
+`motabhai::template::invalid_query`.
 
 ### `config`
 
@@ -183,8 +191,12 @@ lists, and a key that is not there is `none` rather than an error:
 {{ bag("menu", "items", 1, "path") }}  {# /blog #}
 ```
 
-An unknown databag is `motabhai::template::unknown_databag`. A page that
-reads any part of a databag is rebuilt when the file changes.
+Dates in a databag are text in ISO 8601, which `dateformat` accepts.
+
+An unknown databag is `motabhai::template::unknown_databag`, and a databag
+that is not valid TOML fails the build (`motabhai::toml`) even if no page
+reads it. A page that reads any part of a databag is rebuilt when the file
+changes. Databags are the site's own: a [theme](/themes) has none.
 
 ## Filters
 
@@ -212,6 +224,7 @@ a link under the base path. On a site whose `url` is
 | `"/blog/feed.xml"\|url` | `/repo/blog/feed.xml` |
 | `"photo.jpg"\|url` | `/repo/about-us/photo.jpg`: relative to the page |
 | `"../"\|url` | `/repo/` |
+| `site.get("/notes and ideas")\|url` | `/repo/notes%20and%20ideas/`: names are percent-encoded |
 | `"https://example.com/x"\|url` | unchanged, as are `//host/...`, `#top` and `mailto:` links |
 
 Anything else, such as a number, is `motabhai::template::invalid_url`.
@@ -223,15 +236,18 @@ Anything else, such as a number, is `motabhai::template::invalid_url`.
 {# /repo/css/main.3f2a9c1b.css #}
 ```
 
-The path is relative to `assets/`, with or without a leading `/`. A file
-that does not exist, or a stylesheet partial whose name starts with `_`, is
-`motabhai::template::missing_asset`.
+The path is relative to `assets/`, with or without a leading `/`. With a
+[theme](/themes), it is the site's file if there is one, else the
+theme's. A file that does not exist, or a stylesheet partial whose name
+starts with `_`, is `motabhai::template::missing_asset`.
 
 ### `markdown`
 
 ```jinja
 {{ this.summary|markdown }}
 ```
+
+The result is HTML, so it is not escaped. See Markdown below.
 
 ### `dateformat`
 
@@ -249,6 +265,33 @@ Something that is not a date, or a format the value cannot fill (such as
 `%z` for a date-time without an offset), is
 `motabhai::template::invalid_date`. There is no time zone database, so
 date-times print in the offset they were written with.
+
+## Markdown
+
+`markdown` fields and the `markdown` filter render
+[CommonMark](https://commonmark.org) with tables, strikethrough
+(`~~gone~~`), task lists (`- [x] done`) and footnotes (`[^1]`). Raw HTML
+in the Markdown passes through as it is.
+
+A fenced code block that names a language is highlighted. The colours are
+inline styles, so highlighted code needs no stylesheet:
+
+````markdown
+```rust
+fn main() {}
+```
+````
+
+A block with no language, or one that is not known, is left as a plain
+`<pre><code>` with its text escaped.
+
+Link and image targets follow the rules of the `url` filter, so
+`[About](/about)` links to that page wherever its slug puts it,
+`![A photo](photo.jpg)` is the page's own attachment, and both get the base
+path. A `markdown` field resolves them against the page the field belongs
+to, wherever a template shows it: `site.get("/post").body` printed on the
+home page still links to the post's attachments. The `markdown` filter
+resolves them against the page being rendered.
 
 ## Queries
 

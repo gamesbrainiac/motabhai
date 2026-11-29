@@ -20,8 +20,8 @@ after_build = [
 | `before_build` | list of strings | Commands run before the site is built. |
 | `after_build` | list of strings | Commands run after the site is built, and before a deploy. |
 
-Each key is a list of commands, even for one command; a plain string, or a
-misspelt key, is a config error (`motabhai::toml`).
+Both keys are optional. Each is a list of commands, even for one command;
+a plain string, or a misspelt key, is a config error (`motabhai::toml`).
 
 ## How hooks run
 
@@ -32,6 +32,8 @@ misspelt key, is a config error (`motabhai::toml`).
   whichever directory you ran motabhai from.
 - Each command runs through `sh -c` (`cmd /C` on Windows), so pipes,
   `&&`, quoting and variables work as in a shell.
+- motabhai prints `running <command>` before each one. What the command
+  prints goes to the terminal, and it has no standard input.
 - Two environment variables are set:
 
   | Variable | Value |
@@ -39,8 +41,9 @@ misspelt key, is a config error (`motabhai::toml`).
   | `MOTABHAI_ROOT` | The project root. |
   | `MOTABHAI_OUTPUT` | The absolute path of the output directory, `public/` or whatever `--output` names. |
 
-- A command that exits with a non-zero status stops everything with
-  `motabhai::hook::failed`, naming the command. A failing `before_build`
+- A command that exits with a non-zero status, or that the shell cannot
+  start, stops everything with `motabhai::hook::failed`, naming the command
+  and how it ended. A failing `before_build`
   hook stops the build before anything is built, and the commands after it
   do not run. A failing `after_build` hook fails the command, and with
   `motabhai deploy` nothing is deployed.

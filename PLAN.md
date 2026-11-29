@@ -59,6 +59,8 @@ mysite/
     menu.toml
   assets/
     css/main.css
+  themes/                  # installed themes, each with templates/ and assets/; `theme` in [project] names the one in use
+    plain/
   .motabhai/               # build state and Tailwind's working files; not content
   public/                  # the default output directory
 ```

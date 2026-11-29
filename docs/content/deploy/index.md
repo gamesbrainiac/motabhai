@@ -36,7 +36,12 @@ The name can be left out when the site has exactly one target. With
 several, or none, `motabhai deploy` alone fails with
 `motabhai::deploy::no_target` and lists the targets there are; an unknown
 name is `motabhai::deploy::unknown_target`. Both are reported before
-anything is built. A site that fails to build is not deployed.
+anything is built. A site that fails to build, or whose hook fails, is not
+deployed. When it is done the command says what it did, such as
+`deployed to github-pages: pushed a new commit to gh-pages`.
+
+`--output` and the other flags are in the
+[command line reference](/cli).
 
 The settings are checked when the project is opened, like the rest of the
 config:
@@ -46,7 +51,7 @@ config:
 | `motabhai::config::invalid_deploy_type` | `type` is not `github-pages`, `rsync` or `s3`. |
 | `motabhai::config::invalid_deploy_key` | A key that belongs to another type, such as `bucket` on an rsync target. |
 | `motabhai::config::missing_deploy_key` | A required key is missing, such as an rsync target without `target`. |
-| `motabhai::config::invalid_deploy_value` | A value is not valid, such as an empty `remote` or a `cname` with `https://`. |
+| `motabhai::config::invalid_deploy_value` | A value is not valid, such as an empty `remote`, a `branch` that is not a branch name, or a `cname` with `https://`. |
 
 Problems while deploying, such as a remote that is not a repository or a
 request the server refuses, are `motabhai::deploy::failed`, with the
@@ -64,7 +69,7 @@ cname = "www.example.com"
 
 | Key | Default | Meaning |
 |---|---|---|
-| `remote` | `"origin"` | Where to push: the name of a git remote of the project's repository, or a repository URL or path. |
+| `remote` | `"origin"` | Where to push: the name of a git remote of the project's repository, or a repository URL or path. A relative path is relative to the project root. |
 | `branch` | `"gh-pages"` | The branch the site is committed to. |
 | `cname` | none | A custom domain. If set, a `CNAME` file with it is added to the site. |
 
@@ -72,13 +77,24 @@ The deploy commits the output as a new commit on top of the branch,
 creating the branch if it does not exist, and pushes it. It never
 force-pushes, so commits others made on the branch are kept. Each commit
 holds the whole site plus a `.nojekyll` file, so GitHub serves paths
-starting with `_` as they are instead of running Jekyll. If the output is
-the same as what the branch already holds, nothing is committed or pushed.
+starting with `_` as they are instead of running Jekyll. Every file of the
+output is committed, whatever `.gitignore` says. If the output is the same
+as what the branch already holds, nothing is committed or pushed, and if
+the branch moved while the site was being deployed the push fails rather
+than overwrite it.
 
-It needs `git` on your `PATH`, and it uses the project's own repository
-and its credentials, so whatever lets you `git push` lets you deploy. With
-the default `remote = "origin"`, the project must be inside a git
-repository with that remote. No `gh-pages` branch is created in your local repository.
+The commit's message is `Deploy <site name>`, and in a git repository it
+names the commit the site was built from. Its author is the one git is configured with,
+or `motabhai <motabhai@localhost>` where git has none, as on a CI runner.
+
+It needs `git` on your `PATH` (`motabhai::deploy::missing_tool`
+otherwise), and it uses the project's own repository and its credentials,
+so whatever lets you `git push` lets you deploy. Git is not allowed to ask
+for a password, so a push that would need one fails. With the default
+`remote = "origin"`, the project must be inside a git repository with that
+remote. A project that is not in a git repository can still deploy to a
+`remote` that is a URL or a path. No `gh-pages` branch is created in your
+local repository, and its working tree is not touched.
 
 ### Setting up a GitHub Pages site
 
@@ -161,13 +177,15 @@ args = ["--compress", "--exclude=.well-known"]
 
 | Key | Default | Meaning |
 |---|---|---|
-| `target` | required | Where to copy the site: `user@host:/path` for a server over SSH, or a local directory. |
+| `target` | required | Where to copy the site: `user@host:/path` for a server over SSH, or a local directory. A relative directory is relative to the project root. |
 | `delete` | `true` | Remove files on the target that the build no longer has. |
 | `args` | `[]` | Extra arguments for `rsync`, as a list of strings. |
 
-The output directory's contents are copied into `target`. This needs
-`rsync` on your `PATH` (`motabhai::deploy::missing_tool` otherwise), and
-for a server, SSH access with your usual keys and `~/.ssh/config`.
+The output directory's contents are copied into `target`, by running
+`rsync -rltz`, with `--delete` unless `delete = false`, and then `args`.
+This needs `rsync` on your `PATH` (`motabhai::deploy::missing_tool`
+otherwise), and for a server, SSH access with your usual keys and
+`~/.ssh/config`.
 
 ## S3 and S3-compatible storage
 
@@ -180,10 +198,10 @@ region = "eu-west-1"
 
 | Key | Default | Meaning |
 |---|---|---|
-| `bucket` | required | The bucket name. |
+| `bucket` | required | The bucket name. On AWS, a name with a dot in it is addressed by path. |
 | `region` | `"us-east-1"` | The bucket's region. |
 | `endpoint` | AWS | The endpoint of S3-compatible storage, such as Cloudflare R2, MinIO or Backblaze B2: an `http://` or `https://` URL. The bucket is then addressed by path. |
-| `prefix` | none | A key prefix, so the site lives in part of the bucket: with `prefix = "www"`, `index.html` is stored as `www/index.html`. |
+| `prefix` | none | A key prefix, so the site lives in part of the bucket: with `prefix = "www"`, `index.html` is stored as `www/index.html`. Slashes around it make no difference. |
 | `delete` | `true` | Delete objects (under the prefix) that the build no longer has. |
 
 Credentials come from the environment:
@@ -195,11 +213,11 @@ Credentials come from the environment:
 | `AWS_SESSION_TOKEN` | Optional, for temporary credentials. |
 
 Without them the deploy fails with `motabhai::deploy::credentials` before
-anything is sent. Only files whose content changed are uploaded: each
-file's MD5 hash is compared with the object's ETag. Every upload gets a
-`Content-Type` from the file's extension, such as
-`text/html; charset=utf-8`. The command reports how many files were
-uploaded, deleted and unchanged.
+the site is built. Requests are signed with AWS Signature Version 4. Only
+files whose content changed are uploaded: each file's MD5 hash is compared
+with the object's ETag. Every upload gets a `Content-Type` from the file's
+extension, such as `text/html; charset=utf-8`. The command reports how
+many files were uploaded, deleted and unchanged.
 
 For Cloudflare R2, for example:
 
