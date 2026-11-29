@@ -244,3 +244,14 @@ form.inline { display: inline; }
   padding: 1rem;
   overflow: auto;
 }
+
+.tree .add {
+  font-weight: 600;
+  text-decoration: none;
+  padding: 0 .4em;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.shortcuts { list-style: none; margin: 1rem 0; padding: 0; }
+.shortcuts li { margin: .4rem 0; }
+.shortcuts a { font-weight: 600; }

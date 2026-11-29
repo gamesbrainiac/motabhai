@@ -60,9 +60,13 @@ own machine.
 - **Save** with the button below the form, or with Ctrl+S (Cmd+S on a
   Mac). Invalid input is shown again with each problem and its error code,
   and nothing is written.
-- **Pages** can be created ("Add child", with an ID suggested from the
-  title), moved, renamed and deleted. Moving a page moves its directory,
-  with its children, translations and attachments.
+- **New** in the admin bar creates a page. It has a shortcut for each page
+  whose model sets `[children] model`, such as "New Blog post" for a blog,
+  and a choice of parent for a page anywhere else. The "+" on a row of the
+  tree and "Add child" on a form add a page under that one. The ID is
+  suggested from the title.
+- **Pages** can be moved, renamed and deleted. Moving a page moves its
+  directory, with its children, translations and attachments.
 - **Attachments** can be uploaded and deleted. Uploading a file with the
   name of an existing attachment replaces it.
 - **Translations** are edited in their own form, which shows the primary

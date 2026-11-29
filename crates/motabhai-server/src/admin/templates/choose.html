@@ -1,0 +1,25 @@
+{% extends "layout.html" %}
+{% block title %}New{% endblock %}
+{% block main %}
+<h1>New</h1>
+{%- if shortcuts %}
+<ul class="shortcuts">
+  {%- for s in shortcuts %}
+  <li><a href="{{ s.url }}">New {{ s.model }}</a> in {{ s.parent }} <code>{{ s.path }}</code></li>
+  {%- endfor %}
+</ul>
+{%- endif %}
+<h2>New page</h2>
+<form method="get" action="{{ action }}" class="editor narrow">
+  <div class="field">
+    <label for="in-parent">Parent</label>
+    <p class="help">The page the new one goes under.</p>
+    <select id="in-parent" name="parent">
+      {%- for p in parents %}
+      <option value="{{ p.key }}"{% if p.selected %} selected{% endif %}>{{ p.label }}</option>
+      {%- endfor %}
+    </select>
+  </div>
+  <div class="save"><button type="submit" class="primary">Continue</button></div>
+</form>
+{% endblock %}

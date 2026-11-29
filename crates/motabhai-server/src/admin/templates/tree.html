@@ -13,6 +13,7 @@
       {%- for l in node.languages %}
       <a href="{{ l.url }}" class="lang{% if not l.exists %} missing{% endif %}" title="{{ l.name }}">{{ l.code }}</a>
       {%- endfor %}
+      {%- if node.new_url %}<a href="{{ node.new_url }}" class="add" title="New page under {{ node.label }}" aria-label="New page under {{ node.label }}">+</a>{% endif %}
     </div>
     {%- if node.children %}
     <ul>{{ loop(node.children) }}</ul>

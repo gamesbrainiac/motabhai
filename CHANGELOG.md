@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The admin bar has "New": a page with a shortcut for each page whose model
+  names its children's model ("New Blog post" in a blog), and a choice of
+  parent for a page anywhere else. Each row of the tree has a "+" that adds
+  a page under it.
+
 ## 0.1.0 (2026-11-29)
 
 The first release. Everything in phases 0 to 7 of `PLAN.md`:

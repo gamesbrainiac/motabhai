@@ -938,6 +938,39 @@ pub fn child_models<'db>(
     (models, default)
 }
 
+/// A record that may have children, as a place to create a record.
+#[derive(Debug, Clone, Copy)]
+pub struct CreationTarget<'db> {
+    pub parent: &'db Record,
+    /// The model a new child uses unless it says otherwise.
+    pub model: Option<&'db Model>,
+    /// Whether the parent's model names that model as its children's.
+    pub named: bool,
+}
+
+/// Every record of the primary language that may have children, in the
+/// order of the records.
+#[must_use]
+pub fn creation_targets(db: &Database) -> Vec<CreationTarget<'_>> {
+    let primary = &db.config().primary().code;
+    db.records()
+        .filter(|r| r.alt() == primary)
+        .filter_map(|parent| {
+            let parent_model = db.model(parent.model());
+            if parent_model.is_some_and(|m| !m.children.enabled) {
+                return None;
+            }
+            let (_, default) = child_models(db, parent);
+            let named = parent_model.and_then(|m| m.children.model.as_deref());
+            Some(CreationTarget {
+                parent,
+                model: default.and_then(|id| db.model(id)),
+                named: named.is_some() && named == default,
+            })
+        })
+        .collect()
+}
+
 /// The model a record at `parent` uses when its file does not set
 /// `_model`.
 fn inferred_model<'db>(db: &'db Database, parent: &Record) -> &'db str {
