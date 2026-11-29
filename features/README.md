@@ -44,6 +44,7 @@ Podman.
 | `virtual_pages.feature` | tag pages, Atom feeds, `sitemap.xml` and `404.html` |
 | `editing.feature` | saving records as the admin does: form text to TOML, what is kept, what is refused, translations |
 | `admin.feature` | the admin UI over HTTP: tree, forms, flow block editor, create/move/delete, attachments, edit button, preview, safety |
+| `themes.feature` | themes: `theme` in the config, a theme's templates and assets, the site's own files replacing them, rebuilds, the admin's themes page |
 | `hooks.feature` | `[hooks]`: commands before and after `build` and `deploy`, not `serve` |
 | `incremental.feature` | what a second build redoes, pruning, build state, the 1,000-post exit check |
 | `cli/*.feature` | the `motabhai` binary, one file per command (`serve.feature` runs the dev server over HTTP; `deploy.feature` deploys to git repositories, rsync and a stand-in S3 server; `build.feature` also builds the docs site) |

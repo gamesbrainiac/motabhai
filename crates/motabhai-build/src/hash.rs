@@ -25,7 +25,7 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 
 use motabhai_core::model::{FLOWBLOCKS_DIR, MODELS_DIR};
 use motabhai_core::{Database, Query, Record};
-use motabhai_render::{ASSETS_DIR, Dependency, Renderer, ThumbnailSpec};
+use motabhai_render::{Dependency, Renderer, ThumbnailSpec};
 
 /// A BLAKE3 hash.
 pub(crate) type Hash = [u8; 32];
@@ -85,7 +85,7 @@ impl<'a> Inputs<'a> {
             Dependency::Template(name) => h.optional(self.renderer.template_source(name)),
             Dependency::Databag(name) => h.optional(self.renderer.databag_source(name)),
             Dependency::Config => h.text(&format!("{:?}", self.db.config())),
-            Dependency::Asset(path) => h.file(&self.root.join(ASSETS_DIR).join(path)),
+            Dependency::Asset(path) => h.file(&self.renderer.asset_file(path)),
             Dependency::AssetUrl(path) => h.optional(self.renderer.asset_output(path).as_deref()),
             Dependency::Directory(name) => {
                 let mut errors = Vec::new();

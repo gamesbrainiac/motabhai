@@ -1,0 +1,17 @@
+# The projects page. Its children are projects, in alphabetical order.
+
+[model]
+label = "Projects"
+
+[children]
+model = "project"
+allowed_models = ["project"]
+order_by = ["title"]
+
+[fields.title]
+type = "string"
+required = true
+
+[fields.body]
+type = "markdown"
+body = true

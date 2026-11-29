@@ -3,7 +3,7 @@
 <article>
   <h1>{{ this.title }}</h1>
   <p><time datetime="{{ this.pub_date }}">{{ this.pub_date|dateformat("%B %-d, %Y") }}</time>
-  {%- for tag in this.tags %} · {{ tag }}{% endfor %}</p>
+  {%- for tag in this.tags %} · <a href="{{ this.parent.tag_page(tag)|url }}">{{ tag }}</a>{% endfor %}</p>
   {{ this.body }}
 </article>
 <nav class="post-nav">

@@ -1,0 +1,14 @@
+{#- The posts with one tag. `this` is the blog and `tag` is the tag. #}
+{% extends "layout.html" %}
+{% block title %}Posts tagged “{{ tag.name }}”{% endblock %}
+{% block body %}
+<h1>Posts tagged “{{ tag.name }}”</h1>
+{% for post in tag.items %}
+<article>
+  <h2><a href="{{ post|url }}">{{ post.title }}</a></h2>
+  <p><time datetime="{{ post.pub_date }}">{{ post.pub_date|dateformat("%B %-d, %Y") }}</time></p>
+  {% if post.summary %}<p>{{ post.summary }}</p>{% endif %}
+</article>
+{% endfor %}
+<p><a href="{{ this|url }}">← All posts</a></p>
+{% endblock %}

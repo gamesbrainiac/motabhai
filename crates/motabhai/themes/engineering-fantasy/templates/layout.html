@@ -27,18 +27,27 @@
   <aside class="sidebar">
     <a class="avatar" href="{{ '/'|url }}" aria-label="{{ config.name }}"><span aria-hidden="true">{{ config.name[:1]|upper }}</span></a>
     <p class="site-name">{{ config.name }}</p>
+    {#- The menu's icons, as SVG paths on a 24 by 24 grid. Add one here to
+        use its name as an item's `icon` in the site's databags/menu.toml. #}
+    {%- set icons = {
+      "home": "M3 11.5 12 4l9 7.5M5.5 10v10h13V10",
+      "blog": "M6 3h9l4 4v14H6zM9 9h3M9 13h7M9 17h7",
+      "projects": "M3 6h6l2 3h10v10H3z",
+      "about": "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
+      "other": "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+    } %}
     <nav>
       {%- for item in bag("menu").items %}
       <a href="{{ item.path|url }}"
-        {%- if item.path|url == this|url %} aria-current="page"
+        {%- if tag is defined and item.path|url == this|url %} aria-current="true"
+        {%- elif item.path|url == this|url %} aria-current="page"
         {%- elif this.parent and item.path|url == this.parent|url and this.parent.parent %} aria-current="true"
-        {%- endif %}>{{ item.label }}</a>
+        {%- endif %}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ icons[item.icon] if item.icon is defined and item.icon in icons else icons.other }}"/></svg>{{ item.label }}</a>
       {%- endfor %}
     </nav>
     {#- Hidden until the script at the end of the page makes it work. #}
-    <button class="theme-toggle" type="button" aria-pressed="false" hidden>
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
-      Dark mode
+    <button class="theme-toggle" type="button" title="Dark mode" aria-label="Dark mode" aria-pressed="false" hidden>
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/><path d="M9.5 19h5M10.5 22h3"/></svg>
     </button>
   </aside>
   <label class="drawer-overlay" for="drawer" aria-hidden="true"></label>

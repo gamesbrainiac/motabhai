@@ -6,6 +6,10 @@
 name = __SITE_NAME__
 # url = "https://example.com/"
 language = "en"
+# The theme in use: a directory of themes/. Its templates and assets make
+# the site, and a file of the same path in templates/ or assets/ replaces
+# the theme's. Change it here or under "Themes" in the admin.
+theme = __THEME__
 
 # `motabhai deploy` builds the site and pushes it to the gh-pages branch of
 # this repository's `origin`, and .github/workflows/deploy.yml does that on

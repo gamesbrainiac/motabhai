@@ -25,7 +25,7 @@ pub use jiff;
 
 pub use config::{
     Alternative, CONFIG_FILE, Config, CssConfig, DeployKind, DeployTarget, Hooks, ProjectConfig,
-    TailwindConfig,
+    THEMES_DIR, TailwindConfig, installed_themes, is_theme_name, set_theme,
 };
 pub use db::{
     Attachment, Database, Record, Resolved, attachment_key, record_key, split_attachment_key,

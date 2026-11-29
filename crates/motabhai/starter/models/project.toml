@@ -1,0 +1,20 @@
+[model]
+label = "Project"
+
+[children]
+enabled = false
+
+[fields.title]
+type = "string"
+required = true
+
+[fields.summary]
+type = "text"
+
+# Where the project lives, such as its repository or website.
+[fields.link]
+type = "url"
+
+[fields.body]
+type = "markdown"
+body = true

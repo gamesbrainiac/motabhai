@@ -41,26 +41,21 @@ once.
 ## motabhai new
 
 ```
-motabhai new [--tailwind | --theme <THEME>] <PATH>
+motabhai new [--theme <THEME> | --tailwind] <PATH>
 ```
 
-Creates a new site at `PATH`: a config, models for pages and a blog,
-templates, a stylesheet, some content, a `.gitignore`, a
-`[deploy.github-pages]` target and a GitHub Actions workflow in
-`.github/workflows/deploy.yml`. The site is named after the directory. The
-directory may exist if it is empty; otherwise the command fails with
-`motabhai::new::not_empty` and writes nothing.
+Creates a new site at `PATH`: a config, models for pages, a blog and
+projects, a menu, some content, the [themes](/themes) motabhai ships with
+in `themes/`, a `.gitignore`, a `[deploy.github-pages]` target and a
+GitHub Actions workflow in `.github/workflows/deploy.yml`. The site is
+named after the directory. The directory may exist if it is empty;
+otherwise the command fails with `motabhai::new::not_empty` and writes
+nothing.
 
 | Option | Meaning |
 |---|---|
-| `--tailwind` | Styles the starter site with Tailwind CSS, pinned to the latest version this motabhai knows. |
-| `--theme <THEME>` | Gives the starter site a theme: its own templates and plain stylesheet, over the same models and content. It cannot be combined with `--tailwind`. |
-
-There is one theme:
-
-| Theme | Look |
-|---|---|
-| `coral` | A sidebar with the menu beside the content, which becomes a drawer on narrow screens; posts as cards; the three latest posts on the home page. It is coral, navy and cream, with a dark variant that follows the system and a "Dark mode" button in the sidebar that overrides it, remembered in the browser. Blocks of code have line numbers, which a small button at the top right of each block turns off and on for every block, also remembered, beside a button that copies the block's code. Its colours are custom properties at the top of `assets/css/main.css`. |
+| `--theme <THEME>` | The theme the site uses: `plain`, the default, or `engineering-fantasy`. Both are installed either way, so the site can change between them later. It cannot be combined with `--tailwind`. |
+| `--tailwind` | Styles the starter site with Tailwind CSS, pinned to the latest version this motabhai knows. Its templates and stylesheet are the site's own, in `templates/` and `assets/`, over the `plain` theme. |
 
 ## motabhai check
 

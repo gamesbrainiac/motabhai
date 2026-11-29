@@ -2,11 +2,23 @@
 
 ## Unreleased
 
-- `motabhai new --theme coral` creates the starter site with the coral
-  theme: a sidebar beside the content, post cards, and the latest posts on
-  the home page. It follows the system's light or dark setting, and a
-  button in the sidebar switches between them. Code has line numbers,
-  which a button on each block turns off, beside one that copies the code.
+- Themes. A theme is a directory of `themes/` with `templates/` and
+  `assets/`, and `theme` in `[project]` names the one in use. The site's
+  own templates and assets replace the theme's file by file.
+  `motabhai::config::unknown_theme` and `invalid_theme` are the new errors.
+- motabhai ships with two themes, `plain` and `engineering-fantasy`.
+  `motabhai new` installs both in the new site's `themes/` and uses
+  `plain`, or the one `--theme` names. A new site no longer has its own
+  `templates/` and `assets/`, except with `--tailwind`, whose templates
+  and stylesheet replace the plain theme's.
+- The admin has "Themes": it lists the installed themes and changes the
+  one in use, rewriting only `theme` in `motabhai.toml`.
+- The `engineering-fantasy` theme has a sidebar with the menu and an icon
+  beside each item, post and project cards, the latest posts on the home
+  page, a light bulb that switches between light and dark, and line
+  numbers and a copy button on blocks of code.
+- The starter site has a projects page with a page for each project, and
+  a page for each tag of the blog, such as `/blog/tag/meta/`.
 - The admin bar has "New": a page with a shortcut for each page whose model
   names its children's model ("New Blog post" in a blog), and a choice of
   parent for a page anywhere else. Each row of the tree has a "+" that adds

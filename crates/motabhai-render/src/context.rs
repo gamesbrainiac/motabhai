@@ -16,6 +16,8 @@ use crate::images::{self, ImageInfo};
 pub(crate) struct Shared {
     pub db: Arc<Database>,
     pub root: PathBuf,
+    /// The directory of the theme in use.
+    pub theme: Option<PathBuf>,
     /// Template sources by name, such as `partials/nav.html`.
     pub templates: HashMap<String, SourceFile>,
     /// Parsed databags by name, with their source.
@@ -28,6 +30,20 @@ pub(crate) struct Shared {
 }
 
 impl Shared {
+    /// The file behind the asset `path`: the site's own if it has one,
+    /// else the theme's if it has one, else where the site's would be.
+    pub fn asset_file(&self, path: &str) -> PathBuf {
+        let own = self.root.join(crate::ASSETS_DIR).join(path);
+        if own.is_file() {
+            return own;
+        }
+        self.theme
+            .as_ref()
+            .map(|theme| theme.join(crate::ASSETS_DIR).join(path))
+            .filter(|file| file.is_file())
+            .unwrap_or(own)
+    }
+
     /// The image at `path`, read once per build.
     pub fn image(&self, path: &Path) -> Option<Arc<ImageInfo>> {
         let lock = || self.images.lock().unwrap_or_else(PoisonError::into_inner);

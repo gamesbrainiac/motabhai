@@ -40,6 +40,52 @@ pub(crate) struct Sources {
     files: HashMap<PathBuf, (String, SourceFile)>,
 }
 
+/// The stylesheets of the site and of its theme. A stylesheet both have is
+/// the site's; each one's imports are looked up beside it, in its own
+/// `assets/`.
+pub(crate) struct Layers {
+    site: Sources,
+    theme: Option<Sources>,
+}
+
+impl Layers {
+    /// Reads the stylesheets of `project`.
+    pub fn read(project: &motabhai_core::Project) -> Result<Self> {
+        let read = |dir: &Path| {
+            let mut errors = Vec::new();
+            let files = motabhai_render::walk(dir, &mut errors);
+            Error::from_many(errors)?;
+            Sources::read(dir, &files)
+        };
+        Ok(Self {
+            site: read(&project.root().join(motabhai_render::ASSETS_DIR))?,
+            theme: project
+                .theme_dir()
+                .map(|theme| read(&theme.join(motabhai_render::ASSETS_DIR)))
+                .transpose()?,
+        })
+    }
+
+    /// The path among the assets of every stylesheet.
+    pub fn paths(&self) -> BTreeSet<&str> {
+        self.site
+            .paths()
+            .chain(self.theme.iter().flat_map(Sources::paths))
+            .collect()
+    }
+
+    /// Bundles the stylesheet `entry` with everything it imports. Returns
+    /// the CSS and the path of every stylesheet read.
+    pub fn bundle(&self, entry: &str, config: &CssConfig) -> Result<(String, BTreeSet<String>)> {
+        match &self.theme {
+            Some(theme) if !self.site.paths().any(|path| path == entry) => {
+                theme.bundle(entry, config)
+            }
+            _ => self.site.bundle(entry, config),
+        }
+    }
+}
+
 impl Sources {
     /// Reads the stylesheets among `assets`, the (path in `assets/`, file)
     /// list of everything in `dir`.

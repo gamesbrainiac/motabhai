@@ -1,7 +1,0 @@
-{#- A post in a list. Include it where `post` is a blog post. #}
-<a class="card" href="{{ post|url }}">
-  <h3>{{ post.title }}</h3>
-  <p><time datetime="{{ post.pub_date }}">{{ post.pub_date|dateformat("%B %-d, %Y") }}</time></p>
-  {% if post.summary %}<p>{{ post.summary }}</p>{% endif %}
-  {% if post.tags %}<p class="badges">{% for tag in post.tags %}<span class="badge">{{ tag }}</span>{% endfor %}</p>{% endif %}
-</a>

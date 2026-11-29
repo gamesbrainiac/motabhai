@@ -53,7 +53,7 @@ use std::sync::Arc;
 
 use motabhai_core::db::CONTENT_DIR;
 use motabhai_core::model::{FLOWBLOCKS_DIR, MODELS_DIR};
-use motabhai_core::{Database, Error, Project, Record, Result};
+use motabhai_core::{Database, Error, Project, Record, Result, THEMES_DIR};
 pub use motabhai_render::Dependency;
 use motabhai_render::{
     ASSETS_DIR, DATABAGS_DIR, NOT_FOUND_TEMPLATE, Renderer, TEMPLATES_DIR, Thumbnail, ThumbnailSpec,
@@ -72,24 +72,41 @@ pub const STATE_DIR: &str = ".motabhai";
 
 /// The directories a build reads, relative to the project root. With
 /// `motabhai.toml`, they are everything a build depends on.
-pub const INPUT_DIRS: [&str; 6] = [
+pub const INPUT_DIRS: [&str; 7] = [
     CONTENT_DIR,
     TEMPLATES_DIR,
     ASSETS_DIR,
     MODELS_DIR,
     FLOWBLOCKS_DIR,
     DATABAGS_DIR,
+    THEMES_DIR,
 ];
+
+/// The site's own templates and assets, as paths from the project root
+/// such as `templates/layout.html`, in order. With a theme in use, each
+/// replaces the theme's file of the same path.
+#[must_use]
+pub fn own_files(project: &Project) -> Vec<String> {
+    let mut own = Vec::new();
+    for dir in [ASSETS_DIR, TEMPLATES_DIR] {
+        // A directory that cannot be read has nothing to list; a build
+        // reports it.
+        let files = motabhai_render::walk(&project.root().join(dir), &mut Vec::new());
+        own.extend(files.into_iter().map(|(path, _)| format!("{dir}/{path}")));
+    }
+    own
+}
 
 /// The directories a build reads or keeps state in, which the output
 /// directory must stay out of.
-const SOURCE_DIRS: [&str; 7] = [
+const SOURCE_DIRS: [&str; 8] = [
     INPUT_DIRS[0],
     INPUT_DIRS[1],
     INPUT_DIRS[2],
     INPUT_DIRS[3],
     INPUT_DIRS[4],
     INPUT_DIRS[5],
+    INPUT_DIRS[6],
     STATE_DIR,
 ];
 
@@ -472,7 +489,7 @@ pub fn build_with(project: &Project, output_dir: &Path, options: &Options) -> Re
         let _ = inputs.sitemap.set(sitemap(db));
     }
     let mut outcomes = stage.run(&mut artifacts, |artifact| {
-        produce(&renderer, db, project, &inputs, artifact)
+        produce(&renderer, db, &inputs, artifact)
     })?;
 
     // Stage 3: the thumbnails those pages asked for.
@@ -524,12 +541,11 @@ fn build_styles(
     renderer: &Renderer,
     stage: &Stage,
 ) -> Result<(Vec<Artifact>, Vec<Outcome>, Vec<String>)> {
-    let assets_dir = project.root().join(ASSETS_DIR);
     let mut walk_errors = Vec::new();
-    let asset_files = motabhai_render::walk(&assets_dir, &mut walk_errors);
+    let asset_files = motabhai_render::asset_files(project, &mut walk_errors);
     Error::from_many(walk_errors)?;
     let (mut styles, plain) = plan_assets(project, &asset_files)?;
-    let sources = css::Sources::read(&assets_dir, &asset_files)?;
+    let sources = css::Layers::read(project)?;
     let outcomes = stage.run(&mut styles, |artifact| {
         produce_style(project, options, &sources, artifact)
     })?;
@@ -915,7 +931,6 @@ enum Content {
 fn produce(
     renderer: &Renderer,
     db: &Database,
-    project: &Project,
     inputs: &Inputs,
     artifact: &Artifact,
 ) -> Result<Produced> {
@@ -950,7 +965,7 @@ fn produce(
             ))
         }
         Source::Asset(path) => {
-            let file = project.root().join(ASSETS_DIR).join(path);
+            let file = renderer.asset_file(path);
             let inputs = BTreeSet::from([Dependency::Asset(path.clone())]);
             Ok(Produced::new(Content::Copy(file), inputs))
         }
@@ -964,7 +979,7 @@ fn produce(
 fn produce_style(
     project: &Project,
     options: &Options,
-    sources: &css::Sources,
+    sources: &css::Layers,
     artifact: &Artifact,
 ) -> Result<Produced> {
     let config = project.config();
@@ -988,10 +1003,14 @@ fn produce_style(
             // template and content file it scans for class names.
             let mut inputs: BTreeSet<Dependency> = sources
                 .paths()
+                .into_iter()
                 .map(|p| Dependency::Asset(p.to_owned()))
                 .collect();
             inputs.insert(Dependency::Config);
             inputs.insert(Dependency::Directory(TEMPLATES_DIR.to_owned()));
+            if let Some(theme) = project.theme_path() {
+                inputs.insert(Dependency::Directory(format!("{theme}/{TEMPLATES_DIR}")));
+            }
             inputs.insert(Dependency::Directory(CONTENT_DIR.to_owned()));
             if options.tailwind_watch.is_some() {
                 inputs.insert(Dependency::Tailwind);

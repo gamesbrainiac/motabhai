@@ -14,6 +14,9 @@ works: `{% extends %}`, `{% block %}`, `{% include %}`, `{% macro %}`,
 tests such as `join`, `length`, `default`, `selectattr`, `first` and
 `is defined`.
 
+A site with a [theme](/themes) also has the theme's templates, and a
+template of the site replaces the theme's of the same name.
+
 ## Which template a page uses
 
 Every page that is built is rendered to `<URL>index.html`: the page `/about`

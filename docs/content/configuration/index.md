@@ -37,6 +37,8 @@ mysite/
     menu.toml
   assets/                # copied to the root of the output
     css/main.css         # stylesheets are bundled, minified and fingerprinted
+  themes/                # installed themes
+    plain/               # a theme: its own templates/ and assets/
   .motabhai/             # build state; not content
   public/                # the default output directory
 ```
@@ -49,6 +51,7 @@ mysite/
 | `templates/` | Templates for pages, blocks, tag pages and the 404 page | [Templates](/templates) |
 | `databags/` | TOML files read with `bag("name")` | [Templates](/templates) |
 | `assets/` | Stylesheets, scripts, images and other static files | [Assets and images](/assets) |
+| `themes/` | Themes: templates and assets the site's own are laid over | [Themes](/themes) |
 
 Files and directories whose names start with a dot are ignored everywhere,
 so editor and macOS leftovers such as `._page.toml` do no harm.
@@ -123,6 +126,7 @@ after_build = ["npx pagefind --site \"$MOTABHAI_OUTPUT\""]
 | `name` | string | required | The site name, shown in templates as `config.name`. Must not be empty. |
 | `url` | string | none | The absolute `http` or `https` URL the site is published at. A trailing `/` is added if missing. It may not have a query or fragment. |
 | `language` | string | `"en"` | The primary language of the content, as a language tag such as `en`, `pt-BR` or `zh-Hant-TW`. |
+| `theme` | string | none | The [theme](/themes) in use: the name of a directory of `themes/`. Without it the site uses only its own `templates/` and `assets/`. |
 
 `url` matters in three ways:
 

@@ -86,8 +86,9 @@ and import Tailwind in the input stylesheet:
 ```
 
 `motabhai new --tailwind` sets both up. During a build, motabhai runs the
-Tailwind standalone executable on the input, scanning `templates/` and
-`content/` for class names, so classes typed into content work too. Its
+Tailwind standalone executable on the input, scanning `templates/`,
+`content/` and the templates of the [theme](/themes) in use for class
+names, so classes typed into content work too. Its
 output then goes through the same Lightning CSS processing and
 fingerprinting as any stylesheet. `motabhai serve` runs Tailwind in watch
 mode.

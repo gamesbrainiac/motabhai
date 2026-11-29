@@ -1,0 +1,12 @@
+{#- The posts with one tag. `this` is the blog and `tag` is the tag. #}
+{% extends "layout.html" %}
+{% block title %}Posts tagged “{{ tag.name }}”{% endblock %}
+{% block body %}
+<h1 class="section-title">Posts tagged “{{ tag.name }}”</h1>
+<div class="cards">
+  {% for post in tag.items %}
+  {% include "card.html" %}
+  {% endfor %}
+</div>
+<p><a class="button" href="{{ this|url }}">← All posts</a></p>
+{% endblock %}

@@ -11,22 +11,23 @@ This takes a few minutes and needs only the `motabhai` binary; see
 ## 1. Create a site and start the dev server
 
 ```sh
-motabhai new mysite     # or: --tailwind, or --theme coral
+motabhai new mysite     # or: --theme engineering-fantasy, or --tailwind
 cd mysite
 motabhai serve          # http://127.0.0.1:5000/
 ```
 
-`motabhai new` creates the directory with a config, models, templates, a
-stylesheet and some content. It refuses a directory that already has files
-in it. The site is named after the directory. With `--tailwind` the
-starter is styled with Tailwind CSS instead of plain CSS, and with
-`--theme coral` it has a sidebar, post cards and the latest posts on the
-home page.
+`motabhai new` creates the directory with a config, models, some content
+and two [themes](/themes), which hold the templates and stylesheets. It
+refuses a directory that already has files in it. The site is named after
+the directory. It uses the `plain` theme; `--theme engineering-fantasy`
+starts with the other, which has a sidebar, post cards and the latest
+posts on the home page. With `--tailwind` the starter is styled with
+Tailwind CSS instead.
 
 ## 2. Look at the site
 
 Open <http://127.0.0.1:5000/>. The starter site has a home page, an about
-page and a blog with one post. Every page the dev server serves has an
+page, a blog with one post and a projects page with one project. Every page the dev server serves has an
 **Edit** button in the corner.
 
 ![The starter site's first blog post, with the Edit button in the bottom right corner](quickstart-site.png)
@@ -43,7 +44,8 @@ tree, with each page's path and model.
 Click a page in the tree, or the Edit button on the page itself. The form
 comes from the page's model, and the preview beside it reloads after each
 save. Save with the button below the form or with Ctrl+S (Cmd+S on a Mac).
-**New** in the bar at the top, then **New Blog post**, creates a new post.
+**New** in the bar at the top, then **New Blog post**, creates a new post,
+and **Themes** changes the site to the other theme.
 
 ![The edit form for the post Hello, world, with its fields on the left and a live preview on the right](quickstart-admin-edit.png)
 
@@ -72,27 +74,38 @@ targets.
 
 ```
 mysite/
-  motabhai.toml          # name, url, language
+  motabhai.toml          # name, url, language, theme
   models/
     page.toml            # a page: title and body
-    blog.toml            # the blog index: lists posts newest first
+    blog.toml            # the blog index: lists posts newest first, with a page per tag
     blog-post.toml       # a post: title, date, summary, tags, body
+    projects.toml        # the projects page: lists projects
+    project.toml         # a project: title, summary, link, body
   content/
     index.md             # the home page
     about/index.md
     blog/
       index.md
       hello-world/index.md
-  templates/
-    layout.html          # the HTML skeleton every page extends
-    page.html
-    blog.html
-    blog-post.html
+    projects/
+      index.md
+      example-project/index.md
   databags/menu.toml     # the navigation menu, read with bag("menu")
-  assets/css/main.css
+  themes/
+    plain/               # the theme in use
+      templates/
+        layout.html      # the HTML skeleton every page extends
+        page.html        # one template for each model, and tag.html
+        ...
+      assets/css/main.css
+    engineering-fantasy/ # the other theme, to change to
+      templates/
+      assets/css/main.css
   .github/workflows/deploy.yml
   .gitignore
 ```
 
 From here, [Project layout and configuration](/configuration) explains
-each of these.
+each of these. To change a template, edit it in the theme, or put a file
+of the same path in the site's own `templates/`, which replaces the
+theme's; see [Themes](/themes).
