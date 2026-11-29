@@ -1,9 +1,15 @@
 # The toolchain for `scripts/check`: the workspace's minimum Rust version,
-# with rustfmt and clippy. The source is mounted at run time, not copied in,
+# with rustfmt, clippy and the Windows target, plus the MinGW-w64 C compiler
+# that crates with C code (SQLite, BLAKE3) need when checking for Windows.
+# Keep in step with `.woodpecker.yaml`. The source is mounted at run time, not copied in,
 # so the image only changes when the toolchain does.
 FROM docker.io/library/rust:1.100.0-slim-trixie
 
-RUN rustup component add rustfmt clippy
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends gcc-mingw-w64-x86-64 \
+    && rm -rf /var/lib/apt/lists/* \
+    && rustup component add rustfmt clippy \
+    && rustup target add x86_64-pc-windows-gnu
 
 ENV CARGO_TARGET_DIR=/target \
     CARGO_TERM_COLOR=always \

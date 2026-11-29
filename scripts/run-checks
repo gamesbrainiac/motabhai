@@ -1,6 +1,7 @@
 #!/bin/sh
-# The project's checks, run in an environment that already has the toolchain
-# (Rust with rustfmt and clippy). `scripts/check` runs this in a Podman
+# The project's checks, run in an environment that already has the toolchain:
+# Rust with rustfmt, clippy and the x86_64-pc-windows-gnu target, and the
+# MinGW-w64 C compiler (Debian's gcc-mingw-w64-x86-64). `scripts/check` runs this in a Podman
 # container, and `.woodpecker.yaml` runs it in CI. Set
 # RUSTFLAGS="-D warnings" and RUSTDOCFLAGS="-D warnings" to fail on warnings,
 # as both of them do.
@@ -10,3 +11,7 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked
 cargo test --workspace --locked
 cargo doc -p motabhai-core -p motabhai-render -p motabhai-build -p motabhai-server --no-deps --locked
+
+# Windows: compile and lint everything for Windows, without running it.
+# This catches Unix-only APIs and `cfg` mistakes, not runtime differences.
+cargo clippy --workspace --all-targets --locked --target x86_64-pc-windows-gnu
