@@ -1,0 +1,53 @@
+# Runs the project's checks (scripts/run-checks) on every push: formatting,
+# clippy, every test (unit tests and the BDD scenarios) and the docs for
+# Linux, then clippy for Windows, all with warnings as errors.
+#
+# This is the same toolchain as container/Containerfile, which
+# `scripts/check` and the pre-commit hook use locally. CircleCI cannot build
+# a job's image from a Containerfile, so the image and the setup step below
+# repeat it. Keep the Rust version here in step with the Containerfile and
+# with `rust-version` in Cargo.toml.
+version: 2.1
+
+jobs:
+  check:
+    docker:
+      - image: rust:1.100.0-slim-trixie
+    resource_class: medium
+    environment:
+      CARGO_TERM_COLOR: always
+      RUSTFLAGS: -D warnings
+      RUSTDOCFLAGS: -D warnings
+    steps:
+      # git and ssh are for the checkout; the MinGW-w64 C compiler is for
+      # crates with C code (SQLite, BLAKE3) when checking for Windows.
+      - run:
+          name: Install the toolchain
+          command: |
+            apt-get update
+            apt-get install --yes --no-install-recommends \
+              git openssh-client gcc-mingw-w64-x86-64
+            rustup component add rustfmt clippy
+            rustup target add x86_64-pc-windows-gnu
+      - checkout
+      # A cache is never overwritten, so `target/` is saved once per
+      # Cargo.lock: it holds the built dependencies, and each run rebuilds
+      # only the workspace's own crates. Bump `v1` to throw the caches away,
+      # as after changing the Rust version.
+      - restore_cache:
+          keys:
+            - v1-cargo-{{ arch }}-{{ checksum "Cargo.lock" }}
+            - v1-cargo-{{ arch }}-
+      - run:
+          name: Run the checks
+          command: sh scripts/run-checks
+      - save_cache:
+          key: v1-cargo-{{ arch }}-{{ checksum "Cargo.lock" }}
+          paths:
+            - /usr/local/cargo/registry
+            - target
+
+workflows:
+  check:
+    jobs:
+      - check
