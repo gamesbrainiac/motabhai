@@ -3,6 +3,9 @@
   --muted: #59636e;
   --accent: #0969da;
   --background: #ffffff;
+  /* Also picks the colours of highlighted code, which has a light and a
+     dark colour for each token. */
+  color-scheme: light dark;
 }
 
 @media (prefers-color-scheme: dark) {

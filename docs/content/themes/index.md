@@ -61,7 +61,7 @@ motabhai new mysite --theme engineering-fantasy
 
 | Theme | Look |
 |---|---|
-| `plain` | One column of text with the menu on top. The default. |
+| `plain` | One column of text with the menu on top, light or dark as the system is. The default. |
 | `engineering-fantasy` | A sidebar with the menu, an icon beside each item, next to the content. On narrow screens the sidebar becomes a drawer. Posts and projects are cards, and the home page shows the three latest posts. It is coral, navy and cream, with a dark variant that follows the system and a light bulb button that overrides it. Blocks of code have line numbers, a button to turn them off and a button to copy the code. |
 
 Both have templates for the models of the starter site: pages, a blog with
@@ -70,6 +70,34 @@ site's `databags/menu.toml`, a list of `items` with a `label` and a
 `path`. `engineering-fantasy` also reads each item's `icon`: `home`,
 `blog`, `projects` or `about`, and anything else gets a dot. The themes
 are plain files in the site, so you can change them there.
+
+In both, highlighted code turns light or dark with the rest of the page:
+in `engineering-fantasy`, the light bulb turns it too.
+
+## Light and dark code in a theme of your own
+
+[Highlighted code](/templates) carries a light and a dark colour for each
+token, as CSS `light-dark()`, and the page's `color-scheme` decides which
+one shows. A stylesheet that sets none gets the light colours. To follow
+the reader's system, set it on the root:
+
+```css
+:root {
+  color-scheme: light dark;
+}
+```
+
+A theme with its own light and dark switch sets `color-scheme` to `light`
+or `dark` from it, as `engineering-fantasy` does from `data-theme`:
+
+```css
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+```
+
+Code blocks carry their own background, so a stylesheet's background for
+`pre` shows only on blocks that are not highlighted.
 
 ## The site's own files come first
 

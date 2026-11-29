@@ -402,7 +402,7 @@ pre.numbered {
   text-align: right;
   user-select: none;
   background: inherit;
-  border-right: 1px solid #c8c8c8;
+  border-right: 1px solid var(--border);
 }
 
 [data-line-numbers="off"] pre.numbered {

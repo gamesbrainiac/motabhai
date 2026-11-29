@@ -40,7 +40,8 @@ Everything ships in a single executable. There is no runtime to install, no
   site as `site`, the config as `config` and data files through `bag()`.
   Queries chain, as in
   `this.children.filter(tags__contains="rust").order_by("-pub_date").limit(5)`.
-- **Markdown** with tables, footnotes, task lists and highlighted code.
+- **Markdown** with tables, footnotes, task lists and highlighted code
+  that follows light and dark mode.
   Relative links resolve to the right URLs.
 - **Base paths.** A site served from a subdirectory, such as a GitHub Pages
   project site at `https://user.github.io/repo/`, links correctly, because

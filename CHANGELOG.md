@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Highlighted code follows the light and dark colour scheme. Each token's
+  inline colour is `light-dark(light, dark)`, from syntect's InspiredGitHub
+  and base16-ocean.dark themes, and the page's `color-scheme` picks one.
+  The `plain` theme, the Tailwind starter and the documentation set
+  `color-scheme: light dark`; `engineering-fantasy` already sets it from
+  its light bulb.
 - Themes. A theme is a directory of `themes/` with `templates/` and
   `assets/`, and `theme` in `[project]` names the one in use. The site's
   own templates and assets replace the theme's file by file.

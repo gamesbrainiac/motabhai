@@ -274,7 +274,12 @@ date-times print in the offset they were written with.
 in the Markdown passes through as it is.
 
 A fenced code block that names a language is highlighted. The colours are
-inline styles, so highlighted code needs no stylesheet:
+inline styles, so highlighted code needs no stylesheet. Each token has a
+light colour and a dark one, written as CSS `light-dark()`, and the page's
+`color-scheme` picks between them. With `color-scheme: light dark` on
+`:root`, code follows the reader's system setting; a theme switch that sets
+`color-scheme: dark` or `light` turns the code with it. A page that sets no
+`color-scheme` gets the light colours:
 
 ````markdown
 ```rust
