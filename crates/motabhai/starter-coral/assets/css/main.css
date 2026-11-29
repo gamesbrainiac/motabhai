@@ -224,7 +224,7 @@ footer {
 }
 
 .card {
-  display: block;
+  position: relative;
   padding: 1rem 1.25rem;
   color: var(--text);
   text-decoration: none;
@@ -253,6 +253,24 @@ footer {
   color: var(--link-hover);
 }
 
+/* The title's link covers the card, and the tags sit above it. */
+
+.card h3 a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.card h3 a::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.card .badge {
+  position: relative;
+  z-index: 1;
+}
+
 .card p {
   margin: 0.25rem 0 0;
 }
@@ -268,8 +286,15 @@ footer {
   font-size: 0.8125rem;
   line-height: 1.5rem;
   color: var(--heading);
+  text-decoration: none;
   border: 1px solid currentcolor;
   border-radius: 1rem;
+}
+
+a.badge:hover {
+  color: var(--background);
+  background: var(--heading);
+  border-color: var(--heading);
 }
 
 time {

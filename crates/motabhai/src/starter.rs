@@ -90,11 +90,12 @@ const TAILWIND_FILES: &[(&str, &str)] = &[
     ),
 ];
 
-/// A look for the starter site, chosen with `--theme`.
+/// A look for the starter site, chosen with `--theme`. A theme has its own
+/// templates and stylesheet, and may change the models.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 pub enum Theme {
-    /// A sidebar beside the content, post cards, and the latest posts on
-    /// the home page, in coral, navy and cream.
+    /// A sidebar beside the content, post cards, the latest posts on the
+    /// home page and a page for each tag, in coral, navy and cream.
     Coral,
 }
 
@@ -111,6 +112,10 @@ impl Theme {
 /// The files of `--theme coral`. They live in
 /// `crates/motabhai/starter-coral/`.
 const CORAL_FILES: &[(&str, &str)] = &[
+    (
+        "models/blog.toml",
+        include_str!("../starter-coral/models/blog.toml"),
+    ),
     (
         "assets/css/main.css",
         include_str!("../starter-coral/assets/css/main.css"),
@@ -134,6 +139,10 @@ const CORAL_FILES: &[(&str, &str)] = &[
     (
         "templates/card.html",
         include_str!("../starter-coral/templates/card.html"),
+    ),
+    (
+        "templates/tag.html",
+        include_str!("../starter-coral/templates/tag.html"),
     ),
 ];
 

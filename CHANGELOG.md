@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The coral theme has a page for each tag, such as `/blog/tag/meta/`,
+  listing the posts with it, and the tags on posts and cards link there.
 - `motabhai new --theme coral` creates the starter site with the coral
   theme: a sidebar beside the content, post cards, and the latest posts on
   the home page. It follows the system's light or dark setting, and a

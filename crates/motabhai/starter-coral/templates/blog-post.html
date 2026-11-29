@@ -5,7 +5,7 @@
   <p class="post-meta">
     <time datetime="{{ this.pub_date }}">{{ this.pub_date|dateformat("%B %-d, %Y") }}</time>
     {%- for tag in this.tags %}
-    <span class="badge">{{ tag }}</span>
+    <a class="badge" href="{{ this.parent.tag_page(tag)|url }}">{{ tag }}</a>
     {%- endfor %}
   </p>
   <hr>

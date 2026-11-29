@@ -54,13 +54,13 @@ directory may exist if it is empty; otherwise the command fails with
 | Option | Meaning |
 |---|---|
 | `--tailwind` | Styles the starter site with Tailwind CSS, pinned to the latest version this motabhai knows. |
-| `--theme <THEME>` | Gives the starter site a theme: its own templates and plain stylesheet, over the same models and content. It cannot be combined with `--tailwind`. |
+| `--theme <THEME>` | Gives the starter site a theme: its own templates and plain stylesheet, over the same content. A theme may change the models. It cannot be combined with `--tailwind`. |
 
 There is one theme:
 
 | Theme | Look |
 |---|---|
-| `coral` | A sidebar with the menu beside the content, which becomes a drawer on narrow screens; posts as cards; the three latest posts on the home page. It is coral, navy and cream, with a dark variant that follows the system and a "Dark mode" button in the sidebar that overrides it, remembered in the browser. Blocks of code have line numbers, which a small button at the top right of each block turns off and on for every block, also remembered, beside a button that copies the block's code. Its colours are custom properties at the top of `assets/css/main.css`. |
+| `coral` | A sidebar with the menu beside the content, which becomes a drawer on narrow screens; posts as cards; the three latest posts on the home page; a page for each tag, which the tags on posts link to. It is coral, navy and cream, with a dark variant that follows the system and a "Dark mode" button in the sidebar that overrides it, remembered in the browser. Blocks of code have line numbers, which a small button at the top right of each block turns off and on for every block, also remembered, beside a button that copies the block's code. Its colours are custom properties at the top of `assets/css/main.css`. |
 
 ## motabhai check
 

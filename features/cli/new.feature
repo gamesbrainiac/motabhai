@@ -58,9 +58,8 @@ Feature: motabhai new
     Then the command succeeds
     And the file "mysite/public/css/main.{hash}.css" exists
     And the file "mysite/public/index.html" contains "Latest from the blog"
-    And the file "mysite/public/index.html" contains '<a class="card" href="/blog/hello-world/">'
-    And the file "mysite/public/blog/index.html" contains '<a class="card" href="/blog/hello-world/">'
-    And the file "mysite/public/blog/hello-world/index.html" contains '<span class="badge">meta</span>'
+    And the file "mysite/public/index.html" contains '<h3><a href="/blog/hello-world/">Hello, world</a></h3>'
+    And the file "mysite/public/blog/index.html" contains '<h3><a href="/blog/hello-world/">Hello, world</a></h3>'
 
   Scenario: The coral theme marks the current section in the sidebar
     When I run "new mysite --theme coral" in the site
@@ -102,6 +101,26 @@ Feature: motabhai new
     And the file "mysite/assets/css/main.css" contains ".code-buttons button {"
     And the file "mysite/public/blog/hello-world/index.html" contains 'iconButton("copy-code", "Copy", COPY)'
     And the file "mysite/public/blog/hello-world/index.html" contains "navigator.clipboard.writeText(code.textContent)"
+
+  Scenario: The coral theme has a page for each tag, listing its posts
+    When I run "new mysite --theme coral" in the site
+    Then the file "mysite/models/blog.toml" contains "[tags]"
+    And the file "mysite/templates/tag.html" exists
+    When I run "check --project mysite" in the site
+    Then the command succeeds
+    When I run "build --project mysite" in the site
+    Then the command succeeds
+    And the file "mysite/public/blog/tag/meta/index.html" contains "Posts tagged “meta”"
+    And the file "mysite/public/blog/tag/meta/index.html" contains '<h3><a href="/blog/hello-world/">Hello, world</a></h3>'
+    And the file "mysite/public/blog/tag/meta/index.html" contains '<a href="/blog/" aria-current="true">Blog</a>'
+
+  Scenario: The tags of a post in the coral theme link to their tag pages
+    When I run "new mysite --theme coral" in the site
+    And I run "build --project mysite" in the site
+    Then the command succeeds
+    And the file "mysite/public/blog/hello-world/index.html" contains '<a class="badge" href="/blog/tag/meta/">meta</a>'
+    And the file "mysite/public/blog/index.html" contains '<a class="badge" href="/blog/tag/meta/">meta</a>'
+    And the file "mysite/public/index.html" contains '<a class="badge" href="/blog/tag/meta/">meta</a>'
 
   Scenario: A theme cannot be combined with Tailwind CSS
     When I run "new mysite --theme coral --tailwind" in the site
