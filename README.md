@@ -11,7 +11,7 @@ browser-based admin UI.
 > **Status:** version 0.1.0, the first release, is ready to tag; every
 > phase of [`PLAN.md`](PLAN.md) is built. Formats may still change before
 > 1.0. The documentation is at
-> <https://gamesbrainiac.github.io/motabhai/> (and in [`docs/`](docs/),
+> <http://nafiulis.me/motabhai/> (and in [`docs/`](docs/),
 > itself a motabhai site).
 
 ## What it does today

@@ -9,7 +9,7 @@
 
 [project]
 name = "motabhai"
-url = "https://gamesbrainiac.github.io/motabhai/"
+url = "http://nafiulis.me/motabhai/"
 language = "en"
 
 [css]

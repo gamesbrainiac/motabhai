@@ -135,7 +135,7 @@ jobs:
           name: Install the tools
           command: |
             apt-get update
-            apt-get install --yes --no-install-recommends git openssh-client gh
+            apt-get install --yes --no-install-recommends git openssh-client gh curl
       - checkout
       - attach_workspace:
           at: .
@@ -150,15 +150,39 @@ jobs:
           command: |
             sh scripts/homebrew-formula "${CIRCLE_TAG#v}" > dist/motabhai.rb
             (cd dist && sha256sum motabhai-* > SHA256SUMS)
+      # Both steps below can run again after a partial failure: an existing
+      # release gets its files replaced, and crates already on crates.io are
+      # left out.
       - run:
           name: Create the GitHub release
           command: |
-            gh release create "$CIRCLE_TAG" dist/* \
-              --repo gamesbrainiac/motabhai --title "motabhai ${CIRCLE_TAG#v}" \
-              --notes "See CHANGELOG.md. Homebrew: commit motabhai.rb as Formula/motabhai.rb."
+            repo=gamesbrainiac/motabhai
+            if gh release view "$CIRCLE_TAG" --repo "$repo" >/dev/null 2>&1; then
+              gh release upload "$CIRCLE_TAG" dist/* --repo "$repo" --clobber
+            else
+              gh release create "$CIRCLE_TAG" dist/* \
+                --repo "$repo" --title "motabhai ${CIRCLE_TAG#v}" \
+                --notes "See CHANGELOG.md. Homebrew: commit motabhai.rb as Formula/motabhai.rb."
+            fi
       - run:
           name: Publish to crates.io
-          command: cargo publish --workspace --locked
+          command: |
+            version=${CIRCLE_TAG#v}
+            crates=$(cargo metadata --no-deps --format-version 1 |
+              grep -o '"name":"motabhai[a-z-]*","version"' | cut -d'"' -f4)
+            exclude= left=0
+            for crate in $crates; do
+              if curl -fsS -o /dev/null -A "motabhai release (CircleCI)" \
+                "https://crates.io/api/v1/crates/$crate/$version"; then
+                echo "$crate $version is already on crates.io"
+                exclude="$exclude --exclude $crate"
+              else
+                left=$((left + 1))
+              fi
+            done
+            if [ "$left" -gt 0 ]; then
+              cargo publish --workspace --locked $exclude
+            fi
 
 workflows:
   # Every push to a branch.

@@ -171,7 +171,7 @@ Feature: motabhai build
     Then the command succeeds
     And the file "public/index.html" contains 'href="/motabhai/deploy/"'
     And the file "public/deploy/index.html" contains "github-pages"
-    And the file "public/sitemap.xml" contains "https://gamesbrainiac.github.io/motabhai/hooks/"
+    And the file "public/sitemap.xml" contains "http://nafiulis.me/motabhai/hooks/"
 
   Scenario: Building again redoes only what changed
     Given a copy of the fixture site "site"

@@ -1,4 +1,4 @@
-# Handover: phase 7 built, 0.1.0 not yet released
+# Handover: phase 7 done, 0.1.0 released
 
 Written 2026-11-29 at the end of phase 7. Read `PLAN.md` first. The
 decisions of phases 2 to 6 still hold and are pinned by scenarios; the
@@ -126,11 +126,17 @@ pre-commit hook runs `scripts/check` in the Podman container.
 
 ## Known gaps
 
-- **Release not yet run.** The `release` workflow, `scripts/package` on
-  Linux and Windows, the Homebrew formula and the generated GitHub Actions
-  workflow have never run; only `scripts/package aarch64-apple-darwin` was
-  tried locally. The macOS executor (`m4pro.medium`, Xcode 16.4.0) is a
-  guess at CircleCI's current names. Binaries are not code-signed.
+- **The 0.1.0 release** (2026-11-29) went through the `release`
+  workflow, except the `motabhai` crate: crates.io's limit on new crates
+  stopped it after the five library crates, and it was published by hand
+  from the tagged commit. `publish` can now be rerun after a partial
+  failure. The Homebrew formula and the starter's GitHub Actions workflow
+  have not been tried by anyone yet, and binaries are not code-signed.
+- **The docs** are served at <http://nafiulis.me/motabhai/>, the custom
+  domain of the owner's user site, which GitHub applies to project sites
+  too. HTTPS does not work on that domain at the moment, so `url` uses
+  `http://`; switch it to `https://` once it does. The crates' 0.1.0
+  pages still link to the old github.io address.
 - **Benchmark half done.** `scripts/bench` has measured only motabhai;
   Zola and Lektor were not installed.
 - **Deploy:** no `--dry-run`; S3 uploads are sequential, have no

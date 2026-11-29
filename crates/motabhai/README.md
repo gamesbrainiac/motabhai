@@ -18,5 +18,5 @@ cd mysite
 motabhai serve      # http://127.0.0.1:5000/ and /admin/
 ```
 
-Documentation: <https://gamesbrainiac.github.io/motabhai/>.
+Documentation: <http://nafiulis.me/motabhai/>.
 Source: <https://github.com/gamesbrainiac/motabhai>. MIT licensed.

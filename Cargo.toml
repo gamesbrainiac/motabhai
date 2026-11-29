@@ -8,7 +8,7 @@ edition = "2024"
 rust-version = "1.100"
 license = "MIT"
 repository = "https://github.com/gamesbrainiac/motabhai"
-homepage = "https://gamesbrainiac.github.io/motabhai/"
+homepage = "http://nafiulis.me/motabhai/"
 keywords = ["static-site", "cms", "lektor", "generator"]
 categories = ["command-line-utilities", "web-programming"]
 

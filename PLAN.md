@@ -4,8 +4,7 @@ A static CMS in the spirit of [Lektor](https://www.getlektor.com/), written in R
 
 "motabhai" is the working name, taken from the project directory.
 
-**Status (2026-11-29):** phases 0 to 6 are done, and phase 7 is built but not released: its exit check waits on tagging 0.1.0 and deploying the docs. `HANDOVER.md` has the current state and known gaps.
-
+**Status (2026-11-29):** phases 0 to 7 are done; version 0.1.0 is released. Only the Zola and Lektor benchmark is outstanding. `HANDOVER.md` has the current state and known gaps. 
 ## Decisions
 
 | Area | Choice | Status |
@@ -231,10 +230,10 @@ Goal: a tool other people can adopt.
 - [x] Add rsync and S3-compatible storage as further deploy targets.
 - [x] Decide the plugin mechanism. The options are WASM plugins, an embedded scripting language, or build hooks that run external commands. Hooks are the cheapest starting point. (Decided: hooks, `[hooks]` with `before_build` and `after_build`. A plugin API waits until the internals settle.)
 - [x] Write the documentation site, built with motabhai itself. (`docs/`; `features/cli/build.feature` builds it.)
-- [x] Publish release binaries for macOS, Linux and Windows, plus `cargo install` and a Homebrew formula. (Prepared, not yet run: CircleCI's `release` workflow, `scripts/package`, `scripts/homebrew-formula`, `RELEASING.md`. The crates package and build from their tarballs; the CI jobs themselves have not run.)
+- [x] Publish release binaries for macOS, Linux and Windows, plus `cargo install` and a Homebrew formula. (CircleCI's `release` workflow, `scripts/package`, `scripts/homebrew-formula`, `RELEASING.md`. 0.1.0 went out through it, except the `motabhai` crate, which crates.io's limit on new crates held back; it was published by hand.)
 - [ ] Benchmark against Zola and Lektor on a large generated site. (`scripts/bench` generates the same blog for all three. Only motabhai has been measured so far: 1,000 posts in 0.22 s clean, 0.12 s unchanged, 0.14 s after one edit, release build on an Apple Silicon Mac.)
 
-- [ ] **Exit check:** version 0.1.0 is published and the documentation site is deployed by the tool.
+- [x] **Exit check:** version 0.1.0 is published and the documentation site is deployed by the tool. (Released 2026-11-29: binaries on GitHub, six crates on crates.io, `Formula/motabhai.rb`. The docs were deployed with the released binary to `gh-pages`, served at <http://nafiulis.me/motabhai/>.)
 
 ## Risks
 
