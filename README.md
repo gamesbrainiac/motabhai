@@ -155,8 +155,9 @@ cargo test --test bdd -- --name "slug"    # scenarios whose name matches a regex
 scripts/check                             # fmt, clippy, tests and docs in a Linux container (Podman)
 ```
 
-There is no CI. Instead, a pre-commit hook runs `scripts/check` before
-every commit. Enable it once per clone:
+[CircleCI](.circleci/config.yml) runs the same checks on every push. A
+pre-commit hook also runs `scripts/check` before every commit. Enable it
+once per clone:
 
 ```sh
 git config core.hooksPath scripts/hooks

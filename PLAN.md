@@ -114,7 +114,7 @@ Each phase ends with something usable, and later phases do not require rewriting
 
 Goal: a workspace that builds, tests and reports errors well.
 
-- [x] Set up the Cargo workspace, the five crates, `rustfmt`, `clippy` and CI. (CI was later replaced by `scripts/check`, which runs every check locally in a Podman container, and which a pre-commit hook runs before each commit.)
+- [x] Set up the Cargo workspace, the five crates, `rustfmt`, `clippy` and CI. (The checks are in `scripts/run-checks`. CircleCI runs them on every push, and a pre-commit hook runs them locally in a Podman container through `scripts/check`.)
 - [x] Build the CLI skeleton with `clap`: `build`, `serve`, `new`, `check`, `clean`.
 - [x] Load and validate `motabhai.toml`, discovering the project root by walking up from the current directory.
 - [x] Establish the error type using `miette`, so every user-facing error shows file, line and a source snippet.

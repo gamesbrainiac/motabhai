@@ -193,10 +193,20 @@ script, so these scenarios need `sh`, `grep`, `sed`, `sort` and `tr`.
 ## Checks and hosting
 
 The repository moved from Codeberg to GitHub at the end of phase 4, and
-there is **no CI**. `.woodpecker.yaml` is gone, and no GitHub Actions are
-to be added until an external CI is chosen. Instead, a pre-commit hook
-(`scripts/hooks/pre-commit`) runs `scripts/check` (fmt, clippy, tests and
-docs in the Podman container, then clippy for Windows) and blocks the
+`.woodpecker.yaml` went with the move. CI is now **CircleCI**
+(`.circleci/config.yml`), chosen on 2026-11-29 as an external CI; no
+GitHub Actions are to be added for the repository. It runs
+`scripts/run-checks` (fmt, clippy, tests and docs, then clippy for
+Windows) on every push, and its first run on `main` passed.
+
+CircleCI cannot build a job's image from a Containerfile, so the config
+repeats the toolchain of `container/Containerfile`. When the Rust version
+changes, change it in `Cargo.toml`, the Containerfile and the CircleCI
+config, and bump the `v1` in the cache keys. The cache holds the cargo
+registry and `target/`, saved once per `Cargo.lock`.
+
+The pre-commit hook (`scripts/hooks/pre-commit`) stays: it runs
+`scripts/check` (the same checks, in the Podman container) and blocks the
 commit if it fails. Enable it once per clone with
 `git config core.hooksPath scripts/hooks`; skip it for one commit with
 `git commit --no-verify`. It checks the working tree, not just what is
