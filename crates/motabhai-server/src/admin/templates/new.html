@@ -1,24 +1,26 @@
 {% extends "layout.html" %}
 {% from "fields.html" import field, general, crumbs, problem_list %}
 {% block title %}New page{% endblock %}
+{% block crumbs %}{{ crumbs(breadcrumbs, "New page") }}{% endblock %}
 {% block main %}
-{{ crumbs(breadcrumbs, "New page") }}
-<h1>New page under {{ parent.label }}</h1>
-{%- if models | length > 1 %}
-<form method="get" action="{{ choose }}" class="chooser">
-  <input type="hidden" name="parent" value="{{ parent.key }}">
-  <label for="in-model">Model</label>
-  <select id="in-model" name="model" data-submit-on-change>
-    {%- for m in models %}
-    <option value="{{ m.id }}"{% if m.selected %} selected{% endif %}>{{ m.label }}</option>
-    {%- endfor %}
-  </select>
-</form>
-{%- else %}
-<p class="meta">Model: {{ model_label }}</p>
-{%- endif %}
+<div class="page-head">
+  <h1>New page under {{ parent.label }}</h1>
+  {%- if models | length > 1 %}
+  <form method="get" action="{{ choose }}" class="chooser">
+    <input type="hidden" name="parent" value="{{ parent.key }}">
+    <label for="in-model">Model</label>
+    <select id="in-model" name="model" data-submit-on-change>
+      {%- for m in models %}
+      <option value="{{ m.id }}"{% if m.selected %} selected{% endif %}>{{ m.label }}</option>
+      {%- endfor %}
+    </select>
+  </form>
+  {%- else %}
+  <p class="meta">Model: {{ model_label }}</p>
+  {%- endif %}
+</div>
 {{ general(problems) }}
-<form method="post" action="{{ action }}" class="editor">
+<form method="post" action="{{ action }}" class="editor card">
   <button type="submit" name="_action" value="save" class="default-submit" tabindex="-1" aria-hidden="true">Create</button>
   <div class="field{% if id_problems %} invalid{% endif %}">
     <label for="slug-id">ID</label>
@@ -31,6 +33,6 @@
     {{ field(f, action, slug=true) }}
     {%- endfor %}
   </div>
-  <div class="save"><button type="submit" name="_action" value="save" class="primary" data-shortcut="mod+s">Create</button></div>
+  <div class="save-bar"><button type="submit" name="_action" value="save" class="primary" data-shortcut="mod+s">Create</button></div>
 </form>
 {% endblock %}

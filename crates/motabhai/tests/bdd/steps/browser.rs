@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 use cucumber::{then, when};
 use headless_chrome::browser::tab::point::Point;
 use headless_chrome::browser::tab::{ModifierKey, Tab};
+use headless_chrome::types::Bounds;
 use headless_chrome::{Browser as Chrome, LaunchOptions};
 
 use crate::SiteWorld;
@@ -185,17 +186,23 @@ fn labelled(name: &str) -> String {
 }
 
 /// Script finding the visible button or link named `name`, by its text,
-/// `aria-label`, `title` or (for inputs) value.
+/// `aria-label`, `title` or (for inputs) value. Elements hidden from
+/// people (`aria-hidden`, `visibility: hidden`) are skipped, and while a
+/// modal `<dialog>` is open only its contents are looked at.
 fn clickable(name: &str) -> String {
     format!(
         "(() => {{
           const name = {name};
           const clean = (t) => (t || '').replace(/\\s+/g, ' ').trim();
-          const all = document.querySelectorAll(
+          // While a modal dialog is open, only what is in it can be reached.
+          const within = document.querySelector('dialog[open]') || document;
+          const all = within.querySelectorAll(
             'button, a, summary, [role=button], input[type=submit], input[type=button]');
           for (const el of all) {{
             const names = [el.innerText, el.getAttribute('aria-label'), el.title, el.value];
             if (el.getClientRects().length && !el.disabled
+                && !el.closest('[aria-hidden=true]')
+                && getComputedStyle(el).visibility === 'visible'
                 && names.some((n) => clean(n) === name)) return el;
           }}
           return null;
@@ -268,6 +275,41 @@ fn open(world: &mut SiteWorld, path: String) {
     browser.settle();
     // A mark that lasts until the page is replaced, for "has not reloaded".
     browser.eval("window.__scenarioMark = true");
+}
+
+/// Reloads the page, as the browser's reload button does.
+#[when("I reload the page")]
+fn reload(world: &mut SiteWorld) {
+    let browser = browser(world);
+    browser
+        .tab
+        .reload(false, None)
+        .and_then(|tab| tab.wait_until_navigated())
+        .unwrap_or_else(|e| panic!("could not reload: {e:#}"));
+    browser.settle();
+    browser.eval("window.__scenarioMark = true");
+}
+
+/// Resizes the window, keeping its height, and waits until the page has
+/// the new width.
+#[when(expr = "the browser window is made {int} pixels wide")]
+fn window_width(world: &mut SiteWorld, width: u32) {
+    let browser = browser(world);
+    browser
+        .tab
+        .set_bounds(Bounds::Normal {
+            left: None,
+            top: None,
+            width: Some(f64::from(width)),
+            height: Some(900.0),
+        })
+        .unwrap_or_else(|e| panic!("could not resize the window: {e:#}"));
+    wait_for(&format!("the page to be {width} pixels wide"), || {
+        browser
+            .try_eval("window.innerWidth")
+            .and_then(|w| w.as_u64())
+            .is_some_and(|w| w <= u64::from(width))
+    });
 }
 
 #[when(expr = "I click {string}")]
@@ -491,4 +533,22 @@ fn soon_at(world: &mut SiteWorld, path: String) {
 fn not_reloaded(world: &mut SiteWorld) {
     let mark = browser(world).eval("window.__scenarioMark === true");
     assert_eq!(mark, true, "the page was replaced since it was opened");
+}
+
+/// Whether the page's background is dark: its relative luminance below
+/// one half.
+const DARK: &str = "(() => {
+  const [r, g, b] = getComputedStyle(document.body).backgroundColor
+    .match(/[\\d.]+/g).slice(0, 3).map(Number);
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.5;
+})()";
+
+#[then("the page is dark")]
+fn page_dark(world: &mut SiteWorld) {
+    assert_eq!(browser(world).eval(DARK), true, "the page is light");
+}
+
+#[then("the page is light")]
+fn page_light(world: &mut SiteWorld) {
+    assert_eq!(browser(world).eval(DARK), false, "the page is dark");
 }

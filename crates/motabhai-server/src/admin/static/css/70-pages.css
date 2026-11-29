@@ -1,0 +1,18 @@
+/* The Pages screen: the whole tree as a table, indented by depth. */
+
+.table-wrap {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-1);
+}
+.pages thead th { background: var(--sunken); }
+.pages tbody tr:last-child td { border-bottom: 0; }
+.pages .title { padding-left: calc(var(--space-3) + var(--depth, 0) * 1.25rem); }
+.pages .label { color: var(--text); font-weight: 600; text-decoration: none; }
+.pages .label:hover { color: var(--accent); text-decoration: underline; }
+.pages .model { color: var(--muted); }
+.pages .row-actions { width: 1%; text-align: right; }
+.pages code { white-space: nowrap; }
+.tree .label { text-decoration: none; }

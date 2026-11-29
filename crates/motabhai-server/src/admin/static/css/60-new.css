@@ -1,6 +1,14 @@
-.chooser { display: flex; gap: .5rem; align-items: center; margin: .75rem 0; max-width: 36rem; }
-.chooser label { font-weight: 600; }
+.chooser { display: flex; align-items: center; gap: var(--space-2); max-width: 40rem; margin-top: var(--space-3); }
+.chooser label { font-size: var(--text-sm); font-weight: 600; }
+.chooser select { width: auto; }
 
-.shortcuts { list-style: none; margin: 1rem 0; padding: 0; }
-.shortcuts li { margin: .4rem 0; }
+.shortcuts { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; margin: 0 0 var(--space-4); padding: 0; }
+.shortcuts li {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
 .shortcuts a { font-weight: 600; }

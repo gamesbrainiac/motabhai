@@ -6,10 +6,18 @@
 // A feature is attached to the elements that carry its data-* attribute,
 // on load and again after htmx swaps new markup in (see js/features.js).
 // To add one, write js/<feature>.js and import it here.
+//
+// theme-init.js is not imported here: it is a classic script in <head>,
+// so the scheme applies before the first paint.
 
 import { start } from "./js/features.js";
 import "./js/shortcuts.js";
 import "./js/confirm.js";
 import "./js/submit-on-change.js";
+import "./js/toast.js";
+import "./js/theme.js";
+import "./js/tree.js";
+import "./js/drawer.js";
+import "./js/panels.js";
 
 start();

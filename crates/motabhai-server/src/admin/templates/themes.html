@@ -1,35 +1,37 @@
 {% extends "layout.html" %}
 {% from "fields.html" import general %}
 {% block title %}Themes{% endblock %}
+{% block crumbs %}<nav class="crumbs" aria-label="Breadcrumbs"><span aria-current="page">Themes</span></nav>{% endblock %}
 {% block main %}
-<h1>Themes</h1>
-<p>A theme makes the site's pages from its templates and assets. Each directory of <code>themes/</code> is a theme, and changing the one in use rewrites <code>theme</code> in <code>motabhai.toml</code>.</p>
-{%- if saved and current %}
-<p class="notice">The site now uses the theme {{ current }}.</p>
-{%- endif %}
+<div class="page-head">
+  <h1>Themes</h1>
+  <p class="meta">A theme makes the site's pages from its templates and assets. Each directory of <code>themes/</code> is a theme, and changing the one in use rewrites <code>theme</code> in <code>motabhai.toml</code>.</p>
+</div>
 {{ general(problems) }}
 {%- if themes %}
 {%- if not current %}
 <p>This site uses no theme: its pages are made from its own templates and assets.</p>
 {%- endif %}
-<form method="post" action="/admin/themes" class="editor narrow">
+<form method="post" action="/admin/themes" class="card narrow">
   <ul class="themes">
     {%- for theme in themes %}
     <li><input type="radio" id="theme-{{ theme }}" name="theme" value="{{ theme }}"{% if theme == current %} checked{% endif %}> <label for="theme-{{ theme }}">{{ theme }}</label>{% if theme == current %} <span class="in-use">in use</span>{% endif %}</li>
     {%- endfor %}
   </ul>
-  <div class="save"><button type="submit" class="primary">Use this theme</button></div>
+  <div class="form-actions"><button type="submit" class="primary">Use this theme</button></div>
 </form>
 {%- else %}
 <p>No themes are installed. A theme is a directory such as <code>themes/plain/</code>, with <code>templates/</code> and <code>assets/</code> in it.</p>
 {%- endif %}
 {%- if own %}
-<h2>The site's own files</h2>
-<p>These are used in place of the files with the same path in whichever theme is in use:</p>
-<ul class="own-files">
-  {%- for file in own %}
-  <li><code>{{ file }}</code></li>
-  {%- endfor %}
-</ul>
+<section class="card narrow">
+  <h2>The site's own files</h2>
+  <p>These are used in place of the files with the same path in whichever theme is in use:</p>
+  <ul class="own-files">
+    {%- for file in own %}
+    <li><code>{{ file }}</code></li>
+    {%- endfor %}
+  </ul>
+</section>
 {%- endif %}
 {% endblock %}

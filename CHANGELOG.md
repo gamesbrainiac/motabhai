@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- The admin has a new look and layout. Every page has a sidebar with the
+  navigation and the page tree, and a top bar with where you are, the
+  page's actions, "View site" and a light, dark or system theme toggle.
+  The sidebar's tree opens the branches leading to the page being edited,
+  fetches other branches as they open (a hundred pages at a time), and
+  remembers which ones were open. A filter box above it searches the whole
+  tree by title, ID and path. "Pages" is now a table. Saving shows
+  "Saved." in a toast, and so do refused background requests; deleting
+  an attachment asks in a dialog. Below about 900 pixels the sidebar is a
+  drawer behind a menu button. New endpoints: `/admin/tree/children` and
+  `/admin/tree/filter`.
 - The admin needs JavaScript. Its scripts are ES modules loaded without a
   bundler, and its scripts and styles are served under a URL that carries
   a hash of their contents, so browsers cache them until motabhai changes

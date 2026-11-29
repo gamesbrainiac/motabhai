@@ -34,7 +34,11 @@ async fn upload(
         Err(response) => return *response,
     };
     if db.by_key(&query.key).is_none() {
-        return not_found(&format!("There is no record {:?}.", query.key));
+        return not_found(
+            &site,
+            Some(&db),
+            &format!("There is no record {:?}.", query.key),
+        );
     }
     let mut problems = Vec::new();
     let mut stored = 0;
@@ -101,7 +105,11 @@ async fn remove_attachment(
         }
         Err(problems) => {
             if db.by_key(&query.key).is_none() {
-                return not_found(&format!("There is no record {:?}.", query.key));
+                return not_found(
+                    &site,
+                    Some(&db),
+                    &format!("There is no record {:?}.", query.key),
+                );
             }
             let draft = edit::draft(&db, &query.key).unwrap_or_default();
             let context = view::edit(&site, &db, &query.key, &draft, &problems, false);

@@ -1,15 +1,16 @@
-//! The tree of every record.
+//! The Pages screen: every record as one table, indented by depth.
 
 use minijinja::value::Serde;
 use minijinja::{Value as Context, context};
 use motabhai_core::{Database, Record};
 use serde::Serialize;
 
-use super::{LanguageLink, edit_url, label, languages, new_url, site_name};
+use super::shell::{Section, shell};
+use super::{LanguageLink, edit_url, label, languages, new_url};
 use crate::site::Site;
 
 #[derive(Debug, Serialize)]
-struct TreeNode {
+struct TreeRow {
     label: String,
     path: String,
     url: String,
@@ -18,11 +19,11 @@ struct TreeNode {
     model: String,
     hidden: bool,
     languages: Vec<LanguageLink>,
-    children: Vec<TreeNode>,
+    depth: usize,
 }
 
-fn node(db: &Database, record: &Record) -> TreeNode {
-    TreeNode {
+fn rows(db: &Database, record: &Record, depth: usize, out: &mut Vec<TreeRow>) {
+    out.push(TreeRow {
         label: label(record),
         path: record.path().to_owned(),
         url: edit_url(record.key()),
@@ -33,14 +34,21 @@ fn node(db: &Database, record: &Record) -> TreeNode {
         model: record.model().to_owned(),
         hidden: record.is_hidden(),
         languages: languages(db, record),
-        children: db.child_records(record).map(|c| node(db, c)).collect(),
+        depth,
+    });
+    for child in db.child_records(record) {
+        rows(db, child, depth + 1, out);
     }
 }
 
 pub(crate) fn tree(site: &Site, db: &Database) -> Context {
+    let mut list = Vec::new();
+    rows(db, db.root(), 0, &mut list);
+    let count = list.len();
     context! {
-        site_name => site_name(db),
-        view_url => site.base_path(),
-        root => Context::from(Serde(node(db, db.root()))),
+        shell => shell(site, Some(db), Section::Pages, None),
+        rows => Context::from(Serde(list)),
+        count => count,
+        multilingual => db.config().is_multilingual(),
     }
 }

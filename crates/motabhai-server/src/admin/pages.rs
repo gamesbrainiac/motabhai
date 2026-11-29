@@ -1,5 +1,4 @@
-//! Pages and records: the tree, editing, creating, moving and deleting
-//! records, and the edit button's jump from a page of the site to its form.
+//! Pages and records: editing, creating, moving and deleting records, and the edit button's jump from a page of the site to its form.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -19,21 +18,12 @@ use crate::site::Site;
 pub(super) fn routes() -> Router<Arc<Site>> {
     Router::new()
         .route("/admin", get(|| async { see_other(ADMIN_PATH) }))
-        .route("/admin/", get(tree))
         .route("/admin/edit", get(edit_page).post(edit_post))
         .route("/admin/new", get(new_page).post(new_post))
         .route("/admin/slug", get(slug))
         .route("/admin/move", get(move_page).post(move_post))
         .route("/admin/delete", get(delete_page).post(delete_post))
         .route("/admin/jump", get(jump))
-}
-
-async fn tree(State(site): State<Arc<Site>>) -> Response {
-    let db = match load(&site) {
-        Ok(db) => db,
-        Err(response) => return *response,
-    };
-    page(StatusCode::OK, "tree.html", &view::tree(&site, &db))
 }
 
 // Editing.
@@ -44,11 +34,15 @@ async fn edit_page(State(site): State<Arc<Site>>, Query(query): Query<KeyQuery>)
         Err(response) => return *response,
     };
     if db.by_key(&query.key).is_none() {
-        return not_found(&format!("There is no record {:?}.", query.key));
+        return not_found(
+            &site,
+            Some(&db),
+            &format!("There is no record {:?}.", query.key),
+        );
     }
     let draft = match edit::draft(&db, &query.key) {
         Ok(draft) => draft,
-        Err(problems) => return problem_page(&problems),
+        Err(problems) => return problem_page(&site, &db, &problems),
     };
     let context = view::edit(&site, &db, &query.key, &draft, &[], query.saved.is_some());
     page(StatusCode::OK, "edit.html", &context)
@@ -64,10 +58,18 @@ async fn edit_post(
         Err(response) => return *response,
     };
     let Some(record) = db.by_key(&query.key) else {
-        return not_found(&format!("There is no record {:?}.", query.key));
+        return not_found(
+            &site,
+            Some(&db),
+            &format!("There is no record {:?}.", query.key),
+        );
     };
     let Some(model) = db.model(record.model()) else {
-        return not_found(&format!("There is no model {:?}.", record.model()));
+        return not_found(
+            &site,
+            Some(&db),
+            &format!("There is no model {:?}.", record.model()),
+        );
     };
     let submitted = form::decode(model, &pairs);
     if let Some(action) = &submitted.action {
@@ -103,9 +105,10 @@ async fn new_page(State(site): State<Arc<Site>>, Query(query): Query<NewQuery>) 
         Err(response) => return *response,
     };
     let Some(parent) = query.parent.as_deref() else {
-        return page(StatusCode::OK, "choose.html", &view::choose(&db));
+        return page(StatusCode::OK, "choose.html", &view::choose(&site, &db));
     };
     match view::new(
+        &site,
         &db,
         parent,
         query.model.as_deref(),
@@ -114,7 +117,7 @@ async fn new_page(State(site): State<Arc<Site>>, Query(query): Query<NewQuery>) 
         &[],
     ) {
         Some(context) => page(StatusCode::OK, "new.html", &context),
-        None => not_found(&format!("There is no record {parent:?}.")),
+        None => not_found(&site, Some(&db), &format!("There is no record {parent:?}.")),
     }
 }
 
@@ -128,26 +131,34 @@ async fn new_post(
         Err(response) => return *response,
     };
     let Some(parent_key) = query.parent.as_deref() else {
-        return not_found("A new record needs a parent.");
+        return not_found(&site, Some(&db), "A new record needs a parent.");
     };
     let Some(parent) = db.by_key(parent_key) else {
-        return not_found(&format!("There is no record {parent_key:?}."));
+        return not_found(
+            &site,
+            Some(&db),
+            &format!("There is no record {parent_key:?}."),
+        );
     };
     let (_, default) = edit::child_models(&db, parent);
     let Some(model_id) = query.model.as_deref().or(default) else {
-        return problem_page(&[]);
+        return problem_page(&site, &db, &[]);
     };
     let Some(model) = db.model(model_id) else {
-        return not_found(&format!("There is no model {model_id:?}."));
+        return not_found(
+            &site,
+            Some(&db),
+            &format!("There is no model {model_id:?}."),
+        );
     };
     let submitted = form::decode(model, &pairs);
     let id = form::first(&pairs, "_id").unwrap_or_default();
     if let Some(action) = &submitted.action {
         let mut changes = submitted.changes;
         form::apply_action(action, &pairs, &mut changes);
-        return match view::new(&db, parent_key, Some(model_id), id, &changes, &[]) {
+        return match view::new(&site, &db, parent_key, Some(model_id), id, &changes, &[]) {
             Some(context) => page(StatusCode::OK, "new.html", &context),
-            None => not_found("That record is gone."),
+            None => not_found(&site, Some(&db), "That record is gone."),
         };
     }
     match edit::create(&db, parent_key, id, model_id, &submitted.changes) {
@@ -157,6 +168,7 @@ async fn new_post(
         }
         Err(problems) => {
             match view::new(
+                &site,
                 &db,
                 parent_key,
                 Some(model_id),
@@ -165,7 +177,7 @@ async fn new_post(
                 &problems,
             ) {
                 Some(context) => page(REFUSED, "new.html", &context),
-                None => not_found("That record is gone."),
+                None => not_found(&site, Some(&db), "That record is gone."),
             }
         }
     }
@@ -190,9 +202,13 @@ async fn move_page(State(site): State<Arc<Site>>, Query(query): Query<KeyQuery>)
         Ok(db) => db,
         Err(response) => return *response,
     };
-    match view::moving(&db, &query.key, None, None, &[]) {
+    match view::moving(&site, &db, &query.key, None, None, &[]) {
         Some(context) => page(StatusCode::OK, "move.html", &context),
-        None => not_found(&format!("There is no record {:?}.", query.key)),
+        None => not_found(
+            &site,
+            Some(&db),
+            &format!("There is no record {:?}.", query.key),
+        ),
     }
 }
 
@@ -212,10 +228,16 @@ async fn move_post(
             site.mark_dirty();
             see_other(&edit_url(&key))
         }
-        Err(problems) => match view::moving(&db, &query.key, Some(parent), Some(id), &problems) {
-            Some(context) => page(REFUSED, "move.html", &context),
-            None => not_found(&format!("There is no record {:?}.", query.key)),
-        },
+        Err(problems) => {
+            match view::moving(&site, &db, &query.key, Some(parent), Some(id), &problems) {
+                Some(context) => page(REFUSED, "move.html", &context),
+                None => not_found(
+                    &site,
+                    Some(&db),
+                    &format!("There is no record {:?}.", query.key),
+                ),
+            }
+        }
     }
 }
 
@@ -226,9 +248,13 @@ async fn delete_page(State(site): State<Arc<Site>>, Query(query): Query<KeyQuery
         Ok(db) => db,
         Err(response) => return *response,
     };
-    match view::deleting(&db, &query.key, &[]) {
+    match view::deleting(&site, &db, &query.key, &[]) {
         Some(context) => page(StatusCode::OK, "delete.html", &context),
-        None => not_found(&format!("There is no record {:?}.", query.key)),
+        None => not_found(
+            &site,
+            Some(&db),
+            &format!("There is no record {:?}.", query.key),
+        ),
     }
 }
 
@@ -238,7 +264,11 @@ async fn delete_post(State(site): State<Arc<Site>>, Query(query): Query<KeyQuery
         Err(response) => return *response,
     };
     let Some(record) = db.by_key(&query.key) else {
-        return not_found(&format!("There is no record {:?}.", query.key));
+        return not_found(
+            &site,
+            Some(&db),
+            &format!("There is no record {:?}.", query.key),
+        );
     };
     // After deleting a translation, its record still exists in the
     // primary language; after deleting a record, show its parent.
@@ -253,9 +283,13 @@ async fn delete_post(State(site): State<Arc<Site>>, Query(query): Query<KeyQuery
             site.mark_dirty();
             see_other(&next)
         }
-        Err(problems) => match view::deleting(&db, &query.key, &problems) {
+        Err(problems) => match view::deleting(&site, &db, &query.key, &problems) {
             Some(context) => page(REFUSED, "delete.html", &context),
-            None => not_found(&format!("There is no record {:?}.", query.key)),
+            None => not_found(
+                &site,
+                Some(&db),
+                &format!("There is no record {:?}.", query.key),
+            ),
         },
     }
 }

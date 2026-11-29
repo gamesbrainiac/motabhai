@@ -1,7 +1,10 @@
 {% extends "layout.html" %}
 {% block title %}The site does not load{% endblock %}
+{% block crumbs %}<nav class="crumbs" aria-label="Breadcrumbs"><span aria-current="page">The site does not load</span></nav>{% endblock %}
 {% block main %}
-<h1>The site does not load</h1>
-<p>Fix these errors in the files, and this page will work again once you reload it.</p>
+<div class="page-head">
+  <h1>The site does not load</h1>
+  <p class="meta">Fix these errors in the files, and this page will work again once you reload it.</p>
+</div>
 <pre class="report">{{ report }}</pre>
 {% endblock %}

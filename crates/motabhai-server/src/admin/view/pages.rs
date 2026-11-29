@@ -7,9 +7,9 @@ use motabhai_core::edit::{self, Changes, EditProblem};
 use motabhai_core::{Database, Field, Record, Value};
 
 use super::fields::{field_views, other_problems, system_views};
+use super::shell::{Section, shell};
 use super::{
     ADMIN_PATH, Crumb, ProblemView, breadcrumbs, edit_url, label, languages, new_url, query_value,
-    site_name,
 };
 use crate::site::Site;
 
@@ -68,8 +68,8 @@ pub(crate) fn edit(
         })
         .collect();
     context! {
-        site_name => site_name(db),
-        view_url => base,
+        shell => shell(site, Some(db), Section::Pages, Some(record.path())),
+        toast => saved.then_some("Saved."),
         title => label(record),
         key => key,
         path => record.path(),
@@ -89,7 +89,6 @@ pub(crate) fn edit(
         attachment_problems => Context::from(Serde(attachment_problems)),
         children_enabled => model.children.enabled,
         problems => Context::from(Serde(other_problems(problems, &used))),
-        saved => saved,
         action => edit_url(key),
         upload => format!("{ADMIN_PATH}attachments?key={}", query_value(key)),
         remove => format!("{ADMIN_PATH}attachments/delete?key={}", query_value(key)),
@@ -100,6 +99,7 @@ pub(crate) fn edit(
 }
 
 pub(crate) fn new(
+    site: &Site,
     db: &Database,
     parent_key: &str,
     model_id: Option<&str>,
@@ -130,7 +130,7 @@ pub(crate) fn new(
         url: edit_url(parent.key()),
     });
     Some(context! {
-        site_name => site_name(db),
+        shell => shell(site, Some(db), Section::New, Some(parent.path())),
         parent => context! {
             key => parent.key(),
             label => label(parent),
@@ -158,7 +158,7 @@ pub(crate) fn new(
 /// The page choosing where a new record goes: a shortcut for each record
 /// whose model names its children's model, and every record that may have
 /// children as a parent.
-pub(crate) fn choose(db: &Database) -> Context {
+pub(crate) fn choose(site: &Site, db: &Database) -> Context {
     let targets = edit::creation_targets(db);
     let shortcuts: Vec<Context> = targets
         .iter()
@@ -184,7 +184,7 @@ pub(crate) fn choose(db: &Database) -> Context {
         })
         .collect();
     context! {
-        site_name => site_name(db),
+        shell => shell(site, Some(db), Section::New, None),
         shortcuts => shortcuts,
         parents => parents,
         action => format!("{ADMIN_PATH}new"),
@@ -192,6 +192,7 @@ pub(crate) fn choose(db: &Database) -> Context {
 }
 
 pub(crate) fn moving(
+    site: &Site,
     db: &Database,
     key: &str,
     parent: Option<&str>,
@@ -216,7 +217,7 @@ pub(crate) fn moving(
         })
         .collect();
     Some(context! {
-        site_name => site_name(db),
+        shell => shell(site, Some(db), Section::Pages, Some(record.path())),
         title => label(record),
         key => key,
         path => record.path(),
@@ -230,7 +231,12 @@ pub(crate) fn moving(
     })
 }
 
-pub(crate) fn deleting(db: &Database, key: &str, problems: &[EditProblem]) -> Option<Context> {
+pub(crate) fn deleting(
+    site: &Site,
+    db: &Database,
+    key: &str,
+    problems: &[EditProblem],
+) -> Option<Context> {
     let record = db.by_key(key)?;
     let primary = record.alt() == db.config().primary().code;
     let mut descendants = 0;
@@ -244,7 +250,7 @@ pub(crate) fn deleting(db: &Database, key: &str, problems: &[EditProblem]) -> Op
         .alternative(record.alt())
         .map_or_default(|a| a.name.clone());
     Some(context! {
-        site_name => site_name(db),
+        shell => shell(site, Some(db), Section::Pages, Some(record.path())),
         title => label(record),
         key => key,
         path => record.path(),

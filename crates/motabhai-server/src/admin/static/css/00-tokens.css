@@ -1,35 +1,129 @@
+/* Design tokens. Every colour, size and shadow the admin uses is named
+   here, once for the light scheme and once for the dark. Text colours meet
+   WCAG AA (4.5:1) on every surface they are used on in both schemes, and
+   control borders meet 3:1.
+
+   The dark scheme applies when the system prefers it and the theme toggle
+   has not chosen light, or when the toggle chose dark. */
+
 :root {
-  --bg: #f6f6f4;
-  --panel: #ffffff;
-  --text: #1c1c1a;
-  --muted: #6b6b66;
-  --line: #deddd8;
-  --accent: #2f5bd3;
+  /* Surfaces */
+  --bg: #f6f6f3;
+  --surface: #ffffff;
+  --sunken: #efeeea;
+  --selected: #e8edfb;
+  --overlay: rgb(20 20 18 / 0.45);
+
+  /* Text */
+  --text: #1a1a18;
+  --muted: #5c5b56;
+  --accent: #2a53c4;
+  --accent-hover: #2147ad;
   --accent-text: #ffffff;
-  --danger: #b4232a;
-  --notice: #e7f4ea;
-  --notice-line: #8cc59b;
-  --problem: #fbeaea;
-  --problem-line: #e0a3a3;
-  --code-bg: #efefec;
+  --danger: #b42318;
+  --danger-text: #ffffff;
+  --success: #1d7037;
+
+  /* Lines */
+  --line: #dddcd6;
+  --line-strong: #8b8a84;
+  --focus: #2a53c4;
+
+  /* Tints behind messages */
+  --problem-bg: #fdf0ef;
+  --problem-line: #e7b4ae;
+  --toast-bg: #262624;
+  --toast-text: #f4f4f0;
+  --toast-error-bg: #8f1d14;
+
+  /* Type scale (1.2) */
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.9375rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.625rem;
+
+  /* Spacing (4 px steps) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+
+  /* Shapes */
+  --radius-sm: 4px;
   --radius: 6px;
-  color-scheme: light dark;
+  --radius-lg: 10px;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.06);
+  --shadow-2: 0 4px 12px rgb(0 0 0 / 0.08), 0 1px 3px rgb(0 0 0 / 0.06);
+  --shadow-3: 0 12px 32px rgb(0 0 0 / 0.18), 0 2px 6px rgb(0 0 0 / 0.1);
+  --ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus);
+
+  /* Layout */
+  --sidebar-width: 17rem;
+  --topbar-height: 3.25rem;
+
+  color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #161615;
-    --panel: #1f1f1d;
+  :root:not([data-theme="light"]) {
+    --bg: #121211;
+    --surface: #1b1b19;
+    --sunken: #242422;
+    --selected: #24304f;
+    --overlay: rgb(0 0 0 / 0.6);
     --text: #ecebe6;
-    --muted: #9c9b95;
-    --line: #34332f;
-    --accent: #7c9cf5;
-    --accent-text: #10131c;
-    --danger: #f08a8f;
-    --notice: #1d2e22;
-    --notice-line: #3f7a4f;
-    --problem: #341c1d;
-    --problem-line: #7c3a3d;
-    --code-bg: #2a2a27;
+    --muted: #a19f98;
+    --accent: #8fa9f7;
+    --accent-hover: #a9bdf9;
+    --accent-text: #0f1424;
+    --danger: #f3908b;
+    --danger-text: #1f0d0c;
+    --success: #7bcf95;
+    --line: #2f2e2b;
+    --line-strong: #6b6a64;
+    --focus: #8fa9f7;
+    --problem-bg: #331b19;
+    --problem-line: #7a3833;
+    --toast-bg: #ecebe6;
+    --toast-text: #1a1a18;
+    --toast-error-bg: #f3908b;
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-2: 0 4px 12px rgb(0 0 0 / 0.45);
+    --shadow-3: 0 12px 32px rgb(0 0 0 / 0.6);
+    color-scheme: dark;
   }
+}
+
+:root[data-theme="dark"] {
+  --bg: #121211;
+  --surface: #1b1b19;
+  --sunken: #242422;
+  --selected: #24304f;
+  --overlay: rgb(0 0 0 / 0.6);
+  --text: #ecebe6;
+  --muted: #a19f98;
+  --accent: #8fa9f7;
+  --accent-hover: #a9bdf9;
+  --accent-text: #0f1424;
+  --danger: #f3908b;
+  --danger-text: #1f0d0c;
+  --success: #7bcf95;
+  --line: #2f2e2b;
+  --line-strong: #6b6a64;
+  --focus: #8fa9f7;
+  --problem-bg: #331b19;
+  --problem-line: #7a3833;
+  --toast-bg: #ecebe6;
+  --toast-text: #1a1a18;
+  --toast-error-bg: #f3908b;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-2: 0 4px 12px rgb(0 0 0 / 0.45);
+  --shadow-3: 0 12px 32px rgb(0 0 0 / 0.6);
+  color-scheme: dark;
 }

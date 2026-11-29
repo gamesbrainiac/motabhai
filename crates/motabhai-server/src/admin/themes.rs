@@ -12,6 +12,12 @@ use super::respond::{REFUSED, open, page, see_other};
 use super::view;
 use crate::site::Site;
 
+/// The site's records for the sidebar, when they load. The themes page
+/// works without them, as it is how a theme that breaks the site is undone.
+fn loaded(project: &motabhai_core::Project) -> Option<motabhai_core::Database> {
+    motabhai_core::Database::load(project).ok()
+}
+
 pub(super) fn routes() -> Router<Arc<Site>> {
     Router::new().route("/admin/themes", get(themes_page).post(themes_post))
 }
@@ -26,7 +32,13 @@ async fn themes_page(State(site): State<Arc<Site>>, Query(query): Query<ThemesQu
         Ok(project) => page(
             StatusCode::OK,
             "themes.html",
-            &view::themes(&site, &project, query.saved.is_some(), None),
+            &view::themes(
+                &site,
+                &project,
+                loaded(&project).as_ref(),
+                query.saved.is_some(),
+                None,
+            ),
         ),
         Err(response) => *response,
     }
@@ -40,6 +52,7 @@ async fn themes_post(
         Ok(project) => project,
         Err(response) => return *response,
     };
+    let db = loaded(&project);
     let chosen = pairs
         .iter()
         .find(|(name, _)| name == "theme")
@@ -48,7 +61,7 @@ async fn themes_post(
         page(
             REFUSED,
             "themes.html",
-            &view::themes(&site, &project, false, Some((code, &message))),
+            &view::themes(&site, &project, db.as_ref(), false, Some((code, &message))),
         )
     };
     if !motabhai_core::installed_themes(project.root())

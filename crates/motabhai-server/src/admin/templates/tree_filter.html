@@ -1,0 +1,7 @@
+{% from "sidebar.html" import nodes %}
+{%- if root %}
+<ul class="tree">{{ nodes([root]) }}</ul>
+{%- if total > shown %}<p class="tree-note">Showing {{ shown }} of {{ total }} matches.</p>{% endif %}
+{%- else %}
+<p class="tree-note">No pages match “{{ query }}”.</p>
+{%- endif %}

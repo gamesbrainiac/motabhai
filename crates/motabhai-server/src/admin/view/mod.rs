@@ -1,12 +1,15 @@
 //! What the admin templates show, and rendering them.
 //!
 //! The templates are every file in `templates/`, embedded by `build.rs`.
-//! Each area builds its pages' contexts in its own module: `tree`, `pages`
-//! (edit, new, choose, move, delete), `fields` (the inputs of a form) and
-//! `themes`.
+//! Each area builds its pages' contexts in its own module: `shell` (the
+//! sidebar, its page tree and the top bar, around every page), `tree` (the
+//! Pages screen), `pages` (edit, new, choose, move, delete), `fields` (the
+//! inputs of a form) and `themes`. Every page's context has the shell's
+//! under `shell`.
 
 mod fields;
 mod pages;
+mod shell;
 mod themes;
 mod tree;
 
@@ -18,6 +21,7 @@ use motabhai_core::{Database, Record, Value, record_key};
 use serde::Serialize;
 
 pub(crate) use pages::{choose, deleting, edit, moving, new};
+pub(crate) use shell::{Section, children, filter, shell};
 pub(crate) use themes::themes;
 pub(crate) use tree::tree;
 
@@ -104,10 +108,6 @@ pub(super) fn text(value: &Value) -> String {
     }
 }
 
-pub(super) fn site_name(db: &Database) -> String {
-    db.config().project.name.clone()
-}
-
 #[derive(Debug, Serialize)]
 pub(super) struct LanguageLink {
     code: String,
@@ -115,6 +115,8 @@ pub(super) struct LanguageLink {
     url: String,
     exists: bool,
     current: bool,
+    /// The language's name, and whether the record is translated into it.
+    title: String,
 }
 
 pub(super) fn languages(db: &Database, record: &Record) -> Vec<LanguageLink> {
@@ -135,6 +137,11 @@ pub(super) fn languages(db: &Database, record: &Record) -> Vec<LanguageLink> {
                 url: edit_url(&key),
                 exists,
                 current: alt.code == record.alt(),
+                title: if exists {
+                    alt.name.clone()
+                } else {
+                    format!("{} (not translated)", alt.name)
+                },
             }
         })
         .collect()

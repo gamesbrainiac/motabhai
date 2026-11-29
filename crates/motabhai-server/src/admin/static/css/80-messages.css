@@ -1,8 +1,9 @@
 .report {
-  white-space: pre-wrap;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 1rem;
   overflow: auto;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  white-space: pre-wrap;
 }
+.danger-card { border-color: var(--problem-line); }

@@ -231,12 +231,12 @@ Exit check: every existing scenario passes unchanged, and the two
 Goal: every admin page lives in one modern shell, and the page tree is
 always at hand.
 
-- [ ] **Shell.** `layout.html` becomes sidebar + top bar + content. The
+- [x] **Shell.** `layout.html` becomes sidebar + top bar + content. The
   top bar holds the breadcrumbs, the page's actions, "View site" and the
   theme toggle. The sidebar holds the site name, the navigation (Pages,
   New, Themes, and slots later phases fill: Media, Databags, Dashboard)
   and the page tree.
-- [ ] **Sidebar tree.** Collapsible, with the current page highlighted and
+- [x] **Sidebar tree.** Collapsible, with the current page highlighted and
   its ancestors open. Open/closed state is remembered per site in
   `localStorage`. Children of a closed branch are fetched when it opens
   (`GET /admin/tree/children?key=`), so a blog of 1,000 posts does not
@@ -244,22 +244,22 @@ always at hand.
   you type (`GET /admin/tree/filter?q=`, matching title, ID and path, and
   showing matches with their ancestors). Hidden pages, languages and the
   "+" for a new child keep working as on today's tree.
-- [ ] **The Pages screen** stays at `/admin/` for now (phase 8 moves it to
+- [x] **The Pages screen** stays at `/admin/` for now (phase 8 moves it to
   `/admin/pages`), as a full-width table of the same tree: title, path,
   model, hidden, languages.
-- [ ] **Design system.** Rework the tokens in `admin.css` (type scale,
+- [x] **Design system.** Rework the tokens in `admin.css` (type scale,
   spacing, radii, elevation, focus rings), then restyle every existing
   screen: edit, new, chooser, move, delete, themes, messages, the broken
   site page. Buttons, inputs, selects, tags, tables and dialogs are
   defined once. Meet WCAG AA contrast in both schemes.
-- [ ] **Theme toggle:** light, dark or system, remembered in
+- [x] **Theme toggle:** light, dark or system, remembered in
   `localStorage`, applied before first paint so nothing flashes.
-- [ ] **Toasts** replace the "Saved." paragraph and report refusals from
+- [x] **Toasts** replace the "Saved." paragraph and report refusals from
   background requests. The `?saved` redirect stays; the toast is how it is
   shown. Delete confirmations move from `confirm()` to a `<dialog>`.
-- [ ] **Narrow screens:** below about 900 px the sidebar becomes a drawer
+- [x] **Narrow screens:** below about 900 px the sidebar becomes a drawer
   behind a menu button, and the editor and preview stack.
-- [ ] **Edit page layout:** fields in the main column, a sticky Save,
+- [x] **Edit page layout:** fields in the main column, a sticky Save,
   "Page settings" and attachments as collapsible panels, the preview
   beside the form on wide screens as now.
 
@@ -270,6 +270,96 @@ theme toggle surviving a reload, the save toast and the drawer.
 
 Exit check: every screen of the old admin exists in the new shell, and the
 whole-cycle scenario at the end of `admin.feature` still passes.
+
+### Decisions (phase 1, 2026-11-29)
+
+- **Shell context:** every page's context has `shell` (site name, a site
+  id, the view URL, the current `section`, and the sidebar `tree`), built
+  by `view::shell(site, db, Section, current_path)` in `view/shell.rs`.
+  A screen passes the content path it is about, and the tree opens that
+  page's ancestors and marks it. `not_found` and `problem_page` now take
+  the site (and the database when the handler has it) to draw the shell;
+  the broken-site page draws it without a tree. Later phases add a
+  `Section` variant and a nav link in `layout.html` (a comment marks the
+  place).
+- **Tree endpoints** live in the new area module `admin/tree.rs`, with
+  `/admin/` (the Pages screen) moved there from `pages.rs`.
+  `GET /admin/tree/children?key=&from=` answers `<li>` rows (fragment,
+  no shell), at most 100, then a `<li class="more">` button carrying the
+  next URL. A translation's key opens its primary record's branch; an
+  unknown key is 404. `GET /admin/tree/filter?q=` matches title (any
+  language), ID and path, case-insensitively, shows at most 200 matches
+  inside their ancestors (all open), marks matches with `row match`, and
+  answers the starting tree for an empty query. The same macro
+  (`templates/sidebar.html`) draws the sidebar and both fragments, so a
+  row looks the same wherever it came from.
+- **What the sidebar starts with:** the root open with its children, and
+  each ancestor of the current page open; everything else closed and
+  empty. The current page is kept in its parent's rows even when it falls
+  beyond the first hundred (after the "Show more" button; the script
+  skips it when the rest arrive). The current page's own branch stays
+  closed.
+- **Remembered state:** `localStorage["motabhai:tree:<site id>"]` maps a
+  content path to `true`/`false` for branches the person toggled. It is
+  applied on every page (fetching branches as needed), except that the
+  current page's ancestors are never closed by it. The site id is FNV-1a
+  of the project root, because every site served on one port shares the
+  origin. Toggles inside filter results are not remembered.
+- **The Pages screen** is the whole tree as one table (not lazy), as the
+  old tree was. Phase 5 adds its checkboxes and rename there; if 1,000-row
+  tables become a problem, page it the same way as the sidebar.
+- **Design system:** tokens in `css/00-tokens.css` (surfaces, text,
+  lines, a 1.2 type scale, 4 px spacing, radii, three shadows, the focus
+  ring), dark values under `prefers-color-scheme` guarded by
+  `:root:not([data-theme="light"])` and again under
+  `:root[data-theme="dark"]`. Controls are defined once in
+  `css/15-controls.css`: `button`/`.button` with `primary`, `danger`,
+  `ghost`, `small`, `icon-button`; inputs; `.tag`; `.count`; `.card`;
+  `.form-actions`; `.problem`; tables; `.dialog`; `.toast`. Every text
+  colour was checked for 4.5:1 on each surface it sits on, in both
+  schemes, and control borders for 3:1. Icons are inline SVG from the
+  `icon(name)` macro in `templates/icons.html`.
+- **Theme toggle:** three buttons with `aria-pressed` (Light theme, Dark
+  theme, System theme). The choice is `localStorage["motabhai:theme"]`
+  (absent for system), applied by `static/theme-init.js`, a classic
+  blocking script in `<head>`, so there is no flash; `js/theme.js` handles
+  clicks. It is global, not per site.
+- **Toasts:** `js/toast.js` exports `toast(message, kind)` and
+  `reason(html, status)`, which reads `.message` and `.problem` out of an
+  admin error page. A server-rendered toast (`toast` in a page's context;
+  the edit page sets "Saved." for `?saved`, the themes page its notice)
+  starts its six seconds only once the page has loaded, which waits for
+  the preview frame; with four seconds counted from module start, the
+  browser scenario failed under the suite's parallel load. Every
+  `htmx:responseError` and `htmx:sendError` becomes an error toast.
+- **Dialogs:** one `<dialog data-confirm-dialog>` in the layout, and
+  `ask(message, button)` in `js/confirm.js`. A button with `data-confirm`
+  is `type="button"`, so nothing is sent unless the dialog is confirmed
+  (it fails closed, which answers the phase 0 review's concern). The
+  record delete page stays a page of its own; only the attachment delete
+  used `confirm()`.
+- **Drawer:** below 900 px the sidebar is fixed, off-screen and
+  `visibility: hidden` (so neither tabbable nor in `innerText`) until the
+  menu button sets `data-drawer-open` on the shell. Escape, the backdrop
+  and following a link close it.
+- **Edit layout:** page actions (View, Add child, Move or rename, Delete)
+  moved to the top bar; the form is a card with a sticky save bar; "Page
+  settings" and "Attachments" are `<details class="panel">`, Attachments
+  open when there are any (and `js/panels.js` opens a panel the URL's
+  hash names, for the upload's `#attachments`). The preview sits beside
+  the form from 1200 px, below it otherwise.
+- **Harness:** new steps `I reload the page`, `the browser window is made
+  <n> pixels wide` and `the page is dark` / `light`. `I click` now skips
+  `aria-hidden` and invisible elements and, while a modal dialog is open,
+  looks only inside it.
+- **Scenarios changed:** two markup assertions on nav links
+  (`'<a href="/admin/new">New</a>'` in `admin.feature`'s whole-cycle
+  scenario and `'<a href="/admin/themes">Themes</a>'` in
+  `themes.feature`) became `'href="/admin/new"><svg'` and
+  `'href="/admin/themes"><svg'`, since the links now carry an icon. No
+  behaviour changed. New: 30 HTTP scenarios (with outline rows) in a
+  "shell" rule of `admin.feature`, and 8 `@browser` scenarios in
+  `features/browser/shell.feature`.
 
 ## Phase 2: code editor
 
