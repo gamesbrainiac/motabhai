@@ -231,7 +231,13 @@ fn model_files(dir: &Path) -> Result<Vec<(String, PathBuf)>, Error> {
     let entries = std::fs::read_dir(dir).map_err(|e| Error::io(dir, e))?;
     let mut files = Vec::new();
     for entry in entries {
-        let path = entry.map_err(|e| Error::io(dir, e))?.path();
+        let entry = entry.map_err(|e| Error::io(dir, e))?;
+        // Names starting with `.` are skipped, as everywhere else: macOS's
+        // `._name` files and editors' leftovers are not models.
+        if entry.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
+        let path = entry.path();
         if path.extension().is_some_and(|ext| ext == "toml") && path.is_file() {
             let id = path
                 .file_stem()

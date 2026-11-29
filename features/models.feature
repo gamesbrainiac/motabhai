@@ -215,3 +215,21 @@ Feature: Models
         """
       When the site is loaded
       Then the site has 1 model
+
+    # macOS writes `._name` files beside copied files, and editors and other
+    # tools leave dot-files behind; content, templates, assets and databags
+    # skip them too.
+    Scenario Outline: Files whose names start with a dot are ignored, such as "<name>"
+      Given the empty file "models/page.toml"
+      And the file "models/<name>":
+        """
+        not [valid toml
+        """
+      When the site is loaded
+      Then loading succeeds
+      And the site has 1 model
+
+      Examples:
+        | name        |
+        | ._page.toml |
+        | .draft.toml |
