@@ -277,7 +277,8 @@ fn problem_page(problems: &[EditProblem]) -> Response {
 
 #[derive(Debug, serde::Deserialize)]
 struct NewQuery {
-    parent: String,
+    /// Left out, the page asks where the new record goes.
+    parent: Option<String>,
     model: Option<String>,
 }
 
@@ -286,16 +287,19 @@ async fn new_page(State(site): State<Arc<Site>>, Query(query): Query<NewQuery>) 
         Ok(db) => db,
         Err(response) => return *response,
     };
+    let Some(parent) = query.parent.as_deref() else {
+        return page(StatusCode::OK, "choose.html", &view::choose(&db));
+    };
     match view::new(
         &db,
-        &query.parent,
+        parent,
         query.model.as_deref(),
         "",
         &edit::Changes::default(),
         &[],
     ) {
         Some(context) => page(StatusCode::OK, "new.html", &context),
-        None => not_found(&format!("There is no record {:?}.", query.parent)),
+        None => not_found(&format!("There is no record {parent:?}.")),
     }
 }
 
@@ -308,8 +312,11 @@ async fn new_post(
         Ok(db) => db,
         Err(response) => return *response,
     };
-    let Some(parent) = db.by_key(&query.parent) else {
-        return not_found(&format!("There is no record {:?}.", query.parent));
+    let Some(parent_key) = query.parent.as_deref() else {
+        return not_found("A new record needs a parent.");
+    };
+    let Some(parent) = db.by_key(parent_key) else {
+        return not_found(&format!("There is no record {parent_key:?}."));
     };
     let (_, default) = edit::child_models(&db, parent);
     let Some(model_id) = query.model.as_deref().or(default) else {
@@ -323,12 +330,12 @@ async fn new_post(
     if let Some(action) = &submitted.action {
         let mut changes = submitted.changes;
         form::apply_action(action, &pairs, &mut changes);
-        return match view::new(&db, &query.parent, Some(model_id), id, &changes, &[]) {
+        return match view::new(&db, parent_key, Some(model_id), id, &changes, &[]) {
             Some(context) => page(StatusCode::OK, "new.html", &context),
             None => not_found("That record is gone."),
         };
     }
-    match edit::create(&db, &query.parent, id, model_id, &submitted.changes) {
+    match edit::create(&db, parent_key, id, model_id, &submitted.changes) {
         Ok(key) => {
             site.mark_dirty();
             see_other(&edit_url(&key))
@@ -336,7 +343,7 @@ async fn new_post(
         Err(problems) => {
             match view::new(
                 &db,
-                &query.parent,
+                parent_key,
                 Some(model_id),
                 id,
                 &submitted.changes,

@@ -2,9 +2,10 @@ Feature: The admin UI
   `motabhai serve` also serves an admin UI under `/admin/` for managing
   content in the browser: a tree of every record, edit forms generated from
   the models, and pages to create, move, rename and delete records and
-  their attachments. Saving writes the content files (see
-  `editing.feature` for how), and the served site rebuilds as for any other
-  change. Every page of the site gets an edit button leading to its form.
+  their attachments. A new record starts from "New" in the admin bar.
+  Saving writes the content files (see `editing.feature` for how), and the
+  served site rebuilds as for any other change. Every page of the site gets
+  an edit button leading to its form.
 
   The admin writes files, so it is served only on a loopback address, only
   to requests that name this machine, and it refuses changes that a browser
@@ -618,6 +619,132 @@ Feature: The admin UI
       And there is no file "content/about/index.de.md"
       And the file "content/about/index.md" exists
 
+  Rule: A new record starts from the admin bar, the chooser or the tree
+
+    Background:
+      Given the file "models/blog.toml":
+        """
+        [children]
+        model = "post"
+
+        [fields.title]
+        type = "string"
+        """
+      And the file "models/post.toml":
+        """
+        [children]
+        enabled = false
+
+        [fields.title]
+        type = "string"
+        """
+      And the file "content/blog/index.md":
+        """
+        +++
+        _model = "blog"
+        title = "Blog"
+        +++
+        """
+      And the file "content/blog/first/index.md":
+        """
+        +++
+        title = "First"
+        +++
+        """
+
+    Scenario Outline: Every admin page links to the chooser
+      When the server is started in the site
+      And I request "<page>"
+      Then the response contains 'href="/admin/new"'
+
+      Examples:
+        | page                   |
+        | /admin/                |
+        | /admin/edit?key=/about |
+        | /admin/new             |
+
+    Scenario: The chooser has a shortcut for each record that names its children's model
+      When the server is started in the site
+      And I request "/admin/new"
+      Then the response status is 200
+      And the response contains '<a href="/admin/new?parent=/blog">New Post</a>'
+      And the response contains "in Blog"
+
+    Scenario: A shortcut opens the form with the children's model chosen
+      When the server is started in the site
+      And I request "/admin/new?parent=/blog"
+      Then the response status is 200
+      And the response contains "New page under Blog"
+      And the response contains '<option value="post" selected>Post</option>'
+
+    Scenario: Records with the same children's model each have a shortcut
+      Given the file "content/news/index.md":
+        """
+        +++
+        _model = "blog"
+        title = "News"
+        +++
+        """
+      When the server is started in the site
+      And I request "/admin/new"
+      Then the response contains '<a href="/admin/new?parent=/blog">New Post</a>'
+      And the response contains '<a href="/admin/new?parent=/news">New Post</a>'
+      And the response contains "in News"
+
+    Scenario: A site whose models name no children's model has no shortcuts
+      Given the file "models/blog.toml":
+        """
+        [fields.title]
+        type = "string"
+        """
+      When the server is started in the site
+      And I request "/admin/new"
+      Then the response status is 200
+      And the response does not contain "New Post"
+      And the response does not contain 'class="shortcuts"'
+
+    Scenario: The chooser offers every record that may have children as the parent
+      When the server is started in the site
+      And I request "/admin/new"
+      Then the response contains '<form method="get" action="/admin/new"'
+      And the response contains '<option value="/" selected>'
+      And the response contains '<option value="/about">'
+      And the response contains '<option value="/blog">'
+      And the response does not contain '<option value="/blog/first">'
+
+    Scenario: The tree links each record that may have children to its new record form
+      When the server is started in the site
+      And I request "/admin/"
+      Then the response contains 'href="/admin/new?parent=/"'
+      And the response contains 'href="/admin/new?parent=/blog"'
+      And the response does not contain 'href="/admin/new?parent=/blog/first"'
+
+    Scenario: Creating needs a parent
+      When the server is started in the site
+      And I post to "/admin/new" with:
+        | name  | value |
+        | _id   | lost  |
+        | title | Lost  |
+      Then the response status is 404
+      And there is no file "content/lost"
+
+    Scenario: A blog post is created from the chooser's shortcut
+      When the server is started in the site
+      And I request "/admin/new"
+      Then the response contains '<a href="/admin/new?parent=/blog">New Post</a>'
+      When I post to "/admin/new?parent=/blog&model=post" with:
+        | name  | value       |
+        | _id   |             |
+        | title | Second post |
+      Then the response status is 303
+      And the response header "location" is "/admin/edit?key=/blog/second-post"
+      And the file "content/blog/second-post/index.md" is:
+        """
+        +++
+        title = "Second post"
+        +++
+        """
+
   Rule: Attachments are uploaded and deleted
 
     Scenario: An uploaded file becomes an attachment and is served
@@ -764,7 +891,13 @@ Feature: The admin UI
 
     Scenario: Create, edit, upload, preview and delete a page through the admin
       When the server is started in the site
-      And I post to "/admin/new?parent=/&model=page" with:
+      And I request "/admin/"
+      Then the response contains '<a href="/admin/new">New</a>'
+      When I request "/admin/new"
+      Then the response contains '<option value="/" selected>'
+      When I request "/admin/new?parent=/"
+      Then the response contains "New page under Home"
+      When I post to "/admin/new?parent=/&model=page" with:
         | name  | value       |
         | _id   |             |
         | title | Summer trip |

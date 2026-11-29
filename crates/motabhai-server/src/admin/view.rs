@@ -19,6 +19,7 @@ static TEMPLATES: LazyLock<Environment<'static>> = LazyLock::new(|| {
         ("tree.html", include_str!("templates/tree.html")),
         ("edit.html", include_str!("templates/edit.html")),
         ("new.html", include_str!("templates/new.html")),
+        ("choose.html", include_str!("templates/choose.html")),
         ("move.html", include_str!("templates/move.html")),
         ("delete.html", include_str!("templates/delete.html")),
         ("slug.html", include_str!("templates/slug.html")),
@@ -113,6 +114,8 @@ struct TreeNode {
     label: String,
     path: String,
     url: String,
+    /// The page creating a child, when the record may have children.
+    new_url: Option<String>,
     model: String,
     hidden: bool,
     languages: Vec<LanguageLink>,
@@ -156,11 +159,20 @@ fn node(db: &Database, record: &Record) -> TreeNode {
         label: label(record),
         path: record.path().to_owned(),
         url: edit_url(record.key()),
+        new_url: db
+            .model(record.model())
+            .is_none_or(|m| m.children.enabled)
+            .then(|| new_url(record.path())),
         model: record.model().to_owned(),
         hidden: record.is_hidden(),
         languages: languages(db, record),
         children: db.child_records(record).map(|c| node(db, c)).collect(),
     }
+}
+
+/// The admin page creating a record under `parent`.
+fn new_url(parent: &str) -> String {
+    format!("{ADMIN_PATH}new?parent={}", query_value(parent))
 }
 
 pub(crate) fn tree(site: &Site, db: &Database) -> Context {
@@ -514,7 +526,7 @@ pub(crate) fn edit(
         action => edit_url(key),
         upload => format!("{ADMIN_PATH}attachments?key={}", query_value(key)),
         remove => format!("{ADMIN_PATH}attachments/delete?key={}", query_value(key)),
-        new => format!("{ADMIN_PATH}new?parent={}", query_value(record.path())),
+        new => new_url(record.path()),
         move_url => format!("{ADMIN_PATH}move?key={}", query_value(record.path())),
         delete => format!("{ADMIN_PATH}delete?key={}", query_value(key)),
     }
@@ -574,6 +586,42 @@ pub(crate) fn new(
         ),
         choose => format!("{ADMIN_PATH}new"),
     })
+}
+
+/// The page choosing where a new record goes: a shortcut for each record
+/// whose model names its children's model, and every record that may have
+/// children as a parent.
+pub(crate) fn choose(db: &Database) -> Context {
+    let targets = edit::creation_targets(db);
+    let shortcuts: Vec<Context> = targets
+        .iter()
+        .filter(|t| t.named)
+        .filter_map(|t| {
+            let model = t.model?;
+            Some(context! {
+                url => new_url(t.parent.path()),
+                model => model.label.as_str(),
+                parent => label(t.parent),
+                path => t.parent.path(),
+            })
+        })
+        .collect();
+    let parents: Vec<Context> = targets
+        .iter()
+        .map(|t| {
+            context! {
+                key => t.parent.key(),
+                label => format!("{} ({})", label(t.parent), t.parent.path()),
+                selected => t.parent.path() == "/",
+            }
+        })
+        .collect();
+    context! {
+        site_name => site_name(db),
+        shortcuts => shortcuts,
+        parents => parents,
+        action => format!("{ADMIN_PATH}new"),
+    }
 }
 
 pub(crate) fn moving(

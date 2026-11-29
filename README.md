@@ -148,7 +148,7 @@ page of the site as a tree, with each page's path and model.
 **4. Edit a page.** Click a page in the tree, or the Edit button on the
 page itself. The form comes from the page's model, and the preview beside
 it reloads after each save. Save with the button below the form or with
-Ctrl+S (Cmd+S on a Mac). "Add child" on the blog's form creates a new post.
+Ctrl+S (Cmd+S on a Mac). "New" in the bar at the top, then "New Blog post", creates a new post.
 
 ![The edit form for the post Hello, world, with its fields on the left and a live preview on the right](docs/images/quickstart-admin-edit.png)
 
