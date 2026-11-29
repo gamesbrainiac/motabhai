@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="{{ config.language }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ this.title }}{% endblock %} · {{ config.name }}</title>
+  <link rel="stylesheet" href="{{ '/css/main.css'|asseturl }}">
+  {#- A reader's choices, applied before the page is drawn: light or dark,
+      which otherwise follows the system, and line numbers off. #}
+  <script>
+    try {
+      var theme = localStorage.getItem("theme");
+      if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+      if (localStorage.getItem("line-numbers") === "off") document.documentElement.dataset.lineNumbers = "off";
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  {#- On narrow screens the sidebar is a drawer, opened by this checkbox. #}
+  <input class="drawer-toggle" id="drawer" type="checkbox" aria-label="Menu">
+  <header class="topbar">
+    <label class="menu-button" for="drawer" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </label>
+    <a class="site-name" href="{{ '/'|url }}">{{ config.name }}</a>
+  </header>
+  <aside class="sidebar">
+    <a class="avatar" href="{{ '/'|url }}" aria-label="{{ config.name }}"><span aria-hidden="true">{{ config.name[:1]|upper }}</span></a>
+    <p class="site-name">{{ config.name }}</p>
+    <nav>
+      {%- for item in bag("menu").items %}
+      <a href="{{ item.path|url }}"
+        {%- if item.path|url == this|url %} aria-current="page"
+        {%- elif this.parent and item.path|url == this.parent|url and this.parent.parent %} aria-current="true"
+        {%- endif %}>{{ item.label }}</a>
+      {%- endfor %}
+    </nav>
+    {#- Hidden until the script at the end of the page makes it work. #}
+    <button class="theme-toggle" type="button" aria-pressed="false" hidden>
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      Dark mode
+    </button>
+  </aside>
+  <label class="drawer-overlay" for="drawer" aria-hidden="true"></label>
+  <div class="content">
+    <main>
+      {% block body %}{% endblock %}
+    </main>
+    <footer>{{ config.name }} · Made with <a href="https://github.com/gamesbrainiac/motabhai">motabhai</a></footer>
+  </div>
+  <script>
+    (function () {
+      var root = document.documentElement;
+      var button = document.querySelector(".theme-toggle");
+      var system = matchMedia("(prefers-color-scheme: dark)");
+      function dark() {
+        return root.dataset.theme ? root.dataset.theme === "dark" : system.matches;
+      }
+      function show() {
+        button.setAttribute("aria-pressed", dark());
+      }
+      button.addEventListener("click", function () {
+        root.dataset.theme = dark() ? "light" : "dark";
+        try {
+          localStorage.setItem("theme", root.dataset.theme);
+        } catch (e) {}
+        show();
+      });
+      system.addEventListener("change", show);
+      button.hidden = false;
+      show();
+    })();
+  </script>
+  {#- Line numbers beside every block of code, and two buttons on each
+      block: one turns the numbers off or on for all of them, the other
+      copies the block's code. The numbers are not part of the code, so
+      copying it leaves them out. #}
+  <script>
+    (function () {
+      var root = document.documentElement;
+      var buttons = [];
+      var LINES = "M10 6h10M10 12h10M10 18h10M4 6h1M4 12h1M4 18h1";
+      var COPY = "M9 9h11v11H9zM15 9V4H4v11h5";
+      var DONE = "M5 12.5l4.5 4.5L19 7.5";
+      function label(button, text, icon) {
+        button.title = text;
+        button.setAttribute("aria-label", text);
+        button.innerHTML =
+          '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' +
+          icon +
+          '"/></svg>';
+      }
+      function iconButton(name, text, icon) {
+        var button = document.createElement("button");
+        button.className = name;
+        button.type = "button";
+        label(button, text, icon);
+        return button;
+      }
+      function show() {
+        buttons.forEach(function (button) {
+          button.setAttribute("aria-pressed", root.dataset.lineNumbers !== "off");
+        });
+      }
+      function toggle() {
+        var off = root.dataset.lineNumbers !== "off";
+        if (off) root.dataset.lineNumbers = "off";
+        else delete root.dataset.lineNumbers;
+        try {
+          localStorage.setItem("line-numbers", off ? "off" : "on");
+        } catch (e) {}
+        show();
+      }
+      document.querySelectorAll("main pre").forEach(function (pre) {
+        var lines = pre.textContent.replace(/\n$/, "").split("\n").length;
+        var numbers = document.createElement("span");
+        numbers.className = "line-numbers";
+        numbers.setAttribute("aria-hidden", "true");
+        for (var n = 1; n <= lines; n++) numbers.append(n + "\n");
+        var code = document.createElement("span");
+        code.className = "code-lines";
+        code.append.apply(code, Array.from(pre.childNodes));
+        pre.append(numbers, code);
+        pre.classList.add("numbered");
+
+        var button = iconButton("lines-toggle", "Line numbers", LINES);
+        button.addEventListener("click", toggle);
+        buttons.push(button);
+        var row = document.createElement("div");
+        row.className = "code-buttons";
+        row.append(button);
+
+        // Copying needs the clipboard, which browsers give only to pages
+        // served over HTTPS or from this computer.
+        if (navigator.clipboard) {
+          var copy = iconButton("copy-code", "Copy", COPY);
+          copy.addEventListener("click", function () {
+            navigator.clipboard.writeText(code.textContent).then(function () {
+              label(copy, "Copied", DONE);
+              clearTimeout(copy.timer);
+              copy.timer = setTimeout(function () {
+                label(copy, "Copy", COPY);
+              }, 1500);
+            });
+          });
+          row.append(copy);
+        }
+
+        var block = document.createElement("div");
+        block.className = "code-block";
+        pre.replaceWith(block);
+        block.append(pre, row);
+      });
+      show();
+    })();
+  </script>
+</body>
+</html>

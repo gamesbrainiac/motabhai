@@ -129,7 +129,7 @@ builds the version you have.
 **1. Create a site and start the dev server.**
 
 ```sh
-motabhai new mysite     # or: motabhai new mysite --tailwind
+motabhai new mysite     # or: --tailwind, or --theme coral
 cd mysite
 motabhai serve          # http://127.0.0.1:5000/
 ```
@@ -171,7 +171,7 @@ every push to `main`, or run it yourself.
 
 | Command | What it does |
 |---|---|
-| `motabhai new <dir> [--tailwind]` | Creates a site from the starter template, optionally styled with Tailwind CSS |
+| `motabhai new <dir> [--tailwind \| --theme coral]` | Creates a site from the starter template, optionally styled with Tailwind CSS or given a theme |
 | `motabhai check` | Loads and validates the project without building it |
 | `motabhai build [-o DIR]` | Builds into `public/` or `DIR`, redoing only what changed |
 | `motabhai serve [--port N] [--host ADDR] [-o DIR]` | Builds, serves on localhost, rebuilds and reloads on changes, and serves the admin UI at `/admin/` (only on a loopback address) |

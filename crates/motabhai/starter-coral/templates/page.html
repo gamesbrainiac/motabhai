@@ -1,0 +1,29 @@
+{% extends "layout.html" %}
+{% block body %}
+{% if this.parent %}
+<article class="prose">
+  <h1>{{ this.title }}</h1>
+  {{ this.body }}
+</article>
+{% else %}
+{#- The home page: an introduction, then the newest posts. #}
+<section class="hero">
+  <h1>{{ this.title }}</h1>
+  {{ this.body }}
+</section>
+{% set blog = site.get("/blog") %}
+{% if blog %}
+<section>
+  <h2 class="section-title">Latest from the blog</h2>
+  <div class="cards">
+    {% for post in blog.children.limit(3) %}
+    {% include "card.html" %}
+    {% else %}
+    <p>No posts yet.</p>
+    {% endfor %}
+  </div>
+  <p><a class="button" href="{{ blog|url }}">All posts →</a></p>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

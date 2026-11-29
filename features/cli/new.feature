@@ -4,7 +4,9 @@ Feature: motabhai new
   checks and builds without changes, and deploys to GitHub Pages: it has a
   `[deploy.github-pages]` target and a GitHub Actions workflow that runs
   it, installing this version of motabhai. With `--tailwind`, it is styled
-  with Tailwind CSS, pinned to the latest version this motabhai knows.
+  with Tailwind CSS, pinned to the latest version this motabhai knows. With
+  `--theme coral`, it has the coral theme instead: a sidebar beside the
+  content, post cards, and the latest posts on the home page.
 
   Background:
     Given an empty directory
@@ -42,6 +44,76 @@ Feature: motabhai new
     Then the command succeeds
     And the file "mysite/public/css/main.{hash}.css" exists
     And the file "mysite/public/index.html" contains "<!doctype html>"
+
+  Scenario: A new site with the coral theme
+    When I run "new mysite --theme coral" in the site
+    Then the command succeeds
+    And the file "mysite/assets/css/main.css" contains "--coral: #eb7260;"
+    And the file "mysite/templates/layout.html" contains '<aside class="sidebar">'
+    And the file "mysite/templates/card.html" exists
+    And the file "mysite/motabhai.toml" contains 'name = "mysite"'
+    When I run "check --project mysite" in the site
+    Then the command succeeds
+    When I run "build --project mysite" in the site
+    Then the command succeeds
+    And the file "mysite/public/css/main.{hash}.css" exists
+    And the file "mysite/public/index.html" contains "Latest from the blog"
+    And the file "mysite/public/index.html" contains '<a class="card" href="/blog/hello-world/">'
+    And the file "mysite/public/blog/index.html" contains '<a class="card" href="/blog/hello-world/">'
+    And the file "mysite/public/blog/hello-world/index.html" contains '<span class="badge">meta</span>'
+
+  Scenario: The coral theme marks the current section in the sidebar
+    When I run "new mysite --theme coral" in the site
+    And I run "build --project mysite" in the site
+    Then the command succeeds
+    And the file "mysite/public/about/index.html" contains '<a href="/about/" aria-current="page">About</a>'
+    And the file "mysite/public/blog/hello-world/index.html" contains '<a href="/blog/" aria-current="true">Blog</a>'
+
+  Scenario: The coral theme can be switched between light and dark
+    When I run "new mysite --theme coral" in the site
+    And I run "build --project mysite" in the site
+    Then the command succeeds
+    And the file "mysite/assets/css/main.css" contains ':root[data-theme="dark"]'
+    And the file "mysite/assets/css/main.css" contains ':root:not([data-theme="light"])'
+    And the file "mysite/public/index.html" contains '<button class="theme-toggle" type="button" aria-pressed="false" hidden>'
+    And the file "mysite/public/index.html" contains 'localStorage.getItem("theme")'
+    And the file "mysite/public/about/index.html" contains '<button class="theme-toggle" type="button" aria-pressed="false" hidden>'
+
+  Scenario: The coral theme numbers the lines of code
+    When I run "new mysite --theme coral" in the site
+    And I run "build --project mysite" in the site
+    Then the command succeeds
+    And the file "mysite/assets/css/main.css" contains ".line-numbers {"
+    And the file "mysite/public/blog/hello-world/index.html" contains 'document.querySelectorAll("main pre")'
+    And the file "mysite/public/blog/hello-world/index.html" contains 'numbers.className = "line-numbers"'
+
+  Scenario: The coral theme's line numbers can be turned off
+    When I run "new mysite --theme coral" in the site
+    And I run "build --project mysite" in the site
+    Then the command succeeds
+    And the file "mysite/assets/css/main.css" contains '[data-line-numbers="off"] .line-numbers'
+    And the file "mysite/public/blog/hello-world/index.html" contains 'iconButton("lines-toggle", "Line numbers", LINES)'
+    And the file "mysite/public/blog/hello-world/index.html" contains 'localStorage.getItem("line-numbers")'
+
+  Scenario: The coral theme has a button to copy each block of code
+    When I run "new mysite --theme coral" in the site
+    And I run "build --project mysite" in the site
+    Then the command succeeds
+    And the file "mysite/assets/css/main.css" contains ".code-buttons button {"
+    And the file "mysite/public/blog/hello-world/index.html" contains 'iconButton("copy-code", "Copy", COPY)'
+    And the file "mysite/public/blog/hello-world/index.html" contains "navigator.clipboard.writeText(code.textContent)"
+
+  Scenario: A theme cannot be combined with Tailwind CSS
+    When I run "new mysite --theme coral --tailwind" in the site
+    Then the command fails
+    And the error output says "cannot be used with"
+    And there is no file "mysite/motabhai.toml"
+
+  Scenario: An unknown theme is refused
+    When I run "new mysite --theme nope" in the site
+    Then the command fails
+    And the error output says "possible values: coral"
+    And there is no file "mysite/motabhai.toml"
 
   Scenario: A new site can be deployed to GitHub Pages
     When I run "new mysite" in the site

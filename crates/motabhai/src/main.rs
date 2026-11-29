@@ -51,6 +51,9 @@ enum Command {
         /// Style the starter site with Tailwind CSS.
         #[arg(long)]
         tailwind: bool,
+        /// Give the starter site a theme instead of its plain look.
+        #[arg(long, value_enum, value_name = "THEME", conflicts_with = "tailwind")]
+        theme: Option<starter::Theme>,
     },
     /// Build the site, then publish it to a `[deploy.<target>]` of
     /// `motabhai.toml`.
@@ -91,7 +94,11 @@ fn run(cli: &Cli) -> miette::Result<()> {
         Command::Build { output } => build(project, output.as_deref()),
         Command::Deploy { target, output } => deploy(project, target.as_deref(), output.as_deref()),
         Command::Serve { port, host, output } => serve(project, *host, *port, output.as_deref()),
-        Command::New { path, tailwind } => starter::create(path, *tailwind),
+        Command::New {
+            path,
+            tailwind,
+            theme,
+        } => starter::create(path, *tailwind, *theme),
         Command::Clean { output } => clean(project, output.as_deref()),
     }
 }

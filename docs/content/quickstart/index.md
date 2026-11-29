@@ -11,7 +11,7 @@ This takes a few minutes and needs only the `motabhai` binary; see
 ## 1. Create a site and start the dev server
 
 ```sh
-motabhai new mysite     # or: motabhai new mysite --tailwind
+motabhai new mysite     # or: --tailwind, or --theme coral
 cd mysite
 motabhai serve          # http://127.0.0.1:5000/
 ```
@@ -19,7 +19,9 @@ motabhai serve          # http://127.0.0.1:5000/
 `motabhai new` creates the directory with a config, models, templates, a
 stylesheet and some content. It refuses a directory that already has files
 in it. The site is named after the directory. With `--tailwind` the
-starter is styled with Tailwind CSS instead of plain CSS.
+starter is styled with Tailwind CSS instead of plain CSS, and with
+`--theme coral` it has a sidebar, post cards and the latest posts on the
+home page.
 
 ## 2. Look at the site
 
