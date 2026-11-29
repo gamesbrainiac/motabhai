@@ -21,7 +21,9 @@ mod key;
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Source {
-    /// The direct children of the record at this content path.
+    /// The direct children of the record with this
+    /// [key](crate::Record::key): a content path, or `<lang>:<path>` for an
+    /// alternative.
     Children(String),
 }
 
@@ -202,10 +204,12 @@ pub struct Query {
 }
 
 impl Query {
-    /// The direct children of the record at `path`.
-    pub fn children(path: impl Into<String>) -> Self {
+    /// The direct children of the record with the
+    /// [key](crate::Record::key) `key`: a content path such as `/blog`, or
+    /// `de:/blog` for an alternative.
+    pub fn children(key: impl Into<String>) -> Self {
         Self {
-            source: Source::Children(normalize_path(&path.into())),
+            source: Source::Children(normalize_key(&key.into())),
             filters: Vec::new(),
             order_by: None,
             offset: 0,
@@ -260,8 +264,8 @@ impl Query {
     /// Runs the query and returns the matching records in order.
     #[must_use]
     pub fn all<'db>(&self, db: &'db Database) -> Vec<&'db Record> {
-        let Source::Children(path) = &self.source;
-        let Some(parent) = db.get(path) else {
+        let Source::Children(key) = &self.source;
+        let Some(parent) = db.by_key(key) else {
             return Vec::new();
         };
         let mut records: Vec<&Record> = db
@@ -320,6 +324,15 @@ fn compare_records(a: &Record, b: &Record, keys: &[OrderKey]) -> Ordering {
         }
     }
     Ordering::Equal
+}
+
+/// Normalises a record key: its content path, with its language if it has
+/// one.
+fn normalize_key(key: &str) -> String {
+    match crate::db::split_key(key) {
+        (Some(alt), path) => format!("{alt}:{path}"),
+        (None, path) => path,
+    }
 }
 
 /// Normalises a content path: a leading `/`, no trailing `/` except for the

@@ -91,12 +91,17 @@ fn serve_file(site: &Site, file: &std::path::Path, bytes: Vec<u8>) -> Response {
     respond(StatusCode::OK, content_type, body)
 }
 
+/// The site's own `404.html` if it built one, as a host such as GitHub
+/// Pages would show it, else a plain page saying nothing is there.
 fn not_found(site: &Site, path: &str) -> Response {
-    let page = format!(
-        "<!doctype html>\n<meta charset=\"utf-8\">\n<title>Not found</title>\n\
-         <h1>Not found</h1>\n<p>Nothing is built at <code>{}</code>.</p>\n",
-        escape(path)
-    );
+    let own = std::fs::read_to_string(site.output_dir().join("404.html"));
+    let page = own.unwrap_or_else(|_| {
+        format!(
+            "<!doctype html>\n<meta charset=\"utf-8\">\n<title>Not found</title>\n\
+             <h1>Not found</h1>\n<p>Nothing is built at <code>{}</code>.</p>\n",
+            escape(path)
+        )
+    });
     respond(
         StatusCode::NOT_FOUND,
         "text/html; charset=utf-8",

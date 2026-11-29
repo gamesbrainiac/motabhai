@@ -1,0 +1,13 @@
+# Interface text in each language, read with `bag("strings.<lang>.<key>")`.
+
+[en]
+tags = "Tags"
+older = "Older"
+newer = "Newer"
+feed = "Feed"
+
+[de]
+tags = "Schlagwörter"
+older = "Ältere"
+newer = "Neuere"
+feed = "Feed"

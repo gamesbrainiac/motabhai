@@ -84,6 +84,18 @@ fn language_is(world: &mut SiteWorld, language: String) {
     assert_eq!(config(world).language, language);
 }
 
+/// A `| code | name | url_prefix |` table, primary language first.
+#[then("the languages are:")]
+fn languages(world: &mut SiteWorld, step: &Step) {
+    let actual: Vec<Vec<String>> = project(world)
+        .config()
+        .alternatives
+        .iter()
+        .map(|a| vec![a.code.clone(), a.name.clone(), a.url_prefix.clone()])
+        .collect();
+    assert_eq!(actual, super::rows(step, true));
+}
+
 #[then("opening fails with these errors:")]
 fn open_fails(world: &mut SiteWorld, step: &Step) {
     assert_errors(

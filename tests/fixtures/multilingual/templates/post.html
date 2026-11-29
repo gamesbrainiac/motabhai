@@ -1,0 +1,10 @@
+{% extends "layout.html" %}
+{% block body %}
+<article>
+<h1>{{ this.title }}</h1>
+<time datetime="{{ this.pub_date }}">{{ this.pub_date|dateformat("%-d.%-m.%Y") }}</time>
+{{ this.body }}
+<p>
+{%- for tag in this.tags %}<a href="{{ this.parent.tag_page(tag)|url }}">#{{ tag }}</a> {% endfor %}</p>
+</article>
+{% endblock %}

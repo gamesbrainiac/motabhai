@@ -4,7 +4,7 @@ A static CMS in the spirit of [Lektor](https://www.getlektor.com/), written in R
 
 "motabhai" is the working name, taken from the project directory.
 
-**Status (2026-11-29):** phases 0 to 4 are done; phase 5 is next. `HANDOVER.md` has the current state and known gaps.
+**Status (2026-11-29):** phases 0 to 5 are done; phase 6 is next. `HANDOVER.md` has the current state and known gaps.
 
 ## Decisions
 
@@ -36,11 +36,11 @@ The first user is a single developer editing their own content. That is why the 
 
 ```
 mysite/
-  motabhai.toml            # site config: [project], [css], [tailwind]; later alternatives and deploy targets
+  motabhai.toml            # site config: [project], [css], [tailwind], [alternatives.*], [sitemap]; later deploy targets
   models/
-    page.toml              # fields, child config; later pagination
+    page.toml              # fields, child config, [pagination], [tags], [feed]
     blog-post.toml
-  flowblocks/              # phase 5
+  flowblocks/              # flow block models
     image.toml
   content/
     index.md               # the root record
@@ -48,12 +48,13 @@ mysite/
       index.md
       first-post/
         index.md
-        index.de.md        # alternative (phase 5; ignored until then)
+        index.de.md        # alternative: the German page, falling back to index.md
         hero.jpg           # attachment
   templates/
     layout.html
     page.html
-    blocks/image.html      # phase 5
+    blocks/image.html      # a flow block's template
+    404.html               # built to 404.html, if present
   databags/
     menu.toml
   assets/
@@ -96,7 +97,7 @@ A Cargo workspace, so the engine can be tested and reused without the server.
 | `motabhai-server` | Dev server and live reload; from phase 6, the admin UI and its API |
 | `motabhai` | The CLI binary and the starter site |
 
-Dependencies in use after phase 4, by crate:
+Dependencies in use after phase 5 (which added none), by crate:
 
 - core: `serde`, `toml`, `miette`, `thiserror`, `jiff`, `browserslist-rs`
 - render: `minijinja`, `pulldown-cmark`, `syntect`, `image`, `kamadak-exif`, `indexmap`, `percent-encoding`, `toml`
@@ -190,14 +191,14 @@ Goal: modern CSS and images with no external tools by default, and Tailwind for 
 
 Goal: reach feature parity with Lektor's content model.
 
-- [ ] Add flow blocks: block models, the `flow` field type, a template per block and nested front matter syntax.
-- [ ] Add dotted-path lookup to databags, such as `bag('menu.main')`. (Databags themselves have worked since phase 2.)
-- [ ] Add alternatives: `index.<lang>.md` files, fallback to the primary language, per-language URL prefixes and a language switcher helper. (`project.language` is already in the config, and the loader already sets `index.<lang>.md` files aside rather than treating them as attachments.)
-- [ ] Add pagination configured on the model, with a `pagination` object in templates.
-- [ ] Add virtual sources, which are pages with no content file: tag pages, Atom feed, sitemap and a 404 page.
-- [ ] Add redirects and slug patterns set on the model, including date-based ones. (A record can already set its own `_slug`, since phase 1.)
+- [x] Add flow blocks: block models, the `flow` field type, a template per block and nested front matter syntax. (Block models are `flowblocks/<id>.toml`; blocks are `[[field]]` tables with `_block`.)
+- [x] Add dotted-path lookup to databags, such as `bag('menu.main')`. (Databags themselves have worked since phase 2.)
+- [x] Add alternatives: `index.<lang>.md` files, fallback to the primary language, per-language URL prefixes and a language switcher helper (`this.alternatives`).
+- [x] Add pagination configured on the model, with a `pagination` object in templates.
+- [x] Add virtual sources, which are pages with no content file: tag pages, Atom feed, sitemap and a 404 page.
+- [x] Add redirects and slug patterns set on the model, including date-based ones. (Slug patterns are `slug_format` in the parent's `[children]`; redirects are a record's `_redirect_from`, built as HTML pages since GitHub Pages has no server-side redirects.)
 
-- [ ] **Exit check:** a multilingual fixture site with flow blocks, tag pages and a feed builds correctly and incrementally.
+- [x] **Exit check:** a multilingual fixture site with flow blocks, tag pages and a feed builds correctly and incrementally. Covered by `features/cli/build.feature` (`tests/fixtures/multilingual/`, compared with `features/snapshots/multilingual/` and rebuilt after edits), with `flow_blocks.feature`, `alternatives.feature`, `pagination.feature` and `virtual_pages.feature` for the details.
 
 ### Phase 6: admin UI
 
@@ -234,8 +235,8 @@ Goal: a tool other people can adopt.
 
 ## Risks
 
-- **Dependency tracking for queries** is the hardest correctness problem. A missed dependency produces stale pages that only a clean build fixes. `features/incremental.feature` compares incremental builds against clean ones; every phase that adds a kind of input (flow blocks, alternatives, pagination, virtual sources) must add its own such scenarios.
+- **Dependency tracking for queries** is the hardest correctness problem. A missed dependency produces stale pages that only a clean build fixes. `features/incremental.feature` compares incremental builds against clean ones; every phase that adds a kind of input must add its own such scenarios, as phase 5 did for flow blocks, alternatives, pagination and virtual pages.
 - **Admin writes clobbering hand edits** would destroy trust in the tool. Phase 6 needs round-trip tests on real content files.
-- **Scope**: phases 0 to 3 give a usable Zola-like generator. Phases 5 and 6 are what make it a CMS, and each is as large as the first four combined.
+- **Scope**: phases 0 to 3 give a usable Zola-like generator. Phases 5 and 6 are what make it a CMS, and each is as large as the first four combined. Phase 6's flow block editor and alternatives support need `toml_edit` to write `[[field]]` tables and `index.<lang>.md` files back without disturbing them.
 - **Tailwind is an external executable.** The download, version pinning and checksum handling are the only part of the build that depends on the network, so a build with Tailwind enabled must fail clearly when the executable is unavailable offline.
 - **Plugins** are deliberately late. Committing to a plugin API before the internals settle would freeze them.

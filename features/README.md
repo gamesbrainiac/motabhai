@@ -27,17 +27,21 @@ Podman.
 | `field_types.feature` | every field type, choices, defaults |
 | `content_files.feature` | front matter, body, system fields, content errors |
 | `record_tree.feature` | parents, children, siblings, attachments, hidden inheritance |
-| `urls.feature` | URL paths, slugs, `resolve_url`, duplicate URLs |
+| `urls.feature` | URL paths, slugs, `slug_format`, `_redirect_from`, `resolve_url`, duplicate URLs |
 | `queries.feature` | children queries: order, filters, visibility, slicing |
 | `templates.feature` | template lookup, layouts, escaping, strict undefined, template errors |
 | `template_objects.feature` | `this` and `site`: fields, the tree, queries in templates |
-| `template_globals.feature` | `config`, `bag()`, dates and `dateformat` |
+| `template_globals.feature` | `config`, `bag()` and its dotted lookups, dates and `dateformat` |
 | `links.feature` | `url` and `asseturl`, base paths, encoding |
 | `markdown.feature` | Markdown rendering, highlighting, link resolution |
 | `build.feature` | what a build writes, output safety, recorded inputs |
 | `css.feature` | stylesheets: bundling, partials, browsers, minifying, fingerprinting |
 | `tailwind.feature` | `[tailwind]`: finding, downloading and running Tailwind CSS, and when it runs again |
 | `images.feature` | image attachments: size, format, EXIF, thumbnails and their rebuilds |
+| `flow_blocks.feature` | flow block models, `flow` fields, block templates, block errors |
+| `alternatives.feature` | languages in the config, `index.<lang>.md`, fallback, URL prefixes, the language switcher |
+| `pagination.feature` | `[pagination]`, `this.pagination`, pages appearing and disappearing |
+| `virtual_pages.feature` | tag pages, Atom feeds, `sitemap.xml` and `404.html` |
 | `incremental.feature` | what a second build redoes, pruning, build state, the 1,000-post exit check |
 | `cli/*.feature` | the `motabhai` binary, one file per command (`serve.feature` runs the dev server over HTTP) |
 | `snapshots/` | expected build output, compared by `matches the snapshot` |
@@ -56,7 +60,12 @@ Add a feature file per new area.
 - **Build the site in the scenario.** Start from `Given a new site` and add
   files with `Given the file "<path>":` and a doc string, so everything the
   scenario depends on is visible. Use `Given the fixture site "site"` only
-  for behaviour of the shared fixture blog. Fixtures are read-only in steps.
+  for behaviour of the shared fixture blog (or `"multilingual"` for the
+  phase 5 exit check). Fixtures are read-only in steps.
+- **Records are named by key.** Steps that name a record take its content
+  path for the primary language (`"/about"`) and `<lang>:<path>` for
+  another (`"de:/about"`), as in `When the record "de:/about" is rendered
+  with:`.
 - **Render templates in the scenario.** `When the record "/x" is rendered
   with:` and a doc string renders one record with that template (written
   to `templates/scenario.html`), so `Then the result is "..."` checks one

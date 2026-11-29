@@ -71,6 +71,51 @@ Feature: Config, databags and dates in templates
         """
       Then the result is "Home=/ Blog=/blog"
 
+    Scenario Outline: A dotted name looks a value up inside a databag
+      Given the file "databags/menu.toml":
+        """
+        title = "Menu"
+
+        [main]
+        label = "Main"
+        links = ["/", "/blog"]
+
+        [main.extra]
+        note = "deep"
+        """
+      When the record "/" is rendered with:
+        """
+        {{ <call> }}
+        """
+      Then the result is "<result>"
+
+      Examples:
+        | call                             | result |
+        | bag("menu.title")                | Menu   |
+        | bag("menu.main.label")           | Main   |
+        | bag("menu.main.extra.note")      | deep   |
+        | bag("menu.main.links.1")         | /blog  |
+        | bag("menu", "main", "label")     | Main   |
+        | bag("menu.main", "extra", "note") | deep  |
+        | bag("menu.main.nope") is none    | True   |
+        | bag("menu.title.nope") is none   | True   |
+
+    Scenario: A page using part of a databag depends on the whole databag
+      Given the file "databags/menu.toml":
+        """
+        [main]
+        label = "Main"
+        """
+      And the file "templates/page.html":
+        """
+        {{ bag("menu.main.label") }}
+        """
+      When the site is built
+      Then the inputs of "index.html" are:
+        | databag menu       |
+        | record /           |
+        | template page.html |
+
     Scenario: An unknown databag is an error
       When the record "/" is rendered with:
         """

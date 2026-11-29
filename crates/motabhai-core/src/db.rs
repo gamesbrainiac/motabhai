@@ -8,12 +8,26 @@
 //!   and is the key for [`Database::get`] and queries.
 //! - The **URL path** is where a record is served, such as
 //!   `/blog/first-post/`. Records always end in `/`; attachments never do.
-//!   It matches the content path by default, but `_slug` changes the last
-//!   segment, and phase 5 alternatives add language prefixes.
+//!   It matches the content path by default, but `_slug` (or the parent
+//!   model's `slug_format`) changes the last segment, and each language is
+//!   served under its own URL prefix.
 //!
 //! URL paths here are relative to the site root. The render layer prepends
 //! [`ProjectConfig::base_path`](crate::ProjectConfig::base_path) when it
 //! writes links.
+//!
+//! # Alternatives
+//!
+//! A site with `[alternatives]` in its config has the whole record tree once
+//! per language. A record of the primary language comes from `index.md`; in
+//! every other language it comes from `index.<lang>.md` if there is one,
+//! with each field it leaves out taken from `index.md`, and is otherwise the
+//! same as the primary record. Each language's tree is served under its URL
+//! prefix, and its attachments are copied beside its pages.
+//!
+//! A record is named by its **key**: the content path for the primary
+//! language (`/blog`), and `<lang>:<path>` for the others (`de:/blog`).
+//! [`Database::by_key`] looks records up by key, and queries take keys.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
@@ -25,7 +39,7 @@ use crate::field::Value;
 use crate::model::{MODELS_DIR, Model, Models};
 use crate::project::Project;
 use crate::query::{Query, normalize_path};
-use crate::record::{self, ParentInfo};
+use crate::record::{self, Kind, ParentInfo};
 
 /// The directory holding content, relative to the project root.
 pub const CONTENT_DIR: &str = "content";
@@ -33,7 +47,7 @@ pub const CONTENT_DIR: &str = "content";
 /// The file that makes a directory a record.
 pub const INDEX_FILE: &str = "index.md";
 
-/// A loaded record: one directory under `content/`.
+/// A loaded record: one directory under `content/`, in one language.
 #[derive(Debug, Clone)]
 pub struct Record {
     index: usize,
@@ -41,6 +55,8 @@ pub struct Record {
     children: Vec<usize>,
     id: String,
     path: String,
+    alt: String,
+    key: String,
     url_path: String,
     model: String,
     template: String,
@@ -49,10 +65,38 @@ pub struct Record {
     discoverable: bool,
     fields: BTreeMap<String, Value>,
     attachments: Vec<Attachment>,
+    redirect_from: Vec<String>,
     source: SourceFile,
+    alt_source: Option<SourceFile>,
 }
 
 impl Record {
+    /// The language of this record (`_alt`), such as `en`.
+    #[must_use]
+    pub fn alt(&self) -> &str {
+        &self.alt
+    }
+
+    /// The key naming this record: its content path in the primary
+    /// language, `<lang>:<path>` in the others. See the [module
+    /// docs](self#alternatives).
+    #[must_use]
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+
+    /// The URL paths that redirect to this record (`_redirect_from`).
+    #[must_use]
+    pub fn redirect_from(&self) -> &[String] {
+        &self.redirect_from
+    }
+
+    /// The `index.<lang>.md` this record's language reads, if it has one.
+    #[must_use]
+    pub fn alt_source(&self) -> Option<&SourceFile> {
+        self.alt_source.as_ref()
+    }
+
     /// The directory name (`_id`). Empty for the root record.
     #[must_use]
     pub fn id(&self) -> &str {
@@ -111,14 +155,16 @@ impl Record {
         self.parent.is_none()
     }
 
-    /// Reads a field by name. System fields (`_id`, `_path`, `_model`,
-    /// `_template`, `_slug`, `_hidden`, `_discoverable`) are included.
+    /// Reads a field by name. System fields (`_id`, `_path`, `_alt`,
+    /// `_model`, `_template`, `_slug`, `_hidden`, `_discoverable`) are
+    /// included.
     #[must_use]
     pub fn get(&self, name: &str) -> Option<Cow<'_, Value>> {
         let string = |s: &str| Some(Cow::Owned(Value::String(s.to_owned())));
         match name {
             "_id" => string(&self.id),
             "_path" => string(&self.path),
+            "_alt" => string(&self.alt),
             "_model" => string(&self.model),
             "_template" => string(&self.template),
             "_slug" => string(&self.slug),
@@ -134,17 +180,65 @@ impl Record {
         &self.attachments
     }
 
-    /// The record's content file, for error reporting.
+    /// The record's `index.md`, for error reporting.
     #[must_use]
     pub fn source(&self) -> &SourceFile {
         &self.source
     }
 
-    /// A query over this record's children.
+    /// A query over this record's children, in its language.
     #[must_use]
     pub fn children(&self) -> Query {
-        Query::children(&self.path)
+        Query::children(&self.key)
     }
+}
+
+/// The key of the record at content path `path` in language `alt`, where
+/// `primary` is the primary language.
+#[must_use]
+pub fn record_key(path: &str, alt: &str, primary: &str) -> String {
+    let path = normalize_path(path);
+    if alt == primary {
+        path
+    } else {
+        format!("{alt}:{path}")
+    }
+}
+
+/// Splits a record key into its language (`None` for the primary) and its
+/// normalised content path.
+#[must_use]
+pub fn split_key(key: &str) -> (Option<&str>, String) {
+    if !key.starts_with('/')
+        && let Some((alt, path)) = key.split_once(':')
+        && !alt.contains('/')
+    {
+        return (Some(alt), normalize_path(path));
+    }
+    (None, normalize_path(key))
+}
+
+/// The key of an attachment: its record's key, `/`, and its file name, as
+/// in `/blog/post/hero.png` or `de:/blog/post/hero.png`.
+#[must_use]
+pub fn attachment_key(record_key: &str, name: &str) -> String {
+    if record_key.ends_with('/') {
+        format!("{record_key}{name}")
+    } else {
+        format!("{record_key}/{name}")
+    }
+}
+
+/// Splits an attachment key into its record's key and its file name.
+#[must_use]
+pub fn split_attachment_key(key: &str) -> Option<(String, &str)> {
+    let (parent, name) = key.rsplit_once('/')?;
+    let parent = if parent.is_empty() || parent.ends_with(':') {
+        format!("{parent}/")
+    } else {
+        parent.to_owned()
+    };
+    Some((parent, name))
 }
 
 /// A file that belongs to a record.
@@ -169,12 +263,15 @@ pub enum Resolved<'db> {
     Record(&'db Record),
     /// An attachment, with the record it belongs to.
     Attachment(&'db Record, &'db Attachment),
+    /// A page that redirects to this record (`_redirect_from`).
+    Redirect(&'db Record),
 }
 
 #[derive(Debug, Clone, Copy)]
 enum Target {
     Record(usize),
     Attachment(usize, usize),
+    Redirect(usize),
 }
 
 /// The loaded content of a project. See the [module docs](self).
@@ -183,7 +280,7 @@ pub struct Database {
     config: Config,
     models: Models,
     records: Vec<Record>,
-    by_path: HashMap<String, usize>,
+    by_key: HashMap<String, usize>,
     by_url: HashMap<String, Target>,
 }
 
@@ -191,25 +288,30 @@ impl Database {
     /// Loads every model and content file of `project`, validating all of
     /// them and reporting every problem found.
     pub fn load(project: &Project) -> Result<Self> {
-        let (models, errors) = Models::load(&project.root().join(MODELS_DIR));
+        let config = project.config();
+        let (models, mut errors) = Models::load_project(project.root());
+        check_feeds(&models, config, &mut errors);
         let mut loader = Loader {
             models: &models,
+            config,
             records: Vec::new(),
+            primary: Vec::new(),
             slug_spans: Vec::new(),
             errors,
         };
         loader.load_dir(&project.root().join(CONTENT_DIR), None, String::new());
+        loader.load_alternatives();
         let by_url = loader.index_urls();
         let Loader {
             records, errors, ..
         } = loader;
         Error::from_many(errors)?;
-        let by_path = records.iter().map(|r| (r.path.clone(), r.index)).collect();
+        let by_key = records.iter().map(|r| (r.key.clone(), r.index)).collect();
         Ok(Self {
-            config: project.config().clone(),
+            config: config.clone(),
             models,
             records,
-            by_path,
+            by_key,
             by_url,
         })
     }
@@ -232,7 +334,7 @@ impl Database {
         self.models.get(id)
     }
 
-    /// The root record, at content path `/`.
+    /// The root record of the primary language, at content path `/`.
     ///
     /// # Panics
     ///
@@ -242,22 +344,127 @@ impl Database {
         &self.records[0]
     }
 
-    /// Looks a record up by content path. Leading and trailing slashes are
-    /// optional, so `blog/first-post/` finds `/blog/first-post`. Hidden
-    /// records are found too.
+    /// Looks a record of the primary language up by content path. Leading
+    /// and trailing slashes are optional, so `blog/first-post/` finds
+    /// `/blog/first-post`. Hidden records are found too.
     #[must_use]
     pub fn get(&self, path: &str) -> Option<&Record> {
-        self.by_path
+        self.by_key
             .get(&normalize_path(path))
             .map(|&i| &self.records[i])
     }
 
-    /// Every record, parents before children, siblings by `_id`.
+    /// Looks a record up by content path and language.
+    #[must_use]
+    pub fn get_alt(&self, path: &str, alt: &str) -> Option<&Record> {
+        let key = record_key(path, alt, &self.config.primary().code);
+        self.by_key.get(&key).map(|&i| &self.records[i])
+    }
+
+    /// Looks a record up by its [key](Record::key).
+    #[must_use]
+    pub fn by_key(&self, key: &str) -> Option<&Record> {
+        match split_key(key) {
+            (None, path) => self.get(&path),
+            (Some(alt), path) => self.get_alt(&path, alt),
+        }
+    }
+
+    /// The attachment with this [key](attachment_key), and its record.
+    #[must_use]
+    pub fn attachment(&self, key: &str) -> Option<(&Record, &Attachment)> {
+        let (record, name) = split_attachment_key(key)?;
+        let record = self.by_key(&record)?;
+        let attachment = record.attachments().iter().find(|a| a.id == name)?;
+        Some((record, attachment))
+    }
+
+    /// The same record in every language, in the order of the config.
+    pub fn alternatives_of<'a>(&'a self, record: &'a Record) -> impl Iterator<Item = &'a Record> {
+        self.config
+            .alternatives
+            .iter()
+            .filter_map(|alt| self.get_alt(&record.path, &alt.code))
+    }
+
+    /// Every record in every language: the primary language first, parents
+    /// before children, siblings by `_id`.
     pub fn records(&self) -> impl ExactSizeIterator<Item = &Record> {
         self.records.iter()
     }
 
-    /// The number of records.
+    /// How many pages `record` lists its children on: 1, or more for a
+    /// model with `[pagination]`.
+    #[must_use]
+    pub fn page_count(&self, record: &Record) -> usize {
+        let Some(pagination) = self
+            .model(&record.model)
+            .and_then(|m| m.pagination.as_ref())
+        else {
+            return 1;
+        };
+        record
+            .children()
+            .count(self)
+            .div_ceil(pagination.per_page)
+            .max(1)
+    }
+
+    /// The URL path of page `page` (from 1) of `record`.
+    #[must_use]
+    pub fn page_url_path(&self, record: &Record, page: usize) -> String {
+        match self
+            .model(&record.model)
+            .and_then(|m| m.pagination.as_ref())
+        {
+            Some(pagination) if page > 1 => {
+                format!("{}{}/{page}/", record.url_path, pagination.url_suffix)
+            }
+            _ => record.url_path.clone(),
+        }
+    }
+
+    /// The tags of `record`'s children, for a model with `[tags]`: every
+    /// distinct value of the tag field among the children its `children`
+    /// query lists, sorted alphabetically, ignoring case.
+    #[must_use]
+    pub fn tags(&self, record: &Record) -> Vec<String> {
+        let Some(tags) = self.model(&record.model).and_then(|m| m.tags.as_ref()) else {
+            return Vec::new();
+        };
+        let mut all: Vec<String> = record
+            .children()
+            .all(self)
+            .into_iter()
+            .filter_map(|child| match child.get(&tags.field).as_deref() {
+                Some(Value::List(items)) => Some(items.clone()),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        all.sort_by_cached_key(|tag| (tag.to_lowercase(), tag.clone()));
+        all.dedup();
+        all
+    }
+
+    /// The URL path of the page for `tag` among `record`'s children, if its
+    /// model has `[tags]`.
+    #[must_use]
+    pub fn tag_url_path(&self, record: &Record, tag: &str) -> Option<String> {
+        let tags = self.model(&record.model)?.tags.as_ref()?;
+        let slug = crate::record::slugify(tag);
+        let slug = if slug.is_empty() { tag } else { &slug };
+        Some(format!("{}{}/{slug}/", record.url_path, tags.url_suffix))
+    }
+
+    /// The URL path of `record`'s Atom feed, if its model has `[feed]`.
+    #[must_use]
+    pub fn feed_url_path(&self, record: &Record) -> Option<String> {
+        let feed = self.model(&record.model)?.feed.as_ref()?;
+        Some(format!("{}{}", record.url_path, feed.filename))
+    }
+
+    /// The number of records, counting each language of a record.
     #[must_use]
     pub fn len(&self) -> usize {
         self.records.len()
@@ -300,8 +507,9 @@ impl Database {
 
     /// Finds the record or attachment served at `url_path`, such as
     /// `/blog/first-post/`, `/blog/first-post`,
-    /// `/blog/first-post/index.html` or `/blog/first-post/hero.jpg`. Hidden
-    /// records and their attachments are not served, so they do not resolve.
+    /// `/blog/first-post/index.html` or `/blog/first-post/hero.jpg`, or the
+    /// record a `_redirect_from` URL redirects to. Hidden records and their
+    /// attachments are not served, so they do not resolve.
     #[must_use]
     pub fn resolve_url(&self, url_path: &str) -> Option<Resolved<'_>> {
         let path = url_path.split(['?', '#']).next().unwrap_or_default();
@@ -312,6 +520,30 @@ impl Database {
                 let record = &self.records[*i];
                 Some(Resolved::Attachment(record, &record.attachments[*a]))
             }
+            Target::Redirect(i) => Some(Resolved::Redirect(&self.records[*i])),
+        }
+    }
+}
+
+/// An Atom feed needs absolute URLs, so a model with `[feed]` needs the
+/// site's `project.url`.
+fn check_feeds(models: &Models, config: &Config, errors: &mut Vec<Error>) {
+    if config.project.url.is_some() {
+        return;
+    }
+    for model in models.iter() {
+        let Some(feed) = &model.feed else { continue };
+        match SourceFile::read(&model.source) {
+            Ok(file) => errors.push(
+                file.error(
+                    "motabhai::model::feed_without_url",
+                    Some(feed.span.clone()),
+                    "an Atom feed needs the site's URL",
+                )
+                .with_help("set `project.url` in `motabhai.toml`; feeds link to every entry with an absolute URL")
+                .into(),
+            ),
+            Err(e) => errors.push(e),
         }
     }
 }
@@ -324,34 +556,45 @@ fn url_key(path: &str) -> String {
 
 struct Loader<'m> {
     models: &'m Models,
+    config: &'m Config,
     records: Vec<Record>,
+    /// What the primary records said themselves, before inheritance, which
+    /// their alternatives start from. One per primary record.
+    primary: Vec<Own>,
     /// The `_slug` span of each record, for duplicate URL errors.
     slug_spans: Vec<std::ops::Range<usize>>,
     errors: Vec<Error>,
 }
 
+/// What a primary record set itself, which its alternatives fall back to.
+struct Own {
+    /// `_slug`, if the record set it.
+    slug: Option<String>,
+    /// Whether it is hidden on its own account (`_hidden`, or its parent
+    /// model's `children.hidden`), before inheriting a hidden parent.
+    hidden: bool,
+    /// Its `index.<lang>.md` files.
+    alternatives: Vec<(String, PathBuf)>,
+}
+
 impl Loader<'_> {
-    fn load_dir(&mut self, dir: &Path, parent: Option<usize>, id: String) {
+    /// A record directory's listing and `index.md`, or `None` after
+    /// reporting why there are none.
+    fn read_dir(&mut self, dir: &Path) -> Option<(Listing, SourceFile)> {
         let index = dir.join(INDEX_FILE);
         if !index.is_file() {
             self.errors.push(Error::MissingIndex {
                 dir: dir.to_path_buf(),
             });
-            return;
+            return None;
         }
-        let (files, subdirs) = match list_dir(dir) {
-            Ok(listing) => listing,
-            Err(e) => {
-                self.errors.push(e);
-                return;
-            }
-        };
-        let file = match SourceFile::read(&index) {
-            Ok(file) => file,
-            Err(e) => {
-                self.errors.push(e);
-                return;
-            }
+        let read = list_dir(dir).and_then(|listing| Ok((listing, SourceFile::read(&index)?)));
+        read.map_err(|e| self.errors.push(e)).ok()
+    }
+
+    fn load_dir(&mut self, dir: &Path, parent: Option<usize>, id: String) {
+        let Some((listing, file)) = self.read_dir(dir) else {
+            return;
         };
         let parent_record = parent.map(|i| &self.records[i]);
         let parent_model = parent_record.and_then(|p| self.models.get(&p.model));
@@ -361,24 +604,39 @@ impl Loader<'_> {
         };
         // A file too broken to parse is reported, and its subtree skipped
         // rather than validated against guessed defaults.
-        let Some(parsed) = record::parse(&file, self.models, info, &mut self.errors) else {
+        let Some(parsed) = record::parse(&file, self.models, info, Kind::Primary, &mut self.errors)
+        else {
             return;
         };
 
-        let (slug, slug_span) = match parsed.slug {
-            Some((slug, span)) => (slug, span),
-            None => (id.clone(), parsed.head_span.clone()),
+        let own_slug = parsed.slug.as_ref().map(|(slug, _)| slug.clone());
+        let (slug, slug_span) = if let Some((slug, span)) = parsed.slug {
+            (slug, span)
+        } else {
+            let format = parent_model.and_then(|m| m.children.slug_format.as_ref());
+            let slug = format.and_then(|format| {
+                apply_slug_format(
+                    &mut self.errors,
+                    format,
+                    &file,
+                    &parsed.head_span,
+                    &id,
+                    &parsed.fields,
+                )
+            });
+            (slug.unwrap_or_else(|| id.clone()), parsed.head_span.clone())
         };
         let (path, url_path) = match parent_record {
-            None => ("/".to_owned(), "/".to_owned()),
+            None => ("/".to_owned(), self.config.primary().url_prefix.clone()),
             Some(p) => (join_path(&p.path, &id), format!("{}{slug}/", p.url_path)),
         };
-        let hidden = parent_record.is_some_and(|p| p.hidden)
-            || parsed
-                .hidden
-                .unwrap_or_else(|| parent_model.is_some_and(|m| m.children.hidden));
+        let own_hidden = parsed
+            .hidden
+            .unwrap_or_else(|| parent_model.is_some_and(|m| m.children.hidden));
+        let hidden = parent_record.is_some_and(|p| p.hidden) || own_hidden;
 
-        let attachments: Vec<Attachment> = files
+        let attachments: Vec<Attachment> = listing
+            .files
             .into_iter()
             .map(|(name, file)| Attachment {
                 path: join_path(&path, &name),
@@ -387,25 +645,13 @@ impl Loader<'_> {
                 file,
             })
             .collect();
-        let own_model = self.models.get(&parsed.model);
-        if let Some(model) = own_model.filter(|m| !m.attachments.enabled && !attachments.is_empty())
-        {
-            let names: Vec<&str> = attachments.iter().map(|a| a.id.as_str()).collect();
-            self.errors.push(
-                file.error(
-                    "motabhai::content::attachments_not_allowed",
-                    Some(parsed.head_span.clone()),
-                    format!(
-                        "records using the `{}` model cannot have attachments, but this one has {}",
-                        model.id,
-                        names.join(", ")
-                    ),
-                )
-                .with_help(format!(
-                    "remove the files, or set `attachments.enabled = true` in `{MODELS_DIR}/{}.toml`",
-                    model.id
-                ))
-                .into(),
+        if let Some(model) = self.models.get(&parsed.model) {
+            check_attachments(
+                &mut self.errors,
+                &file,
+                &parsed.head_span,
+                model,
+                &attachments,
             );
         }
 
@@ -415,7 +661,9 @@ impl Loader<'_> {
             parent,
             children: Vec::new(),
             id,
+            key: path.clone(),
             path,
+            alt: self.config.primary().code.clone(),
             url_path,
             model: parsed.model,
             template: parsed.template,
@@ -424,14 +672,259 @@ impl Loader<'_> {
             discoverable: parsed.discoverable.unwrap_or(true),
             fields: parsed.fields,
             attachments,
+            redirect_from: parsed.redirect_from,
             source: file,
+            alt_source: None,
+        });
+        self.primary.push(Own {
+            slug: own_slug,
+            hidden: own_hidden,
+            alternatives: listing.alternatives,
         });
         self.slug_spans.push(slug_span);
         if let Some(p) = parent {
             self.records[p].children.push(index);
         }
-        for (name, subdir) in subdirs {
+        for (name, subdir) in listing.dirs {
             self.load_dir(&subdir, Some(index), name);
+        }
+    }
+}
+
+/// Reports attachments of a record whose model allows none.
+fn check_attachments(
+    errors: &mut Vec<Error>,
+    file: &SourceFile,
+    span: &std::ops::Range<usize>,
+    model: &Model,
+    attachments: &[Attachment],
+) {
+    if model.attachments.enabled || attachments.is_empty() {
+        return;
+    }
+    let names: Vec<&str> = attachments.iter().map(|a| a.id.as_str()).collect();
+    errors.push(
+        file.error(
+            "motabhai::content::attachments_not_allowed",
+            Some(span.clone()),
+            format!(
+                "records using the `{}` model cannot have attachments, but this one has {}",
+                model.id,
+                names.join(", ")
+            ),
+        )
+        .with_help(format!(
+            "remove the files, or set `attachments.enabled = true` in `{MODELS_DIR}/{}.toml`",
+            model.id
+        ))
+        .into(),
+    );
+}
+
+/// The slug a parent's `slug_format` gives a record, reporting why if it
+/// cannot.
+fn apply_slug_format(
+    errors: &mut Vec<Error>,
+    format: &crate::model::SlugFormat,
+    file: &SourceFile,
+    span: &std::ops::Range<usize>,
+    id: &str,
+    fields: &BTreeMap<String, Value>,
+) -> Option<String> {
+    let get = |name: &str| match name {
+        "_id" => Some(Value::String(id.to_owned())),
+        _ => fields.get(name).cloned(),
+    };
+    match format.apply(&get) {
+        Ok(slug) => Some(slug),
+        Err(problem) => {
+            errors.push(
+                file.error(
+                    "motabhai::content::invalid_slug_format",
+                    Some(span.clone()),
+                    format!("cannot make this record's slug from {:?}", format.text),
+                )
+                .with_label(problem)
+                .with_help("set the field, or give the record its own `_slug`")
+                .into(),
+            );
+            None
+        }
+    }
+}
+
+impl Loader<'_> {
+    /// Makes each record of the primary tree again for every other
+    /// language, reading `index.<lang>.md` where there is one, and reports
+    /// alternative files for languages the config does not have.
+    fn load_alternatives(&mut self) {
+        let config = self.config;
+        let primary = config.primary().code.clone();
+        for own in &self.primary {
+            for (lang, file) in &own.alternatives {
+                if config.alternative(lang).is_some_and(|a| !a.primary) {
+                    continue;
+                }
+                let text = SourceFile::read(file);
+                match text {
+                    Ok(source) => {
+                        let help = if *lang == primary {
+                            format!("`{lang}` is the primary language, whose content is `index.md`")
+                        } else {
+                            format!(
+                                "add `[alternatives.{lang}]` to `motabhai.toml`, or rename the file"
+                            )
+                        };
+                        self.errors.push(
+                            source
+                                .error(
+                                    "motabhai::content::unknown_alternative",
+                                    Some(record::head_span(source.text())),
+                                    format!("the site has no alternative language `{lang}`"),
+                                )
+                                .with_help(help)
+                                .into(),
+                        );
+                    }
+                    Err(e) => self.errors.push(e),
+                }
+            }
+        }
+        let count = self.records.len();
+        for alternative in config.alternatives.iter().filter(|a| !a.primary) {
+            let base = self.records.len();
+            for i in 0..count {
+                self.load_alternative(i, base, alternative);
+            }
+        }
+    }
+
+    /// Reads and parses the `index.<lang>.md` of primary record `i` for
+    /// `alternative`, if it has one.
+    fn read_alternative(
+        &mut self,
+        i: usize,
+        alternative: &crate::config::Alternative,
+    ) -> Option<(SourceFile, Option<record::ParsedRecord>)> {
+        let primary = &self.records[i];
+        let (_, path) = self.primary[i]
+            .alternatives
+            .iter()
+            .find(|(lang, _)| *lang == alternative.code)?;
+        let source = match SourceFile::read(path) {
+            Ok(source) => source,
+            Err(e) => {
+                self.errors.push(e);
+                return None;
+            }
+        };
+        let info = ParentInfo {
+            model: primary
+                .parent
+                .and_then(|p| self.models.get(&self.records[p].model)),
+            is_root: primary.parent.is_none(),
+        };
+        let model = primary.model.clone();
+        let parsed = record::parse(
+            &source,
+            self.models,
+            info,
+            Kind::Alternative(&model),
+            &mut self.errors,
+        );
+        Some((source, parsed))
+    }
+
+    /// Makes the record `i` of the primary tree in `alternative`, whose
+    /// records start at index `base`.
+    fn load_alternative(
+        &mut self,
+        i: usize,
+        base: usize,
+        alternative: &crate::config::Alternative,
+    ) {
+        let read = self.read_alternative(i, alternative);
+        let primary = &self.records[i];
+        let own = &self.primary[i];
+        let parent = primary.parent.map(|p| base + p);
+        let mut fields = primary.fields.clone();
+        let mut template = primary.template.clone();
+        let mut hidden = own.hidden;
+        let mut discoverable = primary.discoverable;
+        let mut slug = own.slug.clone();
+        let mut redirect_from = Vec::new();
+        let mut slug_span = self.slug_spans[i].clone();
+        let (source, parsed) = read.map_or((None, None), |(s, p)| (Some(s), p));
+        if let Some(parsed) = parsed {
+            fields.extend(parsed.fields);
+            if parsed.template_set {
+                template = parsed.template;
+            }
+            hidden = parsed.hidden.unwrap_or(hidden);
+            discoverable = parsed.discoverable.unwrap_or(discoverable);
+            slug_span = parsed.head_span;
+            if let Some((own_slug, span)) = parsed.slug {
+                slug = Some(own_slug);
+                slug_span = span;
+            }
+            redirect_from = parsed.redirect_from;
+        }
+        // Without its own file, a record has the primary's fields, and so
+        // the slug its parent's format gave the primary record.
+        let format = primary
+            .parent
+            .and_then(|p| self.models.get(&self.records[p].model))
+            .and_then(|m| m.children.slug_format.as_ref());
+        let slug = match (slug, format, &source) {
+            (Some(slug), _, _) => slug,
+            (None, Some(format), Some(source)) => {
+                let id = primary.id.clone();
+                apply_slug_format(&mut self.errors, format, source, &slug_span, &id, &fields)
+                    .unwrap_or(id)
+            }
+            _ => primary.slug.clone(),
+        };
+        let primary = &self.records[i];
+        let url_path = match parent {
+            None => alternative.url_prefix.clone(),
+            Some(p) => format!("{}{slug}/", self.records[p].url_path),
+        };
+        let hidden = parent.is_some_and(|p| self.records[p].hidden) || hidden;
+        let attachments = primary
+            .attachments
+            .iter()
+            .map(|a| Attachment {
+                id: a.id.clone(),
+                path: a.path.clone(),
+                url_path: format!("{url_path}{}", a.id),
+                file: a.file.clone(),
+            })
+            .collect();
+        let index = self.records.len();
+        let record = Record {
+            index,
+            parent,
+            children: Vec::new(),
+            id: primary.id.clone(),
+            path: primary.path.clone(),
+            alt: alternative.code.clone(),
+            key: format!("{}:{}", alternative.code, primary.path),
+            url_path,
+            model: primary.model.clone(),
+            template,
+            slug,
+            hidden,
+            discoverable,
+            fields,
+            attachments,
+            redirect_from,
+            source: primary.source.clone(),
+            alt_source: source,
+        };
+        self.records.push(record);
+        self.slug_spans.push(slug_span);
+        if let Some(p) = parent {
+            self.records[p].children.push(index);
         }
     }
 
@@ -443,29 +936,42 @@ impl Loader<'_> {
             if record.hidden {
                 continue;
             }
-            let targets = std::iter::once((record.url_path.as_str(), Target::Record(i))).chain(
-                record
-                    .attachments
-                    .iter()
-                    .enumerate()
-                    .map(|(a, att)| (att.url_path.as_str(), Target::Attachment(i, a))),
-            );
+            let targets = std::iter::once((record.url_path.as_str(), Target::Record(i)))
+                .chain(
+                    record
+                        .attachments
+                        .iter()
+                        .enumerate()
+                        .map(|(a, att)| (att.url_path.as_str(), Target::Attachment(i, a))),
+                )
+                .chain(
+                    record
+                        .redirect_from
+                        .iter()
+                        .map(|url| (url.as_str(), Target::Redirect(i))),
+                );
             for (url, target) in targets {
                 if let Some(existing) = by_url.get(&url_key(url)) {
                     let other = match *existing {
-                        Target::Record(j) => self.records[j].path.clone(),
-                        Target::Attachment(j, a) => self.records[j].attachments[a].path.clone(),
+                        Target::Record(j) => self.records[j].key.clone(),
+                        Target::Attachment(j, a) => {
+                            attachment_key(&self.records[j].key, &self.records[j].attachments[a].id)
+                        }
+                        Target::Redirect(j) => {
+                            format!("a redirect to `{}`", self.records[j].key)
+                        }
                     };
+                    let file = record.alt_source.as_ref().unwrap_or(&record.source);
                     self.errors.push(
-                        record
-                            .source
-                            .error(
-                                "motabhai::content::duplicate_url",
-                                Some(self.slug_spans[i].clone()),
-                                format!("the URL `{url}` is already used by `{other}`"),
-                            )
-                            .with_help("change `_slug` or rename the directory so each page has its own URL")
-                            .into(),
+                        file.error(
+                            "motabhai::content::duplicate_url",
+                            Some(self.slug_spans[i].clone()),
+                            format!("the URL `{url}` is already used by `{other}`"),
+                        )
+                        .with_help(
+                            "change `_slug` or rename the directory so each page has its own URL",
+                        )
+                        .into(),
                     );
                 } else {
                     by_url.insert(url_key(url), target);
@@ -484,38 +990,50 @@ fn join_path(parent: &str, name: &str) -> String {
     }
 }
 
-/// A directory's attachments and subdirectories, each sorted by name.
-type Listing = (Vec<(String, PathBuf)>, Vec<(String, PathBuf)>);
+/// A record directory: its attachments, alternatives (by language) and
+/// subdirectories, each sorted by name.
+struct Listing {
+    files: Vec<(String, PathBuf)>,
+    alternatives: Vec<(String, PathBuf)>,
+    dirs: Vec<(String, PathBuf)>,
+}
 
-/// Lists a record directory. `index.md` is the record itself;
-/// `index.<lang>.md` files are alternatives (phase 5) and skipped for now;
-/// names starting with `.` are ignored.
+/// Lists a record directory. `index.md` is the record itself,
+/// `index.<lang>.md` files are its alternatives, and names starting with
+/// `.` are ignored.
 fn list_dir(dir: &Path) -> Result<Listing> {
-    let mut files = Vec::new();
-    let mut dirs = Vec::new();
+    let mut listing = Listing {
+        files: Vec::new(),
+        alternatives: Vec::new(),
+        dirs: Vec::new(),
+    };
     let entries = std::fs::read_dir(dir).map_err(|e| Error::io(dir, e))?;
     for entry in entries {
         let entry = entry.map_err(|e| Error::io(dir, e))?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') || name == INDEX_FILE || is_alternative(&name) {
+        if name.starts_with('.') || name == INDEX_FILE {
             continue;
         }
         let path = entry.path();
-        if path.is_dir() {
-            dirs.push((name, path));
+        if let Some(lang) = alternative_of(&name).filter(|_| path.is_file()) {
+            listing.alternatives.push((lang.to_owned(), path));
+        } else if path.is_dir() {
+            listing.dirs.push((name, path));
         } else {
-            files.push((name, path));
+            listing.files.push((name, path));
         }
     }
-    files.sort();
-    dirs.sort();
-    Ok((files, dirs))
+    listing.files.sort();
+    listing.alternatives.sort();
+    listing.dirs.sort();
+    Ok(listing)
 }
 
-fn is_alternative(name: &str) -> bool {
+/// The language of an alternative's file name, `index.<lang>.md`.
+fn alternative_of(name: &str) -> Option<&str> {
     name.strip_prefix("index.")
         .and_then(|rest| rest.strip_suffix(".md"))
-        .is_some_and(|lang| !lang.is_empty() && !lang.contains('.'))
+        .filter(|lang| !lang.is_empty() && !lang.contains('.'))
 }
 
 #[cfg(test)]
@@ -615,7 +1133,7 @@ mod tests {
         assert_eq!(db.get("/about").unwrap().url_path(), "/about-us/");
 
         let resolve = |url: &str| match db.resolve_url(url) {
-            Some(Resolved::Record(r)) => Some(r.path().to_owned()),
+            Some(Resolved::Record(r) | Resolved::Redirect(r)) => Some(r.path().to_owned()),
             Some(Resolved::Attachment(_, a)) => Some(a.path.clone()),
             None => None,
         };
@@ -759,10 +1277,10 @@ mod tests {
 
     #[test]
     fn alternatives_are_recognised() {
-        assert!(is_alternative("index.de.md"));
-        assert!(!is_alternative("index.md"));
-        assert!(!is_alternative("index.tar.gz.md"));
-        assert!(!is_alternative("notes.md"));
+        assert_eq!(alternative_of("index.de.md"), Some("de"));
+        assert_eq!(alternative_of("index.md"), None);
+        assert_eq!(alternative_of("index.tar.gz.md"), None);
+        assert_eq!(alternative_of("notes.md"), None);
     }
 
     /// Writes a small project to a temporary directory.

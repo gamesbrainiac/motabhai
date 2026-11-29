@@ -1,0 +1,18 @@
+[children]
+enabled = false
+
+[fields.title]
+type = "string"
+required = true
+
+[fields.pub_date]
+type = "date"
+required = true
+
+[fields.tags]
+type = "strings"
+default = []
+
+[fields.body]
+type = "markdown"
+body = true

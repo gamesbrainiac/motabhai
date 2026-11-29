@@ -160,6 +160,7 @@ Feature: Incremental builds
       And the site is built again
       Then these outputs were rebuilt:
         | about/index.html |
+        | sitemap.xml      |
       And the built file "about/index.html" is:
         """
         <a href="/repo/">Home</a>

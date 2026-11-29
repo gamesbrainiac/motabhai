@@ -38,9 +38,12 @@ pub enum Dependency {
     /// their names and bytes. Tailwind CSS output depends on these, since
     /// it scans them for class names.
     Directory(String),
-    /// A record, by content path: its content file and its attachments.
-    /// Recorded when a template reads anything from it, or looks it up.
+    /// A record, by [key](motabhai_core::Record::key): its content files
+    /// and its attachments. Recorded when a template reads anything from
+    /// it, or looks it up.
     Record(String),
+    /// What `sitemap.xml` lists: every page it names, in order.
+    Sitemap,
     /// The stylesheet a running `tailwindcss --watch` keeps writing, during
     /// `motabhai serve`.
     Tailwind,
@@ -67,6 +70,7 @@ impl fmt::Display for Dependency {
             Self::Config => f.write_str("config"),
             Self::Databag(name) => write!(f, "databag {name}"),
             Self::Record(path) => write!(f, "record {path}"),
+            Self::Sitemap => f.write_str("sitemap"),
             Self::Template(name) => write!(f, "template {name}"),
         }
     }
@@ -75,7 +79,8 @@ impl fmt::Display for Dependency {
 impl Dependency {
     /// The kind of dependency, as the first word of its display form:
     /// `asset`, `asseturl`, `attachment`, `query`, `config`, `databag`,
-    /// `directory`, `record`, `tailwind`, `template` or `thumbnail`.
+    /// `directory`, `record`, `sitemap`, `tailwind`, `template` or
+    /// `thumbnail`.
     #[must_use]
     pub fn kind(&self) -> &'static str {
         match self {
@@ -89,12 +94,14 @@ impl Dependency {
             Self::Config => "config",
             Self::Databag(_) => "databag",
             Self::Record(_) => "record",
+            Self::Sitemap => "sitemap",
             Self::Template(_) => "template",
         }
     }
 
     /// What the dependency names: a path, template, databag or query key.
-    /// Empty for [`Config`](Self::Config) and [`Tailwind`](Self::Tailwind).
+    /// Empty for [`Config`](Self::Config), [`Sitemap`](Self::Sitemap) and
+    /// [`Tailwind`](Self::Tailwind).
     #[must_use]
     pub fn key(&self) -> &str {
         match self {
@@ -107,7 +114,7 @@ impl Dependency {
             | Self::Databag(key)
             | Self::Record(key)
             | Self::Template(key) => key,
-            Self::Config | Self::Tailwind => "",
+            Self::Config | Self::Tailwind | Self::Sitemap => "",
         }
     }
 
@@ -127,6 +134,7 @@ impl Dependency {
             "config" => Self::Config,
             "databag" => Self::Databag(key),
             "record" => Self::Record(key),
+            "sitemap" => Self::Sitemap,
             "template" => Self::Template(key),
             _ => return None,
         })

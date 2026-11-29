@@ -23,31 +23,41 @@ use crate::values::{from_template, to_template};
 const INVALID_QUERY: &str = "motabhai::template::invalid_query";
 
 /// A record. Fields and system fields are attributes, as are `parent`,
-/// `children`, `attachments`, `url_path`, `prev` and `next`. A field the
+/// `children`, `attachments`, `url_path`, `prev`, `next`, `alternatives`,
+/// and, where its model has them, `pagination` and `tag_pages`. A field the
 /// model declares but the record leaves empty is `none`; any other name is
 /// undefined, which is an error.
 #[derive(Debug)]
 pub(crate) struct RecordObject {
-    ctx: Arc<Ctx>,
-    path: String,
+    pub(crate) ctx: Arc<Ctx>,
+    /// The record's key: its content path, with its language if it is not
+    /// the primary one.
+    pub(crate) key: String,
+    /// The page of its children this object shows, for `pagination`.
+    pub(crate) page: usize,
 }
 
 impl RecordObject {
     pub fn value(ctx: &Arc<Ctx>, record: &Record) -> TemplateValue {
+        Self::page_value(ctx, record, 1)
+    }
+
+    pub fn page_value(ctx: &Arc<Ctx>, record: &Record, page: usize) -> TemplateValue {
         TemplateValue::from_object(Self {
             ctx: ctx.clone(),
-            path: record.path().to_owned(),
+            key: record.key().to_owned(),
+            page,
         })
     }
 
-    fn value_or_none(ctx: &Arc<Ctx>, record: Option<&Record>) -> TemplateValue {
+    pub fn value_or_none(ctx: &Arc<Ctx>, record: Option<&Record>) -> TemplateValue {
         record.map_or(TemplateValue::from(()), |r| Self::value(ctx, r))
     }
 
     /// The record, recording that the page read it.
     pub fn get(&self) -> Option<&Record> {
-        self.ctx.record(Dependency::Record(self.path.clone()));
-        self.ctx.db().get(&self.path)
+        self.ctx.record(Dependency::Record(self.key.clone()));
+        self.ctx.db().by_key(&self.key)
     }
 }
 
@@ -78,9 +88,12 @@ impl Object for RecordObject {
                 let (prev, next) = db.siblings(record);
                 Self::value_or_none(ctx, if key == "prev" { prev } else { next })
             }
+            "alternatives" => crate::content::alternatives(ctx, record),
+            "pagination" => crate::content::PaginationObject::value(ctx, record, self.page)?,
+            "tag_pages" => crate::content::tag_pages(ctx, record)?,
             field => {
                 if let Some(value) = record.get(field) {
-                    to_template(ctx, record, &value)
+                    to_template(ctx, record, field, &value)
                 } else {
                     let declared = db
                         .model(record.model())
@@ -95,13 +108,50 @@ impl Object for RecordObject {
         Some(value)
     }
 
+    fn call_method(
+        self: &Arc<Self>,
+        _state: &mut State<'_, '_>,
+        method: &str,
+        args: &[TemplateValue],
+    ) -> Result<TemplateValue, TemplateError> {
+        let Some(record) = self.get() else {
+            return Err(self.ctx.fail(INVALID_QUERY, "the record no longer exists"));
+        };
+        match (method, args) {
+            ("tag_page", [tag]) if tag.kind() == minijinja::value::ValueKind::String => {
+                crate::content::TagObject::value(
+                    &self.ctx,
+                    record,
+                    tag.as_str().unwrap_or_default(),
+                )
+                .ok_or_else(|| {
+                    self.ctx.fail(
+                        "motabhai::template::no_tag_pages",
+                        format!(
+                            "the `{}` model has no `[tags]` table, so `{}` has no tag pages",
+                            record.model(),
+                            record.path()
+                        ),
+                    )
+                })
+            }
+            ("tag_page", _) => Err(self.ctx.fail(
+                INVALID_QUERY,
+                "`tag_page` takes one tag, such as `tag_page(\"rust\")`",
+            )),
+            _ => Err(self
+                .ctx
+                .fail(INVALID_QUERY, format!("records have no method `{method}`"))),
+        }
+    }
+
     fn render(self: &Arc<Self>, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.path)
+        f.write_str(&self.key)
     }
 
     fn custom_cmp(self: &Arc<Self>, other: &minijinja::value::DynObject) -> Option<Ordering> {
         let other = other.downcast_ref::<Self>()?;
-        Some(self.path.cmp(&other.path))
+        Some(self.key.cmp(&other.key))
     }
 }
 
@@ -119,7 +169,7 @@ impl AttachmentObject {
     fn value(ctx: &Arc<Ctx>, record: &Record, index: usize) -> TemplateValue {
         TemplateValue::from_object(Self {
             ctx: ctx.clone(),
-            record: record.path().to_owned(),
+            record: record.key().to_owned(),
             index,
         })
     }
@@ -128,7 +178,7 @@ impl AttachmentObject {
     /// read the record.
     pub fn url_path(&self) -> Option<String> {
         self.ctx.record(Dependency::Record(self.record.clone()));
-        let record = self.ctx.db().get(&self.record)?;
+        let record = self.ctx.db().by_key(&self.record)?;
         Some(record.attachments().get(self.index)?.url_path.clone())
     }
 }
@@ -140,7 +190,7 @@ impl Object for AttachmentObject {
 
     fn get_value(self: &Arc<Self>, key: &TemplateValue) -> Option<TemplateValue> {
         self.ctx.record(Dependency::Record(self.record.clone()));
-        let record = self.ctx.db().get(&self.record)?;
+        let record = self.ctx.db().by_key(&self.record)?;
         let attachment = record.attachments().get(self.index)?;
         let key = key.as_str()?;
         Some(match key {
@@ -179,11 +229,12 @@ impl Object for AttachmentObject {
                 .fail(CODE, format!("attachments have no method `{method}`")));
         }
         self.ctx.record(Dependency::Record(self.record.clone()));
-        let record = self.ctx.db().get(&self.record);
+        let record = self.ctx.db().by_key(&self.record);
         let Some(attachment) = record.and_then(|r| r.attachments().get(self.index)) else {
             return Err(self.ctx.fail(CODE, "the attachment no longer exists"));
         };
-        let spec = thumbnail_spec(&attachment.path, args).map_err(|m| self.ctx.fail(CODE, m))?;
+        let key = motabhai_core::attachment_key(&self.record, &attachment.id);
+        let spec = thumbnail_spec(&key, args).map_err(|m| self.ctx.fail(CODE, m))?;
         if let Some(problem) = spec.problem() {
             return Err(self.ctx.fail(CODE, problem));
         }
@@ -207,7 +258,7 @@ impl Object for AttachmentObject {
     }
 
     fn render(self: &Arc<Self>, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let record = self.ctx.db().get(&self.record);
+        let record = self.ctx.db().by_key(&self.record);
         let path = record.and_then(|r| r.attachments().get(self.index));
         f.write_str(path.map_or("", |a| a.path.as_str()))
     }
@@ -313,7 +364,7 @@ impl Object for ThumbnailObject {
 #[derive(Debug)]
 pub(crate) struct QueryObject {
     ctx: Arc<Ctx>,
-    query: Query,
+    pub(crate) query: Query,
 }
 
 impl QueryObject {
@@ -324,7 +375,7 @@ impl QueryObject {
         })
     }
 
-    fn run(&self, query: &Query) -> Vec<TemplateValue> {
+    pub(crate) fn run(&self, query: &Query) -> Vec<TemplateValue> {
         self.ctx.record(Dependency::Query(query.key()));
         query
             .all(self.ctx.db())
@@ -464,7 +515,9 @@ fn no_args(method: &str, args: &[TemplateValue]) -> Result<(), String> {
     }
 }
 
-/// The `site` global: `site.root`, `site.get(path)` and `site.query(path)`.
+/// The `site` global: `site.root`, `site.get(path)` and `site.query(path)`,
+/// all in the language of the page. `site.get(path, alt)` gets a record in
+/// another language.
 #[derive(Debug)]
 pub(crate) struct SiteObject {
     pub ctx: Arc<Ctx>,
@@ -477,7 +530,14 @@ impl Object for SiteObject {
 
     fn get_value(self: &Arc<Self>, key: &TemplateValue) -> Option<TemplateValue> {
         match key.as_str()? {
-            "root" => Some(RecordObject::value(&self.ctx, self.ctx.db().root())),
+            "root" => {
+                let key = self.ctx.key_for("/");
+                self.ctx.record(Dependency::Record(key.clone()));
+                Some(RecordObject::value_or_none(
+                    &self.ctx,
+                    self.ctx.db().by_key(&key),
+                ))
+            }
             _ => None,
         }
     }
@@ -488,9 +548,22 @@ impl Object for SiteObject {
         method: &str,
         args: &[TemplateValue],
     ) -> Result<TemplateValue, TemplateError> {
-        let path = match args {
-            [path] if path.kind() == minijinja::value::ValueKind::String => {
-                motabhai_core::query::normalize_path(path.as_str().unwrap_or_default())
+        use minijinja::value::ValueKind;
+        let text = |v: &TemplateValue| {
+            (v.kind() == ValueKind::String).then(|| v.as_str().unwrap_or_default().to_owned())
+        };
+        let primary = self.ctx.db().config().primary().code.clone();
+        let key = match args {
+            [path] if text(path).is_some() => self.ctx.key_for(&text(path).unwrap_or_default()),
+            [path, alt] if method == "get" && text(path).is_some() && text(alt).is_some() => {
+                let alt = text(alt).unwrap_or_default();
+                if self.ctx.db().config().alternative(&alt).is_none() {
+                    return Err(self.ctx.fail(
+                        INVALID_QUERY,
+                        format!("the site has no alternative language `{alt}`"),
+                    ));
+                }
+                motabhai_core::record_key(&text(path).unwrap_or_default(), &alt, &primary)
             }
             _ => {
                 return Err(self.ctx.fail(
@@ -501,13 +574,13 @@ impl Object for SiteObject {
         };
         match method {
             "get" => {
-                self.ctx.record(Dependency::Record(path.clone()));
+                self.ctx.record(Dependency::Record(key.clone()));
                 Ok(RecordObject::value_or_none(
                     &self.ctx,
-                    self.ctx.db().get(&path),
+                    self.ctx.db().by_key(&key),
                 ))
             }
-            "query" => Ok(QueryObject::value(&self.ctx, Query::children(path))),
+            "query" => Ok(QueryObject::value(&self.ctx, Query::children(key))),
             _ => Err(self
                 .ctx
                 .fail(INVALID_QUERY, format!("`site` has no method `{method}`"))),
@@ -515,7 +588,9 @@ impl Object for SiteObject {
     }
 }
 
-/// The `config` global: `name`, `url`, `language` and `base_path`.
+/// The `config` global: `name`, `url`, `language` (the primary one),
+/// `base_path` and `alternatives` (each language's `code`, `name` and
+/// `url_prefix`).
 #[derive(Debug)]
 pub(crate) struct ConfigObject {
     pub ctx: Arc<Ctx>,
@@ -537,6 +612,37 @@ impl Object for ConfigObject {
                 .map_or(TemplateValue::from(()), TemplateValue::from),
             "language" => TemplateValue::from(project.language.as_str()),
             "base_path" => TemplateValue::from(project.base_path()),
+            "alternatives" => TemplateValue::from(
+                self.ctx
+                    .db()
+                    .config()
+                    .alternatives
+                    .iter()
+                    .map(|a| {
+                        let map: indexmap::IndexMap<TemplateValue, TemplateValue> = [
+                            (
+                                TemplateValue::from("code"),
+                                TemplateValue::from(a.code.as_str()),
+                            ),
+                            (
+                                TemplateValue::from("name"),
+                                TemplateValue::from(a.name.as_str()),
+                            ),
+                            (
+                                TemplateValue::from("url_prefix"),
+                                TemplateValue::from(a.url_prefix.as_str()),
+                            ),
+                            (
+                                TemplateValue::from("primary"),
+                                TemplateValue::from(a.primary),
+                            ),
+                        ]
+                        .into_iter()
+                        .collect();
+                        TemplateValue::from_object(map)
+                    })
+                    .collect::<Vec<_>>(),
+            ),
             _ => return None,
         })
     }

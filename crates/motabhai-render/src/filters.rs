@@ -7,6 +7,7 @@ use minijinja::{AutoEscape, Environment, Error as TemplateError};
 use motabhai_core::Value;
 use motabhai_core::jiff::fmt::strtime::BrokenDownTime;
 
+use crate::content::{AlternativeObject, BlockObject, FlowObject, PageLinkObject, TagObject};
 use crate::context::{Ctx, Shared};
 use crate::deps::Dependency;
 use crate::links;
@@ -39,7 +40,10 @@ pub(crate) fn register(env: &mut Environment<'_>, ctx: &Arc<Ctx>) {
         },
     );
     let c = ctx.clone();
-    env.add_function("bag", move |name: &str| bag(&c, name));
+    env.add_function(
+        "bag",
+        move |name: &str, keys: minijinja::value::Rest<TemplateValue>| bag(&c, name, &keys),
+    );
     env.set_formatter(format);
 }
 
@@ -55,13 +59,29 @@ fn url(ctx: &Ctx, value: &TemplateValue) -> Result<String, TemplateError> {
         let url_path = attachment.url_path().map(|u| links::encode(&u));
         return Ok(links::under_base(ctx, &url_path.unwrap_or_default()));
     }
+    if let Some(page) = value.downcast_object_ref::<PageLinkObject>() {
+        return Ok(links::under_base(ctx, &links::encode(&page.url_path)));
+    }
+    if let Some(tag) = value.downcast_object_ref::<TagObject>() {
+        return Ok(links::under_base(ctx, &links::encode(&tag.url_path)));
+    }
+    if let Some(alternative) = value.downcast_object_ref::<AlternativeObject>() {
+        ctx.record(Dependency::Record(alternative.key.clone()));
+        let url_path = ctx
+            .db()
+            .by_key(&alternative.key)
+            .map(|r| links::encode(r.url_path()));
+        return Ok(links::under_base(ctx, &url_path.unwrap_or_default()));
+    }
     match value.as_str() {
         Some(target) if value.kind() == ValueKind::String => {
             Ok(links::resolve(ctx, target, &ctx.page_url))
         }
         _ => Err(ctx.fail(
             "motabhai::template::invalid_url",
-            format!("`url` takes a record, an attachment, a thumbnail or a path, not {value}"),
+            format!(
+                "`url` takes a record, an attachment, a thumbnail, a page, a tag, a language or a path, not {value}"
+            ),
         )),
     }
 }
@@ -98,9 +118,15 @@ pub(crate) fn asset_output(shared: &Shared, path: &str) -> Option<String> {
     }
 }
 
-fn bag(ctx: &Ctx, name: &str) -> Result<TemplateValue, TemplateError> {
+/// `bag("menu")` is the whole databag; `bag("menu.main.items")` and
+/// `bag("menu", "main", "items")` look keys up in it, with numbers
+/// indexing arrays. A key that is not there gives `none`.
+fn bag(ctx: &Ctx, path: &str, keys: &[TemplateValue]) -> Result<TemplateValue, TemplateError> {
+    let mut parts = path.split('.');
+    let name = parts.next().unwrap_or_default();
     ctx.record(Dependency::Databag(name.to_owned()));
-    ctx.shared
+    let mut value = ctx
+        .shared
         .databags
         .get(name)
         .map(|(_, value)| value.clone())
@@ -109,7 +135,25 @@ fn bag(ctx: &Ctx, name: &str) -> Result<TemplateValue, TemplateError> {
                 "motabhai::template::unknown_databag",
                 format!("there is no databag `{name}`; create `databags/{name}.toml`"),
             )
+        })?;
+    let keys = parts
+        .map(|part| match part.parse::<usize>() {
+            Ok(index) => TemplateValue::from(index),
+            Err(_) => TemplateValue::from(part),
         })
+        .chain(keys.iter().cloned());
+    for key in keys {
+        let next = if key.is_number() && value.kind() == ValueKind::Seq {
+            value.get_item(&key).ok()
+        } else {
+            key.as_str().and_then(|k| value.get_attr(k).ok())
+        };
+        value = match next.filter(|v| !v.is_undefined()) {
+            Some(next) => next,
+            None => return Ok(TemplateValue::from(())),
+        };
+    }
+    Ok(value)
 }
 
 fn dateformat(ctx: &Ctx, value: &TemplateValue, format: &str) -> Result<String, TemplateError> {
@@ -146,6 +190,13 @@ fn format(
     if value.is_none() {
         return Ok(());
     }
+    // Blocks render as HTML from their own templates, already escaped.
+    if let Some(flow) = value.downcast_object_ref::<FlowObject>() {
+        return out.write_str(&flow.html()?).map_err(TemplateError::from);
+    }
+    if let Some(block) = value.downcast_object_ref::<BlockObject>() {
+        return out.write_str(&block.html()?).map_err(TemplateError::from);
+    }
     if value.is_safe() || *state.auto_escape() != AutoEscape::Html {
         return minijinja::escape_formatter(out, state, value);
     }
@@ -153,8 +204,9 @@ fn format(
         .map_err(TemplateError::from)
 }
 
-/// Escapes `&`, `<`, `>`, `"` and `'`.
-pub(crate) fn escape_html(text: &str) -> String {
+/// Escapes `&`, `<`, `>`, `"` and `'`, for HTML and XML.
+#[must_use]
+pub fn escape_html(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     for c in text.chars() {
         match c {

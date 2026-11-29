@@ -106,7 +106,14 @@ Feature: The record tree
       Then loading fails with the error "motabhai::content::attachments_not_allowed" at "content/list/post/index.md:1:1"
 
     Scenario: Dotfiles and other-language files are not attachments
-      Given the empty file "content/list/post/index.md"
+      Given the file "motabhai.toml":
+        """
+        [project]
+        name = "Test Site"
+
+        [alternatives.de]
+        """
+      And the empty file "content/list/post/index.md"
       And the empty file "content/list/post/.gitkeep"
       And the empty file "content/list/post/index.de.md"
       When the site is loaded

@@ -8,11 +8,12 @@ A static CMS in the spirit of [Lektor](https://www.getlektor.com/), written
 in Rust. It is one binary with a build engine and a dev server, and a
 browser-based admin UI is planned.
 
-> **Status:** early development, version 0.0.0. Phases 0 to 4 of
+> **Status:** early development, version 0.0.0. Phases 0 to 5 of
 > [`PLAN.md`](PLAN.md) are done: the content model, rendering, incremental
-> builds, the dev server with live reload, and the asset pipeline. Flow
-> blocks, translations, the admin UI and deployment are still to come.
-> Nothing is released yet, and formats may change.
+> builds, the dev server with live reload, the asset pipeline, and flow
+> blocks, translations, pagination, tag pages and feeds. The admin UI and
+> deployment are still to come. Nothing is released yet, and formats may
+> change.
 
 ## What it does today
 
@@ -42,6 +43,16 @@ browser-based admin UI is planned.
   mode under `motabhai serve`.
 - **Images.** Image attachments expose their size, format and EXIF data,
   and `image.thumbnail(320)` makes a resized copy as part of the build.
+- **Flow blocks.** A `flow` field holds an ordered list of typed blocks,
+  each with its own model in `flowblocks/` and its own template.
+- **Translations.** `[alternatives.de]` adds a language. `index.de.md`
+  translates a page field by field, and every language is served under its
+  own prefix, with `this.alternatives` for a language switcher.
+- **Listings.** Models can paginate their children, build a page per tag,
+  write an Atom feed, and give children date-based URLs with
+  `slug_format = "{pub_date:%Y/%m}/{_id}"`. Sites with a URL get
+  `sitemap.xml`, `templates/404.html` becomes `404.html`, and
+  `_redirect_from` keeps old URLs working.
 - **Errors.** Every error names its file, line and column and shows the
   source around it, and a build reports all of them at once.
 
@@ -57,13 +68,14 @@ but not built yet, in the given phase of [`PLAN.md`](PLAN.md).
 | Templates | Jinja2 | ✅ MiniJinja, with Jinja2 syntax |
 | Models and content | INI models, `contents.lr` files | ✅ TOML models, Markdown with TOML front matter |
 | Attachments and the template query API | ✅ | ✅ |
-| Databags | ✅ INI or JSON | ✅ TOML (dotted lookups 🔜 phase 5) |
+| Databags | ✅ INI or JSON | ✅ TOML, with dotted lookups |
 | Incremental builds | ✅ | ✅ |
 | Dev server | ✅ Rebuilds on changes | ✅ Rebuilds, reloads the browser, shows build errors over the page |
-| Flow blocks | ✅ | 🔜 phase 5 |
-| Alternatives (translations) | ✅ | 🔜 phase 5 |
-| Pagination | ✅ | 🔜 phase 5 |
-| Feeds, sitemap and tag pages | Not built in; the docs show a hand-made sitemap | 🔜 phase 5 |
+| Flow blocks | ✅ | ✅ |
+| Alternatives (translations) | ✅ | ✅ Field-by-field fallback to the primary language |
+| Pagination | ✅ | ✅ |
+| Feeds, sitemap and tag pages | Not built in; the docs show a hand-made sitemap | ✅ Atom feeds, a multilingual sitemap and tag pages, all built in |
+| URL formats and redirects | ✅ `_slug` and `slug_format` | ✅ `_slug`, `slug_format` and `_redirect_from` |
 | Image thumbnails and EXIF | ✅ | ✅ Fit, crop or stretch; EXIF orientation applied |
 | CSS pipeline | Through the webpack plugin | ✅ Lightning CSS built in, fingerprinted names, Tailwind optional |
 | Browser admin UI | ✅ | 🔜 phase 6 |

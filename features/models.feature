@@ -130,8 +130,9 @@ Feature: Models
         | motabhai::model::body_with_default | models/page.toml:8:11 |
 
     Scenario Outline: The field name "<name>" is reserved for templates
-      Templates read a record's parent, children, attachments, URL path and
-      siblings as `this.<name>`, so no field can use these names.
+      Templates read a record's parent, children, attachments, URL path,
+      siblings, languages, pagination and tag pages as `this.<name>`, so no
+      field can use these names.
 
       Given the file "models/page.toml":
         """
@@ -149,6 +150,29 @@ Feature: Models
         | url_path    |
         | prev        |
         | next        |
+        | alternatives |
+        | pagination  |
+        | tag_pages   |
+
+    Scenario Outline: Settings of `[<table>]` are checked
+      Given the file "models/page.toml":
+        """
+        [<table>]
+        <setting>
+        """
+      When the site is loaded
+      Then loading fails with the error "<code>" at "models/page.toml:2:<column>"
+
+      Examples:
+        | table      | setting             | code                                | column |
+        | pagination | per_page = 0        | motabhai::model::invalid_count      | 12     |
+        | pagination | url_suffix = "a/b"  | motabhai::model::invalid_url_segment | 14     |
+        | tags       | field = "Tags"      | motabhai::model::invalid_field_name | 9      |
+        | tags       | template = ""       | motabhai::model::empty_template     | 12     |
+        | tags       | url_suffix = ".."   | motabhai::model::invalid_url_segment | 14     |
+        | feed       | limit = -1          | motabhai::model::invalid_count      | 9      |
+        | feed       | filename = "a b"    | motabhai::model::invalid_url_segment | 12     |
+        | feed       | item_date = "_date" | motabhai::model::invalid_field_name | 13     |
 
     Scenario: Child settings must name real models and fields
       Given the file "models/page.toml":

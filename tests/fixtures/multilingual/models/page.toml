@@ -1,0 +1,9 @@
+# Pages are made of flow blocks.
+
+[fields.title]
+type = "string"
+required = true
+
+[fields.content]
+type = "flow"
+blocks = ["text", "image"]

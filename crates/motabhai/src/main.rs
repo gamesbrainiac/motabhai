@@ -95,18 +95,28 @@ fn load_project(path: Option<&Path>) -> miette::Result<Project> {
 fn check(path: Option<&Path>) -> miette::Result<()> {
     let project = load_project(path)?;
     let db = Database::load(&project)?;
-    let attachments: usize = db.records().map(|r| r.attachments().len()).sum();
-    let hidden = db.records().filter(|r| r.is_hidden()).count();
+    let config = project.config();
+    // Each record once, as the primary language has it.
+    let primary = || db.records().filter(|r| r.alt() == config.primary().code);
+    let attachments: usize = primary().map(|r| r.attachments().len()).sum();
+    let hidden = primary().filter(|r| r.is_hidden()).count();
     println!(
         "ok: {} ({})",
-        project.config().project.name,
+        config.project.name,
         project.config_path().display()
     );
+    let mut summary = plural(db.models().len(), "model");
+    let blocks = db.models().block_count();
+    if blocks > 0 {
+        let _ = write!(summary, ", {}", plural(blocks, "flow block"));
+    }
+    let _ = write!(summary, ", {}", plural(primary().count(), "record"));
+    if config.is_multilingual() {
+        let _ = write!(summary, " in {} languages", config.alternatives.len());
+    }
     println!(
-        "{}, {} ({hidden} hidden), {}",
-        plural(db.models().len(), "model"),
-        plural(db.len(), "record"),
-        plural(attachments, "attachment"),
+        "{summary} ({hidden} hidden), {}",
+        plural(attachments, "attachment")
     );
     Ok(())
 }
@@ -120,7 +130,7 @@ fn build(path: Option<&Path>, output: Option<&Path>) -> miette::Result<()> {
 }
 
 /// `built 6 pages, 1 attachment and 1 asset into public (2 rebuilt)`, with
-/// thumbnails too if there are any.
+/// redirects and thumbnails too if there are any.
 fn summary(build: &motabhai_build::Build, output: &Path) -> String {
     let counts = build.counts();
     let mut changes = format!("{} rebuilt", build.rebuilt().count());
@@ -131,6 +141,9 @@ fn summary(build: &motabhai_build::Build, output: &Path) -> String {
         plural(counts.pages, "page"),
         plural(counts.attachments, "attachment"),
     ];
+    if counts.redirects > 0 {
+        kinds.push(plural(counts.redirects, "redirect"));
+    }
     if counts.thumbnails > 0 {
         kinds.push(plural(counts.thumbnails, "thumbnail"));
     }

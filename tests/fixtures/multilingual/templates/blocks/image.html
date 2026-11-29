@@ -1,0 +1,3 @@
+{%- set image = record.attachments|selectattr("id", "eq", this.image)|first %}
+<figure><img src="{{ image|url }}" width="{{ image.width }}" height="{{ image.height }}" alt="{{ this.caption or '' }}">
+{%- if this.caption %}<figcaption>{{ this.caption }}</figcaption>{% endif %}</figure>

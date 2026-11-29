@@ -1,0 +1,10 @@
+[block]
+label = "Image"
+
+[fields.image]
+type = "string"
+label = "Attachment"
+required = true
+
+[fields.caption]
+type = "string"

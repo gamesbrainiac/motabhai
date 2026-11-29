@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="de">
+<title>Blog</title>
+<id>https://example.org/de/blog/</id>
+<link rel="alternate" href="https://example.org/de/blog/"/>
+<link rel="self" href="https://example.org/de/blog/feed.xml"/>
+<updated>2026-11-20T00:00:00Z</updated>
+<author><name>Multilingual Fixture</name></author>
+<entry>
+<title>Third</title>
+<id>https://example.org/de/blog/2026/third/</id>
+<link rel="alternate" href="https://example.org/de/blog/2026/third/"/>
+<updated>2026-11-20T00:00:00Z</updated>
+<content type="html">&lt;p&gt;The latest news.&lt;/p&gt;</content>
+</entry>
+<entry>
+<title>Second</title>
+<id>https://example.org/de/blog/2026/second/</id>
+<link rel="alternate" href="https://example.org/de/blog/2026/second/"/>
+<updated>2026-11-01T00:00:00Z</updated>
+<content type="html">&lt;p&gt;More about Rust.&lt;/p&gt;</content>
+</entry>
+<entry>
+<title>Hallo</title>
+<id>https://example.org/de/blog/2026/hello/</id>
+<link rel="alternate" href="https://example.org/de/blog/2026/hello/"/>
+<updated>2026-10-01T00:00:00Z</updated>
+<content type="html">&lt;p&gt;Der erste Beitrag. Lies &lt;a href=&quot;https://example.org/de/ueber-uns/&quot;&gt;über uns&lt;/a&gt;.&lt;/p&gt;</content>
+</entry>
+</feed>

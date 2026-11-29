@@ -29,6 +29,54 @@ pub struct Config {
     pub css: CssConfig,
     /// The `[tailwind]` table, if the site uses Tailwind CSS.
     pub tailwind: Option<TailwindConfig>,
+    /// Every language the content is written in: the primary language
+    /// (`project.language`) first, then each table of `[alternatives]` in
+    /// file order. A site with no `[alternatives]` has just the primary.
+    pub alternatives: Vec<Alternative>,
+    /// Whether to build `sitemap.xml`. It is built only for a site with a
+    /// `project.url`, since a sitemap lists absolute URLs.
+    pub sitemap: bool,
+}
+
+impl Config {
+    /// The primary alternative: the language of `index.md` files.
+    ///
+    /// # Panics
+    ///
+    /// Never: a loaded config always has its primary language.
+    #[must_use]
+    pub fn primary(&self) -> &Alternative {
+        &self.alternatives[0]
+    }
+
+    /// Looks an alternative up by its language code.
+    #[must_use]
+    pub fn alternative(&self, code: &str) -> Option<&Alternative> {
+        self.alternatives.iter().find(|a| a.code == code)
+    }
+
+    /// Whether the site has more than one language.
+    #[must_use]
+    pub fn is_multilingual(&self) -> bool {
+        self.alternatives.len() > 1
+    }
+}
+
+/// One language of the site, from `[alternatives.<code>]`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Alternative {
+    /// The language tag, such as `de` or `pt-BR`.
+    pub code: String,
+    /// The name to show for the language, such as `Deutsch`. Defaults to
+    /// the code.
+    pub name: String,
+    /// The URL path every page in this language is served under, starting
+    /// and ending with `/`. Defaults to `/` for the primary language and
+    /// `/<code>/` for the others.
+    pub url_prefix: String,
+    /// Whether this is the primary language.
+    pub primary: bool,
 }
 
 /// The `[css]` table of `motabhai.toml`.
@@ -105,6 +153,22 @@ struct RawConfig {
     project: RawProject,
     css: Option<RawCss>,
     tailwind: Option<RawTailwind>,
+    #[serde(default)]
+    alternatives: crate::de::Entries<RawAlternative>,
+    sitemap: Option<RawSitemap>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawAlternative {
+    name: Option<String>,
+    url_prefix: Option<Spanned<String>>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawSitemap {
+    enabled: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -204,6 +268,7 @@ fn validate(file: &SourceFile, raw: RawConfig) -> Result<Config> {
     let tailwind = raw
         .tailwind
         .map(|tailwind| validate_tailwind(file, tailwind, &mut errors));
+    let alternatives = validate_alternatives(file, &language, raw.alternatives, &mut errors);
 
     Error::from_many(errors)?;
     Ok(Config {
@@ -214,7 +279,119 @@ fn validate(file: &SourceFile, raw: RawConfig) -> Result<Config> {
         },
         css,
         tailwind,
+        alternatives,
+        sitemap: raw.sitemap.and_then(|s| s.enabled).unwrap_or(true),
     })
+}
+
+/// The primary language first, then the others in file order.
+fn validate_alternatives(
+    file: &SourceFile,
+    primary: &str,
+    raw: crate::de::Entries<RawAlternative>,
+    errors: &mut Vec<Error>,
+) -> Vec<Alternative> {
+    let mut all = vec![Alternative {
+        code: primary.to_owned(),
+        name: primary.to_owned(),
+        url_prefix: "/".to_owned(),
+        primary: true,
+    }];
+    // Where each alternative's prefix was set, or its name if by default.
+    let mut spans = vec![None];
+    for (code, table) in raw.0 {
+        let code_span = code.span();
+        let code = code.into_inner();
+        let table = table.into_inner();
+        if !is_language_tag(&code) {
+            errors.push(
+                file.error(
+                    "motabhai::config::invalid_language",
+                    Some(code_span),
+                    format!("`alternatives.{code}` is not named after a language tag"),
+                )
+                .with_label("expected a tag like `de` or `pt-BR`")
+                .into(),
+            );
+            continue;
+        }
+        let is_primary = code == primary;
+        let (url_prefix, span) = match table.url_prefix {
+            None if is_primary => ("/".to_owned(), code_span),
+            None => (format!("/{code}/"), code_span),
+            Some(prefix) => {
+                if let Err(problem) = check_url_prefix(prefix.get_ref()) {
+                    errors.push(
+                        file.error(
+                            "motabhai::config::invalid_url_prefix",
+                            Some(prefix.span()),
+                            format!("{:?} is not a URL prefix", prefix.get_ref()),
+                        )
+                        .with_label(problem)
+                        .with_help(
+                            "a URL prefix starts and ends with `/`, as in `/de/`, or is just `/`",
+                        )
+                        .into(),
+                    );
+                }
+                let span = prefix.span();
+                (prefix.into_inner(), span)
+            }
+        };
+        let alternative = Alternative {
+            name: table.name.unwrap_or_else(|| code.clone()),
+            code,
+            url_prefix,
+            primary: is_primary,
+        };
+        if is_primary {
+            all[0] = alternative;
+            spans[0] = Some(span);
+        } else {
+            all.push(alternative);
+            spans.push(Some(span));
+        }
+    }
+    for (i, alternative) in all.iter().enumerate() {
+        let Some(first) = all[..i]
+            .iter()
+            .position(|a| a.url_prefix == alternative.url_prefix)
+        else {
+            continue;
+        };
+        let span = spans[i].clone().or_else(|| spans[first].clone());
+        errors.push(
+            file.error(
+                "motabhai::config::duplicate_url_prefix",
+                span,
+                format!(
+                    "`{}` and `{}` would both be served under {:?}",
+                    all[first].code, alternative.code, alternative.url_prefix
+                ),
+            )
+            .with_help("give each language its own `url_prefix`")
+            .into(),
+        );
+    }
+    all
+}
+
+/// Checks a `url_prefix`: `/`, or `/`-separated segments between slashes.
+fn check_url_prefix(prefix: &str) -> std::result::Result<(), &'static str> {
+    if !prefix.starts_with('/') || !prefix.ends_with('/') {
+        return Err("it must start and end with `/`");
+    }
+    if prefix.contains(|c: char| c.is_whitespace() || matches!(c, '?' | '#' | '\\')) {
+        return Err("it must not contain whitespace, `?`, `#` or `\\`");
+    }
+    if prefix.len() > 1
+        && prefix[1..prefix.len() - 1]
+            .split('/')
+            .any(|s| s.is_empty() || s == "." || s == "..")
+    {
+        return Err("it must not contain empty, `.` or `..` segments");
+    }
+    Ok(())
 }
 
 fn validate_css(file: &SourceFile, raw: RawCss, errors: &mut Vec<Error>) -> CssConfig {

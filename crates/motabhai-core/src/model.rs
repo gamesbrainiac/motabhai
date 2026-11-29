@@ -25,7 +25,40 @@
 //! [fields.body]
 //! type = "markdown"
 //! body = true                  # receives the Markdown after the front matter
+//!
+//! [fields.content]
+//! type = "flow"
+//! blocks = ["text", "image"]   # the block models allowed; all if left out
 //! ```
+//!
+//! A model whose records list others can also have:
+//!
+//! ```toml
+//! [children]
+//! slug_format = "{pub_date:%Y/%m}/{_id}"  # the URL segments of children
+//!
+//! [pagination]
+//! per_page = 10                # page 2 is served at `<url>page/2/`
+//! url_suffix = "page"
+//!
+//! [tags]
+//! field = "tags"               # a `strings` or `checkboxes` field of the children
+//! template = "tag.html"        # a page per tag, at `<url>tag/<tag>/`
+//! url_suffix = "tag"
+//!
+//! [feed]
+//! filename = "feed.xml"        # an Atom feed of the children
+//! title = "My blog"            # defaults to the record's `title`, then the site name
+//! limit = 20
+//! item_title = "title"
+//! item_body = "body"
+//! item_date = "pub_date"
+//! ```
+//!
+//! Flow block models live in `flowblocks/<id>.toml`, with a `[block]` table
+//! (`label`, and `template`, which defaults to `blocks/<id>.html`) and
+//! `[fields.*]` tables as above, except that a block has no body field and
+//! no flow fields of its own.
 //!
 //! Fields keep the order they are declared in. Parsing follows the same
 //! two-step pattern as `config.rs`.
@@ -44,14 +77,18 @@ use crate::query::OrderKey;
 /// The directory holding model files, relative to the project root.
 pub const MODELS_DIR: &str = "models";
 
+/// The directory holding flow block models, relative to the project root.
+pub const FLOWBLOCKS_DIR: &str = "flowblocks";
+
 /// The model used for records that neither set `_model` nor have a parent
 /// whose model names a default child model.
 pub const DEFAULT_MODEL: &str = "page";
 
 /// System fields that can be used in `order_by` and filters.
-pub const SYSTEM_FIELDS: [&str; 7] = [
+pub const SYSTEM_FIELDS: [&str; 8] = [
     "_id",
     "_path",
+    "_alt",
     "_model",
     "_template",
     "_slug",
@@ -61,13 +98,16 @@ pub const SYSTEM_FIELDS: [&str; 7] = [
 
 /// Names templates use for record properties (`this.parent`,
 /// `this.children`, ...), which fields therefore cannot use.
-pub const RESERVED_FIELDS: [&str; 6] = [
+pub const RESERVED_FIELDS: [&str; 9] = [
     "parent",
     "children",
     "attachments",
     "url_path",
     "prev",
     "next",
+    "alternatives",
+    "pagination",
+    "tag_pages",
 ];
 
 /// A validated model.
@@ -87,8 +127,145 @@ pub struct Model {
     pub children: ChildConfig,
     /// Whether records with this model may have attachments.
     pub attachments: AttachmentConfig,
+    /// How the children are split into pages, if they are.
+    pub pagination: Option<PaginationConfig>,
+    /// The tag pages built from the children's tags, if any.
+    pub tags: Option<TagsConfig>,
+    /// The Atom feed of the children, if any.
+    pub feed: Option<FeedConfig>,
     /// The model file.
     pub source: PathBuf,
+}
+
+/// The `[pagination]` table of a model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct PaginationConfig {
+    /// How many children each page lists.
+    pub per_page: usize,
+    /// The URL segment before the page number: page 2 of `/blog/` is
+    /// `/blog/<url_suffix>/2/`.
+    pub url_suffix: String,
+}
+
+/// The `[tags]` table of a model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct TagsConfig {
+    /// The children's field holding their tags.
+    pub field: String,
+    /// The template of each tag page.
+    pub template: String,
+    /// The URL segment before the tag: `/blog/<url_suffix>/rust/`.
+    pub url_suffix: String,
+}
+
+/// The `[feed]` table of a model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct FeedConfig {
+    /// The feed's file name, beside the record's page.
+    pub filename: String,
+    /// The feed title. `None` uses the record's `title` field, or failing
+    /// that the site name.
+    pub title: Option<String>,
+    /// The most entries the feed holds.
+    pub limit: usize,
+    /// The children's field holding each entry's title.
+    pub item_title: String,
+    /// The children's field holding each entry's content.
+    pub item_body: String,
+    /// The children's `date` or `datetime` field giving each entry's date.
+    /// Children without one are left out of the feed.
+    pub item_date: String,
+    /// Where the `[feed]` table is in the model file, for errors about it.
+    pub(crate) span: std::ops::Range<usize>,
+}
+
+/// A flow block model: `flowblocks/<id>.toml`.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct BlockModel {
+    /// The file stem, such as `image`.
+    pub id: String,
+    /// The display name.
+    pub label: String,
+    /// The template a block of this kind renders with.
+    pub template: String,
+    /// The declared fields, in file order.
+    pub fields: Vec<Field>,
+    /// The block model file.
+    pub source: PathBuf,
+}
+
+impl BlockModel {
+    /// Looks a field up by name.
+    #[must_use]
+    pub fn field(&self, name: &str) -> Option<&Field> {
+        self.fields.iter().find(|f| f.name == name)
+    }
+}
+
+/// A `slug_format` from a model's `[children]` table, such as
+/// `{pub_date:%Y/%m}/{_id}`: text, and fields of the child in braces,
+/// optionally with a `strftime` format for dates.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct SlugFormat {
+    /// The format as written.
+    pub text: String,
+    pub(crate) parts: Vec<SlugPart>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum SlugPart {
+    Text(String),
+    Field {
+        name: String,
+        format: Option<String>,
+    },
+}
+
+impl SlugFormat {
+    fn parse(text: &str) -> Result<Self, &'static str> {
+        let mut parts = Vec::new();
+        let mut rest = text;
+        while let Some(open) = rest.find('{') {
+            if open > 0 {
+                parts.push(SlugPart::Text(rest[..open].to_owned()));
+            }
+            let close = rest[open..]
+                .find('}')
+                .ok_or("a `{` is never closed by `}`")?
+                + open;
+            let inner = &rest[open + 1..close];
+            let (name, format) = match inner.split_once(':') {
+                Some((name, format)) => (name, Some(format.to_owned())),
+                None => (inner, None),
+            };
+            if !(is_field_name(name) || SYSTEM_FIELDS.contains(&name)) {
+                return Err("put a field name, such as `{title}` or `{_id}`, between braces");
+            }
+            parts.push(SlugPart::Field {
+                name: name.to_owned(),
+                format,
+            });
+            rest = &rest[close + 1..];
+        }
+        if rest.contains('}') {
+            return Err("a `}` has no `{` before it");
+        }
+        if !rest.is_empty() {
+            parts.push(SlugPart::Text(rest.to_owned()));
+        }
+        if !parts.iter().any(|p| matches!(p, SlugPart::Field { .. })) {
+            return Err("a slug format needs at least one field, such as `{_id}`");
+        }
+        Ok(Self {
+            text: text.to_owned(),
+            parts,
+        })
+    }
 }
 
 impl Model {
@@ -119,6 +296,9 @@ pub struct ChildConfig {
     pub order_by: Vec<OrderKey>,
     /// Whether children are hidden unless they set `_hidden = false`.
     pub hidden: bool,
+    /// How children that do not set `_slug` get their URL segment(s).
+    /// `None` uses their `_id`.
+    pub slug_format: Option<SlugFormat>,
 }
 
 impl Default for ChildConfig {
@@ -129,6 +309,7 @@ impl Default for ChildConfig {
             allowed_models: None,
             order_by: Vec::new(),
             hidden: false,
+            slug_format: None,
         }
     }
 }
@@ -150,29 +331,73 @@ impl Default for AttachmentConfig {
 /// All models of a project.
 #[derive(Debug, Clone, Default)]
 pub struct Models {
-    models: BTreeMap<String, Model>,
+    by_id: BTreeMap<String, Model>,
     /// Models whose file exists but failed to load. Content using them is not
     /// validated, so a broken model does not cause a cascade of errors.
     broken: BTreeSet<String>,
+    blocks: BTreeMap<String, BlockModel>,
+    broken_blocks: BTreeSet<String>,
 }
 
 impl Models {
     /// Loads every `*.toml` file in `dir`, collecting all errors. A missing
-    /// directory means no models.
+    /// directory means no models. No flow block models are loaded.
     #[must_use]
     pub fn load(dir: &Path) -> (Self, Vec<Error>) {
         let mut models = Self::default();
         let mut errors = Vec::new();
+        models.load_models(dir, &mut errors);
+        (models, errors)
+    }
+
+    /// Loads the flow block models in `flowblocks/`, then the models in
+    /// `models/`, of the project at `root`.
+    #[must_use]
+    pub fn load_project(root: &Path) -> (Self, Vec<Error>) {
+        let mut models = Self::default();
+        let mut errors = Vec::new();
+        models.load_blocks(&root.join(FLOWBLOCKS_DIR), &mut errors);
+        models.load_models(&root.join(MODELS_DIR), &mut errors);
+        (models, errors)
+    }
+
+    fn load_blocks(&mut self, dir: &Path, errors: &mut Vec<Error>) {
         let files = match model_files(dir) {
             Ok(files) => files,
-            Err(e) => return (models, vec![e]),
+            Err(e) => return errors.push(e),
+        };
+        for (id, path) in files {
+            match SourceFile::read(&path).and_then(|file| parse_block(&file, &id)) {
+                Ok(block) => {
+                    self.blocks.insert(id, block);
+                }
+                Err(e) => {
+                    errors.push(e);
+                    self.broken_blocks.insert(id);
+                }
+            }
+        }
+    }
+
+    fn load_models(&mut self, dir: &Path, errors: &mut Vec<Error>) {
+        let files = match model_files(dir) {
+            Ok(files) => files,
+            Err(e) => return errors.push(e),
         };
         let ids: BTreeSet<String> = files.iter().map(|(id, _)| id.clone()).collect();
+        let block_ids: BTreeSet<String> = self
+            .blocks
+            .keys()
+            .chain(&self.broken_blocks)
+            .cloned()
+            .collect();
+        let models = self;
         for (id, path) in files {
-            let result = SourceFile::read(&path).and_then(|file| parse(&file, &id, &ids));
+            let result =
+                SourceFile::read(&path).and_then(|file| parse(&file, &id, &ids, &block_ids));
             match result {
                 Ok(model) => {
-                    models.models.insert(id, model);
+                    models.by_id.insert(id, model);
                 }
                 Err(e) => {
                     errors.push(e);
@@ -180,13 +405,45 @@ impl Models {
                 }
             }
         }
-        (models, errors)
+    }
+
+    /// Looks a flow block model up by id.
+    #[must_use]
+    pub fn block(&self, id: &str) -> Option<&BlockModel> {
+        self.blocks.get(id)
+    }
+
+    /// Whether a flow block model with this id exists but failed to load.
+    #[must_use]
+    pub fn is_broken_block(&self, id: &str) -> bool {
+        self.broken_blocks.contains(id)
+    }
+
+    /// The number of loaded flow block models.
+    #[must_use]
+    pub fn block_count(&self) -> usize {
+        self.blocks.len()
+    }
+
+    /// Every loaded model, by id.
+    pub fn iter(&self) -> impl Iterator<Item = &Model> {
+        self.by_id.values()
+    }
+
+    /// Ids of every flow block model, for help text.
+    pub(crate) fn block_list(&self) -> String {
+        let ids: Vec<String> = self.blocks.keys().map(|id| format!("`{id}`")).collect();
+        if ids.is_empty() {
+            "none".to_owned()
+        } else {
+            ids.join(", ")
+        }
     }
 
     /// Looks a model up by id.
     #[must_use]
     pub fn get(&self, id: &str) -> Option<&Model> {
-        self.models.get(id)
+        self.by_id.get(id)
     }
 
     /// Whether a model file with this id exists but failed to load.
@@ -198,18 +455,18 @@ impl Models {
     /// The number of loaded models.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.models.len()
+        self.by_id.len()
     }
 
     /// Whether no models loaded.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.models.is_empty()
+        self.by_id.is_empty()
     }
 
     /// Ids of every loaded model, for "did you mean" help text.
     pub(crate) fn id_list(&self) -> String {
-        let ids: Vec<String> = self.models.keys().map(|id| format!("`{id}`")).collect();
+        let ids: Vec<String> = self.by_id.keys().map(|id| format!("`{id}`")).collect();
         if ids.is_empty() {
             "none".to_owned()
         } else {
@@ -250,6 +507,43 @@ struct RawModel {
     model: Option<RawModelTable>,
     children: Option<RawChildren>,
     attachments: Option<RawAttachments>,
+    pagination: Option<RawPagination>,
+    tags: Option<RawTags>,
+    feed: Option<Spanned<RawFeed>>,
+    #[serde(default)]
+    fields: Entries<RawField>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawPagination {
+    per_page: Option<Spanned<i64>>,
+    url_suffix: Option<Spanned<String>>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawTags {
+    field: Option<Spanned<String>>,
+    template: Option<Spanned<String>>,
+    url_suffix: Option<Spanned<String>>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawFeed {
+    filename: Option<Spanned<String>>,
+    title: Option<String>,
+    limit: Option<Spanned<i64>>,
+    item_title: Option<Spanned<String>>,
+    item_body: Option<Spanned<String>>,
+    item_date: Option<Spanned<String>>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawBlockFile {
+    block: Option<RawModelTable>,
     #[serde(default)]
     fields: Entries<RawField>,
 }
@@ -269,6 +563,7 @@ struct RawChildren {
     allowed_models: Option<Vec<Spanned<String>>>,
     order_by: Option<Vec<Spanned<String>>>,
     hidden: Option<bool>,
+    slug_format: Option<Spanned<String>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -288,11 +583,18 @@ struct RawField {
     default: Option<Spanned<toml::Value>>,
     body: Option<Spanned<bool>>,
     choices: Option<Spanned<Vec<String>>>,
+    blocks: Option<Spanned<Vec<Spanned<String>>>>,
 }
 
-/// Parses one model file. `ids` holds every model id in the project, so
-/// references to other models can be checked.
-pub(crate) fn parse(file: &SourceFile, id: &str, ids: &BTreeSet<String>) -> Result<Model, Error> {
+/// Parses one model file. `ids` holds every model id in the project, and
+/// `block_ids` every flow block model id, so references to them can be
+/// checked.
+pub(crate) fn parse(
+    file: &SourceFile,
+    id: &str,
+    ids: &BTreeSet<String>,
+    block_ids: &BTreeSet<String>,
+) -> Result<Model, Error> {
     let mut errors = Vec::new();
     if !is_model_id(id) {
         errors.push(
@@ -331,10 +633,15 @@ pub(crate) fn parse(file: &SourceFile, id: &str, ids: &BTreeSet<String>) -> Resu
         None => format!("{id}.html"),
     };
 
-    let fields = validate_fields(file, raw.fields, &mut errors);
+    let fields = validate_fields(file, raw.fields, Owner::Model(block_ids), &mut errors);
     let children = raw
         .children
         .map_or_default(|c| validate_children(file, c, ids, &mut errors));
+    let pagination = raw
+        .pagination
+        .map(|p| validate_pagination(file, p, &mut errors));
+    let tags = raw.tags.map(|t| validate_tags(file, t, &mut errors));
+    let feed = raw.feed.map(|f| validate_feed(file, f, &mut errors));
 
     Error::from_many(errors)?;
     Ok(Model {
@@ -346,13 +653,210 @@ pub(crate) fn parse(file: &SourceFile, id: &str, ids: &BTreeSet<String>) -> Resu
         attachments: AttachmentConfig {
             enabled: raw.attachments.and_then(|a| a.enabled).unwrap_or(true),
         },
+        pagination,
+        tags,
+        feed,
         source: file.path().to_path_buf(),
     })
+}
+
+/// Parses one flow block model file.
+fn parse_block(file: &SourceFile, id: &str) -> Result<BlockModel, Error> {
+    let mut errors = Vec::new();
+    if !is_model_id(id) {
+        errors.push(
+            file.error(
+                "motabhai::flowblock::invalid_id",
+                None,
+                format!(
+                    "flow block file name {id:?} is not a valid block id ({})",
+                    file.path().display()
+                ),
+            )
+            .with_help("use lowercase letters, digits, `-` and `_`, as in `image.toml`")
+            .into(),
+        );
+    }
+    let raw: RawBlockFile =
+        toml::from_str(file.text()).map_err(|e| Error::from(file.toml_error(&e, 0)))?;
+    let table = raw.block.unwrap_or(RawModelTable {
+        label: None,
+        template: None,
+    });
+    let template = match table.template {
+        Some(t) if t.get_ref().trim().is_empty() => {
+            errors.push(
+                file.error(
+                    "motabhai::model::empty_template",
+                    Some(t.span()),
+                    "`block.template` must not be empty",
+                )
+                .into(),
+            );
+            String::new()
+        }
+        Some(t) => t.into_inner(),
+        None => format!("blocks/{id}.html"),
+    };
+    let fields = validate_fields(file, raw.fields, Owner::Block, &mut errors);
+    Error::from_many(errors)?;
+    Ok(BlockModel {
+        id: id.to_owned(),
+        label: table.label.unwrap_or_else(|| humanize(id)),
+        template,
+        fields,
+        source: file.path().to_path_buf(),
+    })
+}
+
+/// What a list of fields belongs to.
+#[derive(Clone, Copy)]
+enum Owner<'a> {
+    /// A model, which may use these flow block models.
+    Model(&'a BTreeSet<String>),
+    /// A flow block model.
+    Block,
+}
+
+/// Checks a URL segment set in a model, such as `url_suffix`.
+fn check_segment(
+    file: &SourceFile,
+    value: Option<Spanned<String>>,
+    default: &str,
+    key: &str,
+    errors: &mut Vec<Error>,
+) -> String {
+    let Some(value) = value else {
+        return default.to_owned();
+    };
+    let text = value.get_ref();
+    let bad = text.is_empty()
+        || text == "."
+        || text == ".."
+        || text.contains(|c: char| c.is_whitespace() || matches!(c, '/' | '\\' | '?' | '#'));
+    if bad {
+        errors.push(
+            file.error(
+                "motabhai::model::invalid_url_segment",
+                Some(value.span()),
+                format!("`{key}` must be one URL segment, not {text:?}"),
+            )
+            .with_help("use a word such as `page`, with no `/`, whitespace, `?` or `#`")
+            .into(),
+        );
+    }
+    value.into_inner()
+}
+
+/// Checks a field name set in a model table, such as `tags.field`.
+fn check_field_name(
+    file: &SourceFile,
+    value: Option<Spanned<String>>,
+    default: &str,
+    key: &str,
+    errors: &mut Vec<Error>,
+) -> String {
+    let Some(value) = value else {
+        return default.to_owned();
+    };
+    if !is_field_name(value.get_ref()) {
+        errors.push(
+            file.error(
+                "motabhai::model::invalid_field_name",
+                Some(value.span()),
+                format!("`{key}` must name a field, not {:?}", value.get_ref()),
+            )
+            .into(),
+        );
+    }
+    value.into_inner()
+}
+
+/// Checks a count set in a model table, which must be 1 or more.
+fn check_count(
+    file: &SourceFile,
+    value: Option<Spanned<i64>>,
+    default: usize,
+    key: &str,
+    errors: &mut Vec<Error>,
+) -> usize {
+    let Some(value) = value else {
+        return default;
+    };
+    match usize::try_from(*value.get_ref()) {
+        Ok(n) if n > 0 => n,
+        _ => {
+            errors.push(
+                file.error(
+                    "motabhai::model::invalid_count",
+                    Some(value.span()),
+                    format!("`{key}` must be 1 or more"),
+                )
+                .into(),
+            );
+            default
+        }
+    }
+}
+
+fn validate_pagination(
+    file: &SourceFile,
+    raw: RawPagination,
+    errors: &mut Vec<Error>,
+) -> PaginationConfig {
+    PaginationConfig {
+        per_page: check_count(file, raw.per_page, 10, "pagination.per_page", errors),
+        url_suffix: check_segment(
+            file,
+            raw.url_suffix,
+            "page",
+            "pagination.url_suffix",
+            errors,
+        ),
+    }
+}
+
+fn validate_tags(file: &SourceFile, raw: RawTags, errors: &mut Vec<Error>) -> TagsConfig {
+    let template = match raw.template {
+        Some(t) if t.get_ref().trim().is_empty() => {
+            errors.push(
+                file.error(
+                    "motabhai::model::empty_template",
+                    Some(t.span()),
+                    "`tags.template` must not be empty",
+                )
+                .into(),
+            );
+            String::new()
+        }
+        Some(t) => t.into_inner(),
+        None => "tag.html".to_owned(),
+    };
+    TagsConfig {
+        field: check_field_name(file, raw.field, "tags", "tags.field", errors),
+        template,
+        url_suffix: check_segment(file, raw.url_suffix, "tag", "tags.url_suffix", errors),
+    }
+}
+
+fn validate_feed(file: &SourceFile, raw: Spanned<RawFeed>, errors: &mut Vec<Error>) -> FeedConfig {
+    let span = raw.span();
+    let raw = raw.into_inner();
+    FeedConfig {
+        filename: check_segment(file, raw.filename, "feed.xml", "feed.filename", errors),
+        title: raw.title,
+        limit: check_count(file, raw.limit, 20, "feed.limit", errors),
+        item_title: check_field_name(file, raw.item_title, "title", "feed.item_title", errors),
+        item_body: check_field_name(file, raw.item_body, "body", "feed.item_body", errors),
+        item_date: check_field_name(file, raw.item_date, "pub_date", "feed.item_date", errors),
+        span,
+    }
 }
 
 fn validate_fields(
     file: &SourceFile,
     raw: Entries<RawField>,
+    owner: Owner<'_>,
     errors: &mut Vec<Error>,
 ) -> Vec<Field> {
     let mut fields = Vec::new();
@@ -372,7 +876,7 @@ fn validate_fields(
                 .into(),
             );
         }
-        if RESERVED_FIELDS.contains(&name.as_str()) {
+        if matches!(owner, Owner::Model(_)) && RESERVED_FIELDS.contains(&name.as_str()) {
             errors.push(
                 file.error(
                     "motabhai::model::reserved_field_name",
@@ -386,7 +890,7 @@ fn validate_fields(
                 .into(),
             );
         }
-        if let Some(field) = validate_field(file, name, raw, errors) {
+        if let Some(field) = validate_field(file, name, raw, owner, errors) {
             if field.body {
                 if let Some(first) = &body_span {
                     errors.push(
@@ -416,6 +920,7 @@ fn validate_field(
     file: &SourceFile,
     name: String,
     raw: RawField,
+    owner: Owner<'_>,
     errors: &mut Vec<Error>,
 ) -> Option<Field> {
     let Some(ty) = FieldType::from_name(raw.ty.get_ref()) else {
@@ -438,21 +943,24 @@ fn validate_field(
     };
 
     let body = raw.body.as_ref().is_some_and(|b| *b.get_ref());
-    if let Some(b) = raw.body.as_ref().filter(|_| body && !ty.can_be_body()) {
-        push(
-            file.error(
-                "motabhai::model::invalid_body_type",
-                Some(b.span()),
-                format!("a `{ty}` field cannot be the body"),
-            )
-            .with_help("the body field must have type `markdown`, `text` or `html`"),
-        );
+    for error in check_body(file, ty, &raw, owner) {
+        push(error);
     }
 
     let choices = match validate_choices(file, ty, raw.choices, &raw.ty) {
         Ok(choices) => choices,
         Err(error) => {
             push(*error);
+            Vec::new()
+        }
+    };
+
+    let blocks = match validate_blocks(file, ty, raw.blocks, owner) {
+        Ok(blocks) => blocks,
+        Err(errors) => {
+            for error in errors {
+                push(error);
+            }
             Vec::new()
         }
     };
@@ -467,6 +975,7 @@ fn validate_field(
         default: None,
         body,
         choices,
+        blocks,
     };
 
     if let Some(default) = raw.default {
@@ -500,6 +1009,100 @@ fn validate_field(
         }
     }
     ok.then_some(field)
+}
+
+/// Checks where a field may be the body, and that a block's fields are
+/// neither flows nor the body.
+fn check_body(
+    file: &SourceFile,
+    ty: FieldType,
+    raw: &RawField,
+    owner: Owner<'_>,
+) -> Vec<SourceDiagnostic> {
+    let mut errors = Vec::new();
+    let in_block = matches!(owner, Owner::Block);
+    if ty == FieldType::Flow && in_block {
+        errors.push(
+            file.error(
+                "motabhai::flowblock::nested_flow",
+                Some(raw.ty.span()),
+                "a flow block cannot have a flow field",
+            )
+            .with_help(
+                "flow blocks hold plain fields; put the blocks in the record's flow field instead",
+            ),
+        );
+    }
+    let Some(body) = raw.body.as_ref().filter(|b| *b.get_ref()) else {
+        return errors;
+    };
+    if in_block {
+        errors.push(
+            file.error(
+                "motabhai::flowblock::body_field",
+                Some(body.span()),
+                "a flow block has no body field",
+            )
+            .with_help("remove `body = true`; a block's fields are all set in its table"),
+        );
+    } else if !ty.can_be_body() {
+        errors.push(
+            file.error(
+                "motabhai::model::invalid_body_type",
+                Some(body.span()),
+                format!("a `{ty}` field cannot be the body"),
+            )
+            .with_help("the body field must have type `markdown`, `text` or `html`"),
+        );
+    }
+    errors
+}
+
+/// Checks a field's `blocks` against its type and the block models.
+fn validate_blocks(
+    file: &SourceFile,
+    ty: FieldType,
+    blocks: Option<Spanned<Vec<Spanned<String>>>>,
+    owner: Owner<'_>,
+) -> Result<Vec<String>, Vec<SourceDiagnostic>> {
+    let Some(list) = blocks else {
+        return Ok(Vec::new());
+    };
+    if ty != FieldType::Flow {
+        return Err(vec![
+            file.error(
+                "motabhai::model::unexpected_blocks",
+                Some(list.span()),
+                format!("a `{ty}` field does not take `blocks`"),
+            )
+            .with_help("only `flow` fields have blocks"),
+        ]);
+    }
+    let Owner::Model(block_ids) = owner else {
+        // A flow field in a block is reported on its own.
+        return Ok(Vec::new());
+    };
+    let list = list.into_inner();
+    let errors: Vec<SourceDiagnostic> = list
+        .iter()
+        .filter(|block| !block_ids.contains(block.get_ref()))
+        .map(|block| {
+            file.error(
+                "motabhai::model::unknown_block",
+                Some(block.span()),
+                format!("there is no flow block model {:?}", block.get_ref()),
+            )
+            .with_help(format!(
+                "flow block models are files in `{FLOWBLOCKS_DIR}/`, such as `{FLOWBLOCKS_DIR}/{}.toml`",
+                block.get_ref()
+            ))
+        })
+        .collect();
+    if errors.is_empty() {
+        Ok(list.into_iter().map(Spanned::into_inner).collect())
+    } else {
+        Err(errors)
+    }
 }
 
 /// Checks a field's `choices` against its type.
@@ -582,6 +1185,27 @@ fn validate_children(
         );
     }
 
+    let slug_format =
+        raw.slug_format
+            .and_then(|format| match SlugFormat::parse(format.get_ref()) {
+                Ok(parsed) => Some(parsed),
+                Err(problem) => {
+                    errors.push(
+                        file.error(
+                            "motabhai::model::invalid_slug_format",
+                            Some(format.span()),
+                            format!("{:?} is not a slug format", format.get_ref()),
+                        )
+                        .with_label(problem)
+                        .with_help(
+                            "write text and fields in braces, such as `{pub_date:%Y/%m}/{_id}`",
+                        )
+                        .into(),
+                    );
+                    None
+                }
+            });
+
     let mut order_by = Vec::new();
     for key in raw.order_by.unwrap_or_default() {
         let parsed = OrderKey::parse(key.get_ref());
@@ -608,6 +1232,7 @@ fn validate_children(
             .map(|v| v.into_iter().map(Spanned::into_inner).collect()),
         order_by,
         hidden: raw.hidden.unwrap_or(false),
+        slug_format,
     }
 }
 
@@ -630,7 +1255,12 @@ mod tests {
     }
 
     fn parse_model(text: &str) -> Result<Model, Error> {
-        parse(&SourceFile::new("models/m.toml", text), "m", &ids())
+        parse(
+            &SourceFile::new("models/m.toml", text),
+            "m",
+            &ids(),
+            &BTreeSet::new(),
+        )
     }
 
     fn errors(text: &str) -> Vec<(&'static str, usize, usize)> {
@@ -791,7 +1421,13 @@ order_by = ["-Title"]
             errors("[fields.a]\ntype = \"string\"\nrequird = true\n"),
             vec![("motabhai::toml", 3, 1)]
         );
-        let err = parse(&SourceFile::new("models/Bad.toml", ""), "Bad", &ids()).unwrap_err();
+        let err = parse(
+            &SourceFile::new("models/Bad.toml", ""),
+            "Bad",
+            &ids(),
+            &BTreeSet::new(),
+        )
+        .unwrap_err();
         assert_eq!(
             err.as_source().unwrap().code_str(),
             "motabhai::model::invalid_id"

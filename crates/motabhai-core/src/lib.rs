@@ -19,10 +19,14 @@ mod record;
 /// so other crates use the same version.
 pub use jiff;
 
-pub use config::{CONFIG_FILE, Config, CssConfig, ProjectConfig, TailwindConfig};
-pub use db::{Attachment, Database, Record, Resolved};
+pub use config::{Alternative, CONFIG_FILE, Config, CssConfig, ProjectConfig, TailwindConfig};
+pub use db::{
+    Attachment, Database, Record, Resolved, attachment_key, record_key, split_attachment_key,
+    split_key,
+};
 pub use error::{Error, Result, SourceDiagnostic, SourceFile};
-pub use field::{Field, FieldType, Value};
-pub use model::{Model, Models};
+pub use field::{Block, Field, FieldType, Value};
+pub use model::{BlockModel, Model, Models};
 pub use project::Project;
 pub use query::{Filter, OrderKey, Query};
+pub use record::slugify;

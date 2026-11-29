@@ -1,0 +1,13 @@
+# A multilingual site with flow blocks, pagination, tag pages and a feed:
+# the exit check of phase 5 (see tests/fixtures/README.md).
+
+[project]
+name = "Multilingual Fixture"
+url = "https://example.org/"
+language = "en"
+
+[alternatives.en]
+name = "English"
+
+[alternatives.de]
+name = "Deutsch"

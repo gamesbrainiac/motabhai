@@ -42,11 +42,14 @@ pub enum FieldType {
     Checkboxes,
     /// A list of strings, such as tags.
     Strings,
+    /// An ordered list of flow blocks, each with its own block model and
+    /// template.
+    Flow,
 }
 
 impl FieldType {
     /// Every field type with the name used for it in model files.
-    pub const ALL: [(&'static str, Self); 13] = [
+    pub const ALL: [(&'static str, Self); 14] = [
         ("string", Self::String),
         ("text", Self::Text),
         ("markdown", Self::Markdown),
@@ -60,6 +63,7 @@ impl FieldType {
         ("select", Self::Select),
         ("checkboxes", Self::Checkboxes),
         ("strings", Self::Strings),
+        ("flow", Self::Flow),
     ];
 
     /// Looks a type up by its name in model files.
@@ -117,6 +121,8 @@ pub struct Field {
     pub body: bool,
     /// The allowed values of a `select` or `checkboxes` field, in order.
     pub choices: Vec<String>,
+    /// The block models a `flow` field allows. Empty means every one.
+    pub blocks: Vec<String>,
 }
 
 /// A problem with a field value, not yet tied to a location.
@@ -226,6 +232,13 @@ impl Field {
                 Ok(Value::List(items))
             }
             FieldType::Strings => Ok(Value::List(self.expect_strings(raw)?)),
+            // Blocks are checked against their block models where content
+            // is parsed; a flow field never has a plain value.
+            FieldType::Flow => Err(Problem::new(
+                "motabhai::field::wrong_type",
+                format!("`{}` is a flow field, which holds blocks", self.name),
+                "flow fields have no default",
+            )),
         }
     }
 
@@ -437,6 +450,18 @@ pub enum Value {
     DateTime(DateTime),
     /// A `strings` or `checkboxes` field.
     List(Vec<String>),
+    /// A `flow` field: its blocks, in order.
+    Flow(Vec<Block>),
+}
+
+/// One block of a `flow` field.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct Block {
+    /// The block model's id, such as `image`.
+    pub kind: String,
+    /// The block's field values, defaults included.
+    pub fields: std::collections::BTreeMap<String, Value>,
 }
 
 impl Value {
@@ -460,6 +485,7 @@ impl Value {
             Self::Boolean(b) => *b,
             Self::Date(_) | Self::DateTime(_) => true,
             Self::List(items) => !items.is_empty(),
+            Self::Flow(blocks) => !blocks.is_empty(),
         }
     }
 
@@ -577,6 +603,7 @@ mod tests {
             default: None,
             body: false,
             choices: vec!["a".into(), "b".into()],
+            blocks: Vec::new(),
         }
     }
 

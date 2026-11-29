@@ -2,9 +2,10 @@
 //!
 //! Each [`Dependency`] hashes what a render can observe through it:
 //!
-//! - a record: its content file, where it is served, its model and
-//!   template, whether it is hidden or discoverable, and its attachments'
-//!   names and URLs;
+//! - a record: its content files (`index.md`, and its language's
+//!   `index.<lang>.md`), where it is served, its model and template,
+//!   whether it is hidden or discoverable, where it redirects from, and its
+//!   attachments' names and URLs;
 //! - a query: the content paths it returns, in order;
 //! - a template or databag: its source;
 //! - the config: the loaded `motabhai.toml`;
@@ -12,16 +13,17 @@
 //! - an asset URL: where the asset is built to;
 //! - a directory: every file's name and bytes;
 //! - a thumbnail: where it is served and its size;
-//! - Tailwind's watched output: its bytes.
+//! - Tailwind's watched output: its bytes;
+//! - the sitemap: the text of `sitemap.xml`.
 //!
 //! Anything missing hashes to a fixed "missing" value, so a page that looked
 //! for something that did not exist is rebuilt once it does.
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
-use motabhai_core::model::MODELS_DIR;
+use motabhai_core::model::{FLOWBLOCKS_DIR, MODELS_DIR};
 use motabhai_core::{Database, Query, Record};
 use motabhai_render::{ASSETS_DIR, Dependency, Renderer, ThumbnailSpec};
 
@@ -35,6 +37,8 @@ pub(crate) struct Inputs<'a> {
     db: &'a Database,
     renderer: &'a Renderer,
     memo: Mutex<HashMap<Dependency, Hash>>,
+    /// The text of `sitemap.xml`, once the build has planned it.
+    pub sitemap: OnceLock<String>,
 }
 
 impl<'a> Inputs<'a> {
@@ -45,6 +49,7 @@ impl<'a> Inputs<'a> {
             db: renderer.database(),
             renderer,
             memo: Mutex::new(HashMap::new()),
+            sitemap: OnceLock::new(),
         }
     }
 
@@ -64,7 +69,8 @@ impl<'a> Inputs<'a> {
     fn compute(&self, dependency: &Dependency) -> Hash {
         let mut h = Hasher::new(dependency.kind());
         match dependency {
-            Dependency::Record(path) => match self.db.get(path) {
+            Dependency::Sitemap => h.optional(self.sitemap.get().map(String::as_str)),
+            Dependency::Record(key) => match self.db.by_key(key) {
                 Some(record) => hash_record(&mut h, record),
                 None => h.missing(),
             },
@@ -122,13 +128,17 @@ impl<'a> Inputs<'a> {
 }
 
 fn hash_record(h: &mut Hasher, record: &Record) {
-    h.text(record.path());
+    h.text(record.key());
     h.text(record.url_path());
     h.text(record.model());
     h.text(record.template());
     h.flag(record.is_hidden());
     h.flag(record.is_discoverable());
     h.text(record.source().text());
+    h.optional(record.alt_source().map(motabhai_core::SourceFile::text));
+    for url in record.redirect_from() {
+        h.text(url);
+    }
     for attachment in record.attachments() {
         h.text(&attachment.id);
         h.text(&attachment.url_path);
@@ -143,15 +153,19 @@ pub(crate) fn file_hash(kind: &str, path: &Path) -> Hash {
 }
 
 /// What every stored hash was made under: this version of motabhai and the
-/// project's models. Models are not dependencies, because they can change
-/// any record's fields, so a change to them rebuilds everything.
+/// project's models and flow block models. Models are not dependencies,
+/// because they can change any record's fields, so a change to them
+/// rebuilds everything.
 pub(crate) fn fingerprint(root: &Path) -> Hash {
     let mut h = Hasher::new("fingerprint");
     h.text(env!("CARGO_PKG_VERSION"));
     let mut errors = Vec::new();
-    for (name, path) in motabhai_render::walk(&root.join(MODELS_DIR), &mut errors) {
-        h.text(&name);
-        h.file(&path);
+    for dir in [MODELS_DIR, FLOWBLOCKS_DIR] {
+        h.text(dir);
+        for (name, path) in motabhai_render::walk(&root.join(dir), &mut errors) {
+            h.text(&name);
+            h.file(&path);
+        }
     }
     if !errors.is_empty() {
         h.missing();

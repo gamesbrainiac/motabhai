@@ -1,306 +1,275 @@
-# Handover: phase 4 done, phase 5 next
+# Handover: phase 5 done, phase 6 next
 
-Written 2026-11-29 at the end of phase 4, and revised the same day after a
-review of the whole codebase against `PLAN.md` (see "Review after phase 4"
-below). Read `PLAN.md` first. This file covers what phase 4 added, the
-decisions it made, and the known gaps. The decisions of phases 2 and 3
-(templates, escaping, links, errors, build state, queries as dependencies,
-the dev server) all still hold; they are pinned by scenarios.
+Written 2026-11-29 at the end of phase 5. Read `PLAN.md` first. This file
+covers what phase 5 added, the decisions it made, and the known gaps. The
+decisions of phases 2 to 4 (templates, escaping, links, errors, build
+state, queries as dependencies, the dev server, the asset pipeline) all
+still hold; they are pinned by scenarios. The phase 4 handover, with its
+review of dead code, is in the git history of this file (`439fd7c`).
 
 ## State of the repo
 
 ```
-crates/motabhai-core/src/config.rs        [css] and [tailwind] tables
-crates/motabhai-core/src/error.rs         Tailwind errors (missing_input,
-                                          unavailable, checksum, failed)
-crates/motabhai-render/src/images.rs      ImageInfo, EXIF, ThumbnailSpec,
-                                          Thumbnail (size and name maths)
-crates/motabhai-render/src/objects.rs     attachment width/height/format/
-                                          exif, thumbnail(), ThumbnailObject
-crates/motabhai-render/src/deps.rs        AssetUrl, Directory, Tailwind,
-                                          Thumbnail dependencies
-crates/motabhai-build/src/
-  lib.rs       three stages: stylesheets, pages, thumbnails; Options
-  css.rs       Lightning CSS: bundling, partials, browsers, minifying
-  tailwind.rs  find / cache / download / run / watch Tailwind CSS
-  thumbs.rs    decoding, orienting, scaling, encoding thumbnails
-crates/motabhai-server/src/site.rs        keeps `tailwindcss --watch` running
-crates/motabhai/starter-tailwind/         files `new --tailwind` swaps in
-scripts/hooks/pre-commit                  runs scripts/check before commits
-crates/motabhai/tests/bdd/steps/
-  images.rs    generated images, EXIF, built image checks
-  tailwind.rs  the Tailwind stand-in, its cache and a download server
-features/css.feature, images.feature, tailwind.feature    new
-tests/fixtures/tailwind/                  new fixture
+crates/motabhai-core/src/
+  config.rs    [alternatives.*] and [sitemap]; Config::primary/alternative
+  model.rs     the flow field type's `blocks`, BlockModel (flowblocks/),
+               [pagination], [tags], [feed], children.slug_format
+  field.rs     FieldType::Flow, Value::Flow, Block
+  record.rs    [[field]] blocks, _redirect_from, _alt, alternative files
+               (Kind::Alternative), slugify, SlugFormat::apply
+  db.rs        one record tree per language, record keys, redirects,
+               page/tag/feed URL helpers
+  query.rs     queries take record keys
+crates/motabhai-render/src/
+  content.rs   FlowObject, BlockObject, PaginationObject, PageLinkObject,
+               TagObject, AlternativeObject
+  feed.rs      Atom feeds
+  lib.rs       render_page, render_tag, render_feed, render_not_found,
+               site_url, absolute_url, environment()
+crates/motabhai-build/src/lib.rs   PaginatedPage, TagPage, Feed, Redirect,
+                                   NotFound and Sitemap artifacts
+crates/motabhai-server/src/http.rs serves the site's own 404.html
+features/flow_blocks.feature, alternatives.feature, pagination.feature,
+  virtual_pages.feature            new
+tests/fixtures/multilingual/       new fixture: the exit check
+features/snapshots/multilingual/   its expected output
 ```
 
+No new dependencies. `toml::de::DeTable` (already in `toml` 1.2) gives the
+spans inside flow blocks.
+
 Verified at handover on rustc 1.100.1 (macOS): fmt, clippy with
-`-D warnings`, 48 core unit tests, 22 features with 437 scenarios, docs for
-the four library crates. The full suite was run three times in a row with
-no flaky failures. `scripts/check` (Linux, rustc 1.100.0, plus clippy for
-Windows) also passed then; see "Checks and hosting" below.
+`-D warnings`, 48 core unit tests, 26 features with 556 scenarios and 4,864
+steps, docs for the four library crates with `-D warnings`. `scripts/check`
+(Linux, rustc 1.100.0, plus clippy for Windows) passed on the same tree.
 
-After the review's removals the same checks were rerun on macOS and pass
-with the same counts (48 unit tests, 22 features, 437 scenarios, 3,550
-steps), and `scripts/check` (Linux, plus clippy for Windows) passes too.
+## Decisions made in phase 5
 
-New dependencies: `lightningcss` 1.0.0-alpha.72 (`bundler`,
-`browserslist`), `browserslist-rs` 0.19 in core (the version Lightning CSS
-uses, for config validation), `image` 0.25 (PNG, JPEG, GIF, WebP only),
-`kamadak-exif` 0.6, `ureq` 3.5 (rustls), `sha2` 0.11. `Cargo.lock` grew by
-about 1,400 lines, mostly Lightning CSS and rustls.
+### Record keys
 
-## Decisions made in phase 4
+- With several languages, a content path no longer names one record. A
+  record's **key** is its content path in the primary language (`/blog`)
+  and `<lang>:<path>` in the others (`de:/blog`). `Database::by_key`,
+  `record_key`, `split_key`, `attachment_key` and `split_attachment_key`
+  are the helpers. `Database::get(path)` still means the primary language.
+- Everything that named a record by path now names it by key: queries
+  (`Query::children("de:/blog")`), `Dependency::Record`, template objects,
+  build sources and thumbnail specs. On a site with one language every key
+  is a plain content path, so nothing a scenario or a build state recorded
+  before changed meaning.
 
-### Stylesheets
+### Flow blocks
 
-- Every `.css` file in `assets/` is a stylesheet and goes through Lightning
-  CSS. Files whose name starts with `_` are **partials**: never built alone,
-  only bundled into what imports them, and `asseturl` refuses them. Any
-  other file is copied as before. JavaScript is not processed or
-  fingerprinted: fingerprinting one module breaks the relative imports of
-  the others.
-- `@import` of a relative or `/`-rooted path is inlined; it cannot leave
-  `assets/` (`motabhai::css::import`). An import with a URL scheme or `//`
-  is kept. The bundler reads only from stylesheets loaded up front (no
-  `unsafe`, unlike Lightning CSS's `FileProvider`), and records each file
-  it read, even a missing one, as an `Asset` dependency.
-- `[css]`: `browsers` (Browserslist queries, default `["defaults"]`,
-  validated when the config loads), `minify` (default true), `fingerprint`
-  (default true). `defaults` lowers nesting and expands `system-ui`, as the
-  fixture snapshot `site/main.css` shows.
-- **Fingerprinted names** are `<stem>.<8 hex of BLAKE3>.<ext>`, of the
-  built CSS, not the source. So a comment-only edit rebuilds the
-  stylesheet but nothing that links to it, and an edit to a partial renames
-  every stylesheet that imports it.
-- Errors: `motabhai::css::syntax` at the line and column in the file
-  (imported files included), `motabhai::css::import`, and
-  `motabhai::css::invalid` for minify/print errors. Lightning CSS recovers
-  from many mistakes on its own (an empty `@media screen and {}` is fine),
-  so not every typo is an error.
+- Block models are `flowblocks/<id>.toml`: `[block]` (`label`,
+  `template`, default `blocks/<id>.html`) and `[fields.*]`. A block has no
+  body field (`motabhai::flowblock::body_field`) and no flow fields
+  (`motabhai::flowblock::nested_flow`); reserved record names do not apply
+  to block fields.
+- A `flow` field may set `blocks = [...]` to limit the block models it
+  takes. It has no default.
+- Front matter writes blocks as an array of tables, `[[content]]` with
+  `_block = "text"`, or inline tables. Errors point into the block: the
+  `[[content]]` header for a missing `_block` or a missing required field,
+  the key or value otherwise. Spans come from a second, spanned parse of
+  the front matter with `DeTable`, done only when there are flow fields.
+- A block model that fails to load is "broken": blocks using it are not
+  validated, as with broken models.
+- Templates: a flow field prints as every block rendered with its
+  template, concatenated; `field.blocks` (or iterating the field) lists
+  them; a block prints as itself rendered. In a block template `this` is
+  the block (`_block` and its fields) and `record` the record. Block
+  output is written raw by the formatter, since block templates escape
+  their own output.
+- Block templates render in a fresh environment sharing the page's
+  render context, so their dependencies (templates, records) land on the
+  page, and errors keep their location in the block template. A block
+  template that renders its own record's flow field is stopped after 8
+  levels (`motabhai::template::block`).
+- Block models are part of the build fingerprint, like models: editing
+  one rebuilds everything.
 
-### Asset URLs and the build stages
+### Alternatives
 
-- Pages now depend on `asseturl <path>` (`Dependency::AssetUrl`), hashed by
-  the URL the asset is built to, instead of the asset's bytes. Editing a
-  plain asset or making a same-output stylesheet edit no longer rebuilds
-  pages. `SCHEMA_VERSION` is 2 because of this, so old state files start
-  afresh.
-- A build now runs in **three stages**, because each needs what the one
-  before made: stylesheets (their names), then pages, attachments and
-  plain assets, then thumbnails (which the pages asked for). Each stage
-  uses the same keep-or-make logic (`Stage::run`). Everything is still
-  made in memory first and written only if all stages succeed.
-- An artifact named by its content has empty `outputs` until made; a kept
-  one takes its outputs from the state. Output conflicts are checked once,
-  over everything, after all stages.
-- `build_with(project, out, &Options)` is the entry point; `Options`
-  carries the state file, a `Tailwind` and the watched Tailwind output.
-  `build(project, out)` is the same with default options, and is what the
-  CLI calls. (`build_with_state` was removed in the review: nothing called
-  it, and `Options::with_state_file` does its job.)
-- `Build::counts()` returns a `Counts` struct. The CLI summary names
-  thumbnails only when there are some.
+- `[alternatives.<lang>]` tables declare languages, with `name` (default
+  the code) and `url_prefix` (default `/` for the primary language,
+  `/<lang>/` otherwise). `project.language` stays the primary language and
+  may be listed too, to name it or move it under a prefix. `Config.
+  alternatives` always starts with the primary language.
+- Every record exists in every language. A record in another language
+  reads `index.<lang>.md` if there is one; each field it sets replaces the
+  primary's, and the rest fall back to `index.md`. Its body, if not empty,
+  replaces the primary's body. It cannot set `_model`
+  (`motabhai::content::alternative_model`) and has no required fields of
+  its own. `_slug`, `_template`, `_hidden`, `_discoverable` and
+  `_redirect_from` may differ per language; `_hidden` and `_discoverable`
+  fall back to the primary's own setting, `_redirect_from` does not.
+- An `index.<lang>.md` for a language the config does not have, or for the
+  primary language, is `motabhai::content::unknown_alternative`. Before
+  phase 5 such files were silently set aside; now they are errors.
+- `_alt` is a read-only system field, and can be filtered and ordered on.
+- Each language's tree is a separate set of records with their own
+  parents, children and siblings, so `children`, `prev`, `next` and every
+  query stay within one language. `Database::records()` and `len()` count
+  every language; `motabhai check` counts records once and says how many
+  languages there are.
+- **Attachments are copied for every language** that serves the record,
+  beside that language's page, so relative links in Markdown work in every
+  language. Thumbnails likewise.
+- Templates resolve content paths in the page's language: `site.get`,
+  `site.query`, `site.root`, `url` on a content path and Markdown links.
+  `site.get(path, "de")` reaches another language.
+- The language switcher is `this.alternatives`: the record in each
+  language it is not hidden in, in config order, each with `alt`, `name`,
+  `record`, `url_path` and `is_current`, and `url` links to it.
+  `config.alternatives` lists every language.
+- A record's hash covers both `index.md` and its `index.<lang>.md`, so an
+  edit to the primary rebuilds every language that may fall back to it.
 
-### Images
+### Pagination
 
-- An attachment is an image if its **content** is PNG, JPEG, GIF or WebP.
-  `width`/`height`/`format`/`exif` are `none` otherwise; reading them makes
-  the page depend on the attachment's bytes.
-- Sizes are **as displayed**: EXIF orientations 5–8 swap width and height,
-  and thumbnails are turned upright. Thumbnails carry no EXIF.
-- `exif` is always a map with every name in `images::EXIF_FIELDS` (`none`
-  where missing): camera and lens make and model, artist, copyright,
-  description, `created_at` (ISO 8601, works with `dateformat`), `iso`,
-  `f_num`, `aperture`, `focal_length` (mm, float), `exposure_time` (text
-  such as `1/250`), signed decimal `latitude`/`longitude`, `altitude`,
-  `orientation`.
-- `thumbnail(width, height, mode)`, positional or keyword, each may be
-  `none`. `fit` (default) never enlarges and rounds to the nearest pixel;
-  `crop` and `stretch` need both sizes. A crop to the image's own aspect
-  ratio is just a scale, so it gets no `_crop` suffix. Names:
-  `hero@80x60.png`, `hero@48x48_crop.png`, beside the image's URL. Two
-  requests that come to the same file share it. Same format as the source;
-  JPEG at quality 85, Catmull-Rom filtering.
-- A page records `thumbnail <mode> <w>x<h> <path>` (with `-` for a size
-  left out), hashed by the resulting URL and size. A thumbnail artifact
-  depends on its attachment's bytes. So a new image of the same shape
-  rebuilds the thumbnails but not the page, and a new shape rebuilds both.
-- Thumbnails of a hidden record's images are built if a page asks for them,
-  though the image itself is not.
+- `[pagination]` on a model (`per_page`, default 10; `url_suffix`, default
+  `page`). Page 1 is the record's page; page `n` is
+  `<url><url_suffix>/<n>/`. A record with no children still has page 1.
+- `this.pagination` exists only for such records (otherwise undefined):
+  `page`, `pages`, `per_page`, `total`, `items` (the page's slice of
+  `children`, a query) and `prev`/`next` (`page` and `url_path`, `none` at
+  the ends; `url` links to them). Relative links on page `n` resolve
+  against that page's URL.
+- `items` records the sliced query, so a page rebuilds only when its own
+  slice changes, but `pages` and `total` record the whole children query,
+  so any change to the list rebuilds every page that shows them.
+- How many pages to build is decided when the build is planned, from the
+  children query, so pages appear and are pruned as children come and go.
 
-### Tailwind CSS
+### Virtual pages
 
-- `[tailwind]`: `version` (required, exact, 4.0.0 or later) and `input`
-  (default `css/main.css`). The input is compiled by Tailwind instead of
-  being bundled by Lightning CSS, then minified and fingerprinted like any
-  stylesheet. Other stylesheets are unaffected.
-- **Finding it** (`tailwind.rs` docs): `tailwindcss` on PATH if
-  `--help` reports the pinned version (a mismatch is ignored, not an
-  error), else `<cache>/tailwind/<version>/<asset>`, else a download.
-  Cache: `MOTABHAI_CACHE_DIR`, else the platform cache dir. Mirror:
-  `MOTABHAI_TAILWIND_MIRROR`, else GitHub releases.
-- **Checksums** come from the release's own `sha256sums.txt`. That catches
-  corrupt or truncated downloads and wrong files, not a compromised
-  release; pinning a checksum in `motabhai.toml` would. The binary is
-  streamed to a dot-file in the cache, hashed, and renamed into place only
-  if it matches; a mismatch leaves nothing behind.
-- **Sources**: Tailwind compiles `.motabhai/tailwind/input.css`, which
-  imports the real input and adds `@source` for `templates/` and
-  `content/`, with `--cwd .motabhai/tailwind` so its automatic detection
-  finds nothing else (not `public/`, which would leak old classes into a
-  build). Its output is a `tailwind` artifact depending on every CSS file
-  in `assets/`, the config, and `directory templates` and `directory
-  content` (every file's name and bytes), so any edit there reruns it.
-- **Serve** keeps one `tailwindcss --watch --output
-  .motabhai/tailwind/build-<hash>.css` running, restarts it if
-  `[tailwind]` changes or it exits, and builds read that file. The watcher
-  treats it as an input, and the artifact gets a `tailwind` dependency on
-  its bytes, so a Tailwind rewrite after a template edit triggers a second,
-  CSS-only rebuild and reload. Tailwind's stdin is a pipe it holds open;
-  Tailwind exits when it closes, so it does not outlive `motabhai serve`.
-  After serving, the next `motabhai build` reruns Tailwind once (that
-  dependency hashes as missing outside serve).
-- `motabhai new --tailwind` pins `starter::TAILWIND_VERSION` (4.3.5, the
-  latest release on 2026-11-29) and swaps in four files from
-  `starter-tailwind/`.
+- **Tag pages:** `[tags]` on a parent model (`field`, default `tags`;
+  `template`, default `tag.html`; `url_suffix`, default `tag`). A page per
+  distinct value of the field among the children the default `children`
+  query lists (so not hidden or undiscoverable ones), at
+  `<url><url_suffix>/<slug>/`, where the slug is `slugify(tag)`, or the tag
+  itself if that is empty. Tags sort alphabetically, ignoring case. Only
+  `strings` and `checkboxes` values count. The tag template's `this` is the
+  parent record, and the global `tag` has `name`, `url_path` and `items`
+  (children with the tag). `this.tag_pages` lists the parent's tags and
+  `record.tag_page("rust")` gives one; `url` links to either.
+- **Feeds:** `[feed]` on a parent model (`filename`, default `feed.xml`;
+  `title`; `limit`, default 20; `item_title`, `item_body`, `item_date`,
+  defaulting to `title`, `body`, `pub_date`). Atom, generated by motabhai,
+  not a template. Entries are the children with a truthy `item_date`, in
+  the `children` order, up to `limit`. A date is its midnight UTC and a
+  date-time without an offset is taken as UTC; with no entries the feed's
+  `updated` is 1970-01-01, so a feed never depends on the time of the
+  build. Links are absolute, so a model with `[feed]` on a site without
+  `project.url` is `motabhai::model::feed_without_url`. Each language gets
+  its own feed.
+- **Sitemap:** `sitemap.xml` at the root, for a site with `project.url`
+  unless `[sitemap] enabled = false`. It lists every served, discoverable
+  record in every language, then each one's tag pages, and on a
+  multilingual site each URL carries `xhtml:link` alternates. No
+  `lastmod`. Its input is `Dependency::Sitemap`, hashed by its own text, so
+  it rebuilds only when what it lists changes. The fixture site and the
+  Tailwind fixture have URLs, so both now build one.
+- **404:** `templates/404.html`, if present, is built to `404.html` with
+  the primary root record as `this`. `motabhai serve` answers a missing
+  path with that file (status 404) when it exists.
+
+### Slug formats and redirects
+
+- `slug_format` in a parent's `[children]`, such as
+  `{pub_date:%Y/%m}/{_id}`: text and fields in braces. A date or
+  date-time takes a `strftime` format after `:`, and is ISO 8601 without
+  one; text fields are slugified; `_id` is used as it is. Checked when the
+  model loads (`motabhai::model::invalid_slug_format`) and when a record
+  uses it (`motabhai::content::invalid_slug_format`, for a missing field or
+  a result that is not a valid slug). A record's own `_slug` wins. In
+  another language the format runs on that language's fields, so
+  translated titles give translated slugs.
+- `_redirect_from = ["/old/", "/old.html"]` on a record builds, at each
+  old URL, an HTML page with a meta refresh and a canonical link to the
+  record, since GitHub Pages has no server-side redirects. A path whose last
+  segment ends in `.html` or `.htm` is that file; any other gets a
+  trailing `/` and an `index.html`. Old URLs take part in the duplicate URL
+  check and resolve with `Resolved::Redirect`. A redirect page depends on
+  its record and the config, so it follows the record when it moves.
+
+### Other changes
+
+- `bag("menu.main.label")` and `bag("menu", "main", "label")` look into a
+  databag; numbers index arrays; a missing key is `none`, not an error.
+  The page still depends on the whole databag.
+- `Counts` has `redirects`; feeds, tag pages, further pages, the 404 page
+  and the sitemap count as pages. The CLI summary names redirects only when
+  there are some.
+- `flowblocks/` is an input directory: watched by `motabhai serve`, kept
+  out of the output directory, and part of the fingerprint.
+- New reserved field names: `alternatives`, `pagination`, `tag_pages`.
+- `motabhai::model::invalid_url_segment` covers `url_suffix` and
+  `feed.filename`; `motabhai::model::invalid_count` covers `per_page` and
+  `limit`.
 
 ## Testing
 
 New vocabulary:
 
-- `{hash}` in built paths and expected text (see `features/README.md`).
-  `the file "x" exists` also accepts it in the file name.
-- `Given the image "x.png" of 40x30` (a gradient, so scaling shows),
-  `When the image "x" is now 80x60`, `Given the image "x.jpg" of 40x30 with
-  EXIF:` (a `| tag | value |` table; orientations 3, 6 and 8 store the
-  pixels turned so the displayed image is upright), `Then the built image
-  "x" is 20x15`, `Then the built image "x" is upright`.
-- `Given Tailwind CSS 4.3.5 is on the PATH / is in the cache / can be
-  downloaded [with the wrong checksum]`, `Then Tailwind CSS 4.3.5 is in the
-  cache`, `Then the cache is empty`, `Then Tailwind CSS ran 2 times`.
-- `Then building fails with the error "code"` for errors without a file,
-  `Then nothing was removed from the output`, `Then the stylesheet linked
-  from "/" soon contains "x"` (polls the server).
+- Records are named by key in every step: `the record "de:/about" has
+  title = "Über uns"`, `When the record "de:/" is rendered with:`.
+- `Then the languages are:` (a `| code | name | url_prefix |` table),
+  `Then the URL "x" redirects to the record "y"`.
 
-Every scenario gets its own tools directory: PATH is its `bin/` plus
-`/usr/bin:/bin`, the cache is its own, and the mirror is
-`http://127.0.0.1:9`, so nothing reaches the network or the real cache.
-CLI and server scenarios get the same through environment variables; library
-builds get it through `Options`. The Tailwind stand-in is a POSIX shell
-script, so these scenarios need `sh`, `grep`, `sed`, `sort` and `tr`.
+The multilingual exit check is in `features/cli/build.feature`: one
+scenario builds it with the CLI and compares 16 outputs with snapshots,
+another edits a German post, a tag list and a block model and compares
+each incremental build with a clean one.
 
 ## Checks and hosting
 
-The repository moved from Codeberg to GitHub at the end of phase 4, and
-`.woodpecker.yaml` went with the move. CI is now **CircleCI**
-(`.circleci/config.yml`), chosen on 2026-11-29 as an external CI; no
-GitHub Actions are to be added for the repository. It runs
-`scripts/run-checks` (fmt, clippy, tests and docs, then clippy for
-Windows) on every push, and its first run on `main` passed.
+Unchanged from phase 4. CI is **CircleCI** (`.circleci/config.yml`), which
+runs `scripts/run-checks` (fmt, clippy, tests and docs, then clippy for
+Windows) on every push; no GitHub Actions are to be added for the
+repository. CircleCI repeats the toolchain of `container/Containerfile`, so
+when the Rust version changes, change it in `Cargo.toml`, the
+Containerfile and the CircleCI config, and bump the `v1` in the cache keys.
 
-CircleCI cannot build a job's image from a Containerfile, so the config
-repeats the toolchain of `container/Containerfile`. When the Rust version
-changes, change it in `Cargo.toml`, the Containerfile and the CircleCI
-config, and bump the `v1` in the cache keys. The cache holds the cargo
-registry and `target/`, saved once per `Cargo.lock`.
-
-The pre-commit hook (`scripts/hooks/pre-commit`) stays: it runs
-`scripts/check` (the same checks, in the Podman container) and blocks the
-commit if it fails. Enable it once per clone with
-`git config core.hooksPath scripts/hooks`; skip it for one commit with
-`git commit --no-verify`. It checks the working tree, not just what is
-staged.
-
-The GitHub Pages deploy target and the Actions workflow `motabhai new` is to
-generate for users' sites (phase 7) are product features, unaffected by
-this.
-
-## Review after phase 4
-
-A review on 2026-11-29 checked the code for dead code and `PLAN.md` for
-claims the code does not bear out.
-
-**How dead code was looked for.** rustc and clippy already reject unused
-private items, but not public ones that no other crate calls. So the four
-library crates were compiled as modules of the binary in a throwaway copy,
-which makes every item private to one crate and lets the compiler report
-what the product never reaches. Each hit was then searched for in the unit
-tests and step definitions. Every step definition was also matched against
-every step line in `features/`, every fixture and snapshot against the
-scenarios, and every dependency against its crate's source.
-
-**Removed** (nothing referred to them, in the product or in any test):
-
-- `Record::fields()` and `Models::iter()` in `motabhai-core`.
-- `build_with_state()` and the `Build::output_dir` field in
-  `motabhai-build`.
-- The step `Then the built file "x" does not contain "y"`, which no
-  scenario used.
-
-**Kept, though the product does not call them.** These are reached only
-from tests, and are listed so the next review need not rediscover them:
-
-- Called by scenarios, as the way the steps drive or inspect the library:
-  `Database::resolve_url` and `Resolved` (first product use: the phase 6
-  edit button), `Query::first` and `Query::count` (templates go through
-  `QueryObject`, which runs `Query::all` so it can record the dependency),
-  `Filter::truthy` (templates have no syntax for it), `DateTime::new`,
-  `SourceDiagnostic::line_col`, `Build::by_output`, `Built::inputs`,
-  `Options::with_state_file` and `Options::with_tailwind`.
-- Called only by the 48 legacy unit tests in `motabhai-core`:
-  `Record::id`, `Record::slug`, `Record::is_root`, `OrderKey::asc` and
-  `OrderKey::desc`. Templates read `_id` and `_slug` through
-  `Record::get`. If those unit tests are ever retired in favour of
-  scenarios, these five go with them.
-- `Database::is_empty` and `Models::is_empty` have no callers; clippy's
-  `len_without_is_empty` requires them beside `len`.
-
-Nothing else was found: no unused dependency, fixture, snapshot or error
-variant, no `#[allow(dead_code)]` or `#[allow(unused)]` (the ten `#[allow]`s
-in the tree are for clippy style lints and one `unreachable_patterns`), and
-no `todo!` or `TODO`.
-
-**`PLAN.md` was corrected** where it disagreed with the code:
-
-- Databags have worked since phase 2 (`bag('menu')`); phase 5 only adds
-  dotted lookups. A record's own `_slug` has worked since phase 1; phase 5
-  adds redirects and slug patterns on the model.
-- The dev server does not build single pages on demand. A request waits
-  for the incremental build and is answered from the output directory.
-- The dependency list named 14 crates; 24 are in use. It is now listed by
-  crate. The crate table says where image metadata and the asset pipeline
-  live, and that the admin UI is not in `motabhai-server` yet.
-- The project layout marks what is phase 5 (`flowblocks/`, `index.de.md`,
-  `templates/blocks/`) and shows `.motabhai/` and `public/`.
-- The phase 1 exit check said unit tests cover queries and URL
-  resolution; scenarios do, and the unit tests are a leftover.
+The pre-commit hook (`scripts/hooks/pre-commit`) runs `scripts/check`
+(the same checks, in the Podman container) and blocks the commit if it
+fails. Enable it once per clone with `git config core.hooksPath
+scripts/hooks`.
 
 ## Known gaps
 
-- **The real Tailwind executable has not been run** by me or the suite.
-  The command line (`--input`, `--output -`, `--cwd`, `--watch`), the
-  `≈ tailwindcss vX` help line, `@source` with relative paths, and exiting
-  when stdin closes are from Tailwind v4's documented CLI. Try
-  `motabhai new --tailwind` against the real 4.3.5 before relying on it.
-- No `checksum` key in `[tailwind]` to pin the binary's hash yourself.
-- Windows on ARM has no Tailwind standalone build, so it gets
-  `motabhai::tailwind::unavailable` unless `tailwindcss` is on PATH.
-- `url()` references inside stylesheets are not rewritten or checked, and
-  images and fonts in `assets/` are not fingerprinted (they keep their
-  names, which keeps those `url()`s working).
-- No source maps, no CSS modules, no JS bundling.
-- Thumbnails: no AVIF output, no quality or format options, no upscaling
-  in `fit`, animated GIFs keep only their first frame.
-- Hashing still reads every asset, attachment and (with Tailwind) every
-  content file on each build; the (mtime, size) cache suggested in the
-  phase 3 handover is still not there.
-- From phase 3: hand edits to output files are not detected (only missing
-  outputs are); two builds of one output directory at once, say `serve`
-  and `build`, are not coordinated beyond SQLite's busy timeout; the
-  server serves on one address, with no HTTPS and no `--open`; nothing has
-  been run on Windows, only compiled and linted for it.
+- **Tag pages** are not paginated, and their language switcher
+  (`this.alternatives`) is the parent record's, so it links to the blog in
+  each language rather than to the same tag. Two tags that slugify alike
+  (`Rust` and `rust`) collide as `motabhai::build::output_conflict`. A
+  string field (rather than a list) named as the tag field gives no tags.
+- **Feeds** cannot show a flow field as content (entries with one get no
+  `<content>`), have no per-entry author, and are Atom only.
+- **Alternatives:** an edit to `index.md` rebuilds every language's page,
+  even one whose alternative overrides every field it shows. A paginated
+  page's language switcher links to page 1 in each language. The 404 page
+  is built for the primary language only. Attachments cannot differ per
+  language.
+- **Pagination:** `pages` and `total` depend on the whole children list;
+  the first page cannot be given its own template; no `pagination.pages`
+  list of every page for numbered navigation.
+- **Sitemap:** no `lastmod`, `changefreq` or `priority`, and further
+  pages of paginated records are left out on purpose.
+- **Slug formats** apply to direct children only, not to their
+  descendants; a format cannot take a field of the parent.
+- Flow blocks cannot nest, and a block cannot have attachments of its
+  own; an image block names one of its record's attachments.
+- `Database::resolve_url` still has no product caller (phase 6's edit
+  button is to be the first), and does not resolve further pages, tag
+  pages or feeds.
+- From phase 4: the real Tailwind executable has not been run by the
+  suite; no `checksum` key in `[tailwind]`; `url()` in stylesheets is not
+  rewritten; no source maps or JS bundling; thumbnails have no AVIF or
+  quality options; every asset, attachment and (with Tailwind) content file
+  is hashed on each build.
+- From phase 3: hand edits to output files are not detected; two builds of
+  one output directory at once are not coordinated beyond SQLite's busy
+  timeout; no HTTPS or `--open`; nothing has been run on Windows, only
+  compiled and linted for it.
 - From phase 2: no broken-link check, no heading ids, `prev`/`next` cost
   O(n² log n) per blog, and no time zone database.
-- Earlier handovers are in the git history of this file (`1f139d2` for
-  phases 0 to 3).

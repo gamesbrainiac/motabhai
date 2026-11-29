@@ -2,9 +2,12 @@
 //! redoing only what changed since the last build.
 //!
 //! An [`Artifact`] is one source and the output files it produces: a page
-//! from a record, a copied attachment, a copied file from `assets/`, a
-//! stylesheet processed with Lightning CSS (see [`css`](crate) below), the
-//! Tailwind CSS stylesheet, or an image thumbnail.
+//! from a record (or one of its further pages, with `[pagination]`), a tag
+//! page, an Atom feed, the 404 page, `sitemap.xml`, a redirect, a copied
+//! attachment, a copied file from `assets/`, a stylesheet processed with
+//! Lightning CSS (see [`css`](crate) below), the Tailwind CSS stylesheet,
+//! or an image thumbnail. Each language of a multilingual site has its own
+//! pages, attachments and feeds.
 //!
 //! A build runs in three stages, because each needs what the one before
 //! made:
@@ -48,11 +51,11 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use motabhai_core::db::CONTENT_DIR;
-use motabhai_core::model::MODELS_DIR;
-use motabhai_core::{Database, Error, Project, Result};
+use motabhai_core::model::{FLOWBLOCKS_DIR, MODELS_DIR};
+use motabhai_core::{Database, Error, Project, Record, Result};
 pub use motabhai_render::Dependency;
 use motabhai_render::{
-    ASSETS_DIR, DATABAGS_DIR, Renderer, TEMPLATES_DIR, Thumbnail, ThumbnailSpec,
+    ASSETS_DIR, DATABAGS_DIR, NOT_FOUND_TEMPLATE, Renderer, TEMPLATES_DIR, Thumbnail, ThumbnailSpec,
 };
 use rayon::prelude::*;
 
@@ -68,22 +71,24 @@ pub const STATE_DIR: &str = ".motabhai";
 
 /// The directories a build reads, relative to the project root. With
 /// `motabhai.toml`, they are everything a build depends on.
-pub const INPUT_DIRS: [&str; 5] = [
+pub const INPUT_DIRS: [&str; 6] = [
     CONTENT_DIR,
     TEMPLATES_DIR,
     ASSETS_DIR,
     MODELS_DIR,
+    FLOWBLOCKS_DIR,
     DATABAGS_DIR,
 ];
 
 /// The directories a build reads or keeps state in, which the output
 /// directory must stay out of.
-const SOURCE_DIRS: [&str; 6] = [
+const SOURCE_DIRS: [&str; 7] = [
     INPUT_DIRS[0],
     INPUT_DIRS[1],
     INPUT_DIRS[2],
     INPUT_DIRS[3],
     INPUT_DIRS[4],
+    INPUT_DIRS[5],
     STATE_DIR,
 ];
 
@@ -91,9 +96,26 @@ const SOURCE_DIRS: [&str; 6] = [
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum Source {
-    /// A record rendered with its template, by content path.
+    /// A record rendered with its template, by
+    /// [key](motabhai_core::Record::key).
     Page(String),
-    /// An attachment copied beside its record's page, by content path.
+    /// A further page (2 or more) of a record with `[pagination]`, by key
+    /// and page number.
+    PaginatedPage(String, usize),
+    /// The page for a tag among a record's children, by the record's key
+    /// and the tag.
+    TagPage(String, String),
+    /// A record's Atom feed, by key.
+    Feed(String),
+    /// A page redirecting to a record, by the record's key and the URL path
+    /// it redirects from.
+    Redirect(String, String),
+    /// `templates/404.html`, rendered for the root record.
+    NotFound,
+    /// `sitemap.xml`.
+    Sitemap,
+    /// An attachment copied beside its record's page, by
+    /// [key](motabhai_core::attachment_key).
     Attachment(String),
     /// A file copied from `assets/`, by its path there.
     Asset(String),
@@ -111,6 +133,12 @@ impl Source {
     fn key(&self) -> String {
         match self {
             Self::Page(path) => format!("page {path}"),
+            Self::PaginatedPage(key, page) => format!("page {key} {page}"),
+            Self::TagPage(key, tag) => format!("tag {key} {tag}"),
+            Self::Feed(key) => format!("feed {key}"),
+            Self::Redirect(key, from) => format!("redirect {from} {key}"),
+            Self::NotFound => "not found".to_owned(),
+            Self::Sitemap => "sitemap".to_owned(),
             Self::Attachment(path) => format!("attachment {path}"),
             Self::Asset(path) => format!("asset {path}"),
             Self::Stylesheet(path) => format!("stylesheet {path}"),
@@ -133,6 +161,12 @@ impl fmt::Display for Source {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Page(path) | Self::Attachment(path) => f.write_str(path),
+            Self::PaginatedPage(key, page) => write!(f, "{key} (page {page})"),
+            Self::TagPage(key, tag) => write!(f, "{key} (tag {tag:?})"),
+            Self::Feed(key) => write!(f, "{key} (feed)"),
+            Self::Redirect(key, from) => write!(f, "{from} (redirect to {key})"),
+            Self::NotFound => write!(f, "{TEMPLATES_DIR}/{NOT_FOUND_TEMPLATE}"),
+            Self::Sitemap => f.write_str("sitemap.xml"),
             Self::Asset(path) | Self::Stylesheet(path) | Self::Tailwind(path) => {
                 write!(f, "{ASSETS_DIR}/{path}")
             }
@@ -181,8 +215,11 @@ pub struct Build {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub struct Counts {
-    /// Pages.
+    /// Pages: of records, further pages of them, tag pages, the 404 page,
+    /// feeds and the sitemap.
     pub pages: usize,
+    /// Redirect pages.
+    pub redirects: usize,
     /// Copied attachments.
     pub attachments: usize,
     /// Files from `assets/`, stylesheets included.
@@ -212,7 +249,13 @@ impl Build {
         let mut counts = Counts::default();
         for built in &self.artifacts {
             match &built.artifact.source {
-                Source::Page(_) => counts.pages += 1,
+                Source::Page(_)
+                | Source::PaginatedPage(..)
+                | Source::TagPage(..)
+                | Source::Feed(_)
+                | Source::NotFound
+                | Source::Sitemap => counts.pages += 1,
+                Source::Redirect(..) => counts.redirects += 1,
                 Source::Attachment(_) => counts.attachments += 1,
                 Source::Asset(_) | Source::Stylesheet(_) | Source::Tailwind(_) => {
                     counts.assets += 1;
@@ -423,9 +466,12 @@ pub fn build_with(project: &Project, output_dir: &Path, options: &Options) -> Re
     let (styles, style_outcomes, plain) = build_styles(project, options, &renderer, &stage)?;
 
     // Stage 2: pages, attachments and the other assets.
-    let mut artifacts = artifacts(db, plain);
+    let mut artifacts = artifacts(db, &renderer, plain);
+    if artifacts.iter().any(|a| a.source == Source::Sitemap) {
+        let _ = inputs.sitemap.set(sitemap(db));
+    }
     let mut outcomes = stage.run(&mut artifacts, |artifact| {
-        produce(&renderer, db, project, artifact)
+        produce(&renderer, db, project, &inputs, artifact)
     })?;
 
     // Stage 3: the thumbnails those pages asked for.
@@ -707,19 +753,45 @@ fn plan_assets(
 
 /// The pages, attachments and copied assets of the project. Hidden records
 /// and their attachments are left out; undiscoverable ones are built.
-fn artifacts(db: &Database, assets: Vec<String>) -> Vec<Artifact> {
+fn artifacts(db: &Database, renderer: &Renderer, assets: Vec<String>) -> Vec<Artifact> {
     let mut artifacts = Vec::new();
     let served = || db.records().filter(|r| !r.is_hidden());
+    let page = |source: Source, url_path: &str| Artifact {
+        source,
+        outputs: vec![output_of(url_path)],
+    };
     for record in served() {
-        artifacts.push(Artifact {
-            source: Source::Page(record.path().to_owned()),
-            outputs: vec![format!("{}index.html", &record.url_path()[1..])],
-        });
+        let key = record.key().to_owned();
+        artifacts.push(page(Source::Page(key.clone()), record.url_path()));
+        for n in 2..=db.page_count(record) {
+            let url = db.page_url_path(record, n);
+            artifacts.push(page(Source::PaginatedPage(key.clone(), n), &url));
+        }
+        for tag in db.tags(record) {
+            if let Some(url) = db.tag_url_path(record, &tag) {
+                artifacts.push(page(Source::TagPage(key.clone(), tag), &url));
+            }
+        }
+        if let Some(url) = db.feed_url_path(record) {
+            artifacts.push(page(Source::Feed(key.clone()), &url));
+        }
+        for from in record.redirect_from() {
+            artifacts.push(page(Source::Redirect(key.clone(), from.clone()), from));
+        }
+    }
+    if renderer.template_source(NOT_FOUND_TEMPLATE).is_some() {
+        artifacts.push(page(Source::NotFound, "/404.html"));
+    }
+    if db.config().sitemap && db.config().project.url.is_some() {
+        artifacts.push(page(Source::Sitemap, "/sitemap.xml"));
     }
     for record in served() {
         for attachment in record.attachments() {
             artifacts.push(Artifact {
-                source: Source::Attachment(attachment.path.clone()),
+                source: Source::Attachment(motabhai_core::attachment_key(
+                    record.key(),
+                    &attachment.id,
+                )),
                 outputs: vec![attachment.url_path[1..].to_owned()],
             });
         }
@@ -731,6 +803,66 @@ fn artifacts(db: &Database, assets: Vec<String>) -> Vec<Artifact> {
         });
     }
     artifacts
+}
+
+/// The output file a URL path is served from: `index.html` in a
+/// directory for a path ending in `/`, else the file itself.
+fn output_of(url_path: &str) -> String {
+    let relative = &url_path[1..];
+    if relative.is_empty() || relative.ends_with('/') {
+        format!("{relative}index.html")
+    } else {
+        relative.to_owned()
+    }
+}
+
+/// `sitemap.xml`: every served, discoverable page and tag page, with its
+/// other languages as alternates on a multilingual site.
+fn sitemap(db: &Database) -> String {
+    use std::fmt::Write as _;
+    let config = db.config();
+    let absolute = |url_path: &str| {
+        motabhai_render::escape_html(
+            &motabhai_render::absolute_url(config, url_path).unwrap_or_default(),
+        )
+    };
+    let listed = |r: &&Record| !r.is_hidden() && r.is_discoverable();
+    let mut xml = String::from(
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"",
+    );
+    if config.is_multilingual() {
+        xml.push_str(" xmlns:xhtml=\"http://www.w3.org/1999/xhtml\"");
+    }
+    xml.push_str(">\n");
+    for record in db.records().filter(listed) {
+        let _ = write!(xml, "<url><loc>{}</loc>", absolute(record.url_path()));
+        if config.is_multilingual() {
+            for alt in db.alternatives_of(record).filter(listed) {
+                let _ = write!(
+                    xml,
+                    "<xhtml:link rel=\"alternate\" hreflang=\"{}\" href=\"{}\"/>",
+                    motabhai_render::escape_html(alt.alt()),
+                    absolute(alt.url_path())
+                );
+            }
+        }
+        xml.push_str("</url>\n");
+        for tag in db.tags(record) {
+            if let Some(url) = db.tag_url_path(record, &tag) {
+                let _ = writeln!(xml, "<url><loc>{}</loc></url>", absolute(&url));
+            }
+        }
+    }
+    xml.push_str("</urlset>\n");
+    xml
+}
+
+/// A page that sends the browser on to `target`, a link on the site.
+fn redirect_page(target: &str) -> String {
+    let target = motabhai_render::escape_html(target);
+    format!(
+        "<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<title>Redirecting…</title>\n<link rel=\"canonical\" href=\"{target}\">\n<meta http-equiv=\"refresh\" content=\"0; url={target}\">\n</head>\n<body>\n<p>This page has moved to <a href=\"{target}\">{target}</a>.</p>\n</body>\n</html>\n"
+    )
 }
 
 /// Fails if two artifacts would write the same file.
@@ -783,18 +915,38 @@ fn produce(
     renderer: &Renderer,
     db: &Database,
     project: &Project,
+    inputs: &Inputs,
     artifact: &Artifact,
 ) -> Result<Produced> {
+    let record = |key: &str| db.by_key(key).expect("artifacts come from the database");
+    let text = |page: motabhai_render::Rendered| {
+        Ok(Produced::new(Content::Text(page.output), page.inputs))
+    };
     match &artifact.source {
-        Source::Page(path) => {
-            let record = db.get(path).expect("artifacts come from the database");
-            let page = renderer.render(record)?;
-            Ok(Produced::new(Content::Text(page.output), page.inputs))
+        Source::Page(key) => text(renderer.render(record(key))?),
+        Source::PaginatedPage(key, page) => text(renderer.render_page(record(key), *page)?),
+        Source::TagPage(key, tag) => text(renderer.render_tag(record(key), tag)?),
+        Source::Feed(key) => text(renderer.render_feed(record(key))?),
+        Source::NotFound => text(renderer.render_not_found()?),
+        Source::Redirect(key, _) => {
+            let target = motabhai_render::site_url(db.config(), record(key).url_path());
+            let inputs = BTreeSet::from([Dependency::Record(key.clone()), Dependency::Config]);
+            Ok(Produced::new(Content::Text(redirect_page(&target)), inputs))
         }
-        Source::Attachment(path) => {
-            let file = attachment_file(db, path).expect("artifacts come from the database");
-            let inputs = BTreeSet::from([Dependency::Attachment(path.clone())]);
-            Ok(Produced::new(Content::Copy(file), inputs))
+        Source::Sitemap => {
+            let text = inputs.sitemap.get().cloned().unwrap_or_default();
+            let inputs = BTreeSet::from([Dependency::Sitemap]);
+            Ok(Produced::new(Content::Text(text), inputs))
+        }
+        Source::Attachment(key) => {
+            let (_, attachment) = db
+                .attachment(key)
+                .expect("artifacts come from the database");
+            let inputs = BTreeSet::from([Dependency::Attachment(attachment.path.clone())]);
+            Ok(Produced::new(
+                Content::Copy(attachment.file.clone()),
+                inputs,
+            ))
         }
         Source::Asset(path) => {
             let file = project.root().join(ASSETS_DIR).join(path);
@@ -805,17 +957,6 @@ fn produce(
             unreachable!("made in their own stage")
         }
     }
-}
-
-/// The file of the attachment at the content path `path`.
-fn attachment_file(db: &Database, path: &str) -> Option<PathBuf> {
-    let (parent, name) = path.rsplit_once('/').unwrap_or(("/", path));
-    let parent = if parent.is_empty() { "/" } else { parent };
-    db.get(parent)?
-        .attachments()
-        .iter()
-        .find(|a| a.id == name)
-        .map(|a| a.file.clone())
 }
 
 /// Makes a stylesheet, or the Tailwind stylesheet.
@@ -885,11 +1026,11 @@ fn produce_thumbnail(renderer: &Renderer, db: &Database, artifact: &Artifact) ->
     let Source::Thumbnail(thumbnail) = &artifact.source else {
         unreachable!("only thumbnails are made here");
     };
-    let path = &thumbnail.attachment;
-    let file = attachment_file(db, path).expect("thumbnails are of attachments");
-    let info = renderer.image(path).expect("thumbnails are of images");
-    let bytes = thumbs::make(&file, &info, thumbnail)?;
-    let inputs = BTreeSet::from([Dependency::Attachment(path.clone())]);
+    let key = &thumbnail.attachment;
+    let (_, attachment) = db.attachment(key).expect("thumbnails are of attachments");
+    let info = renderer.image(key).expect("thumbnails are of images");
+    let bytes = thumbs::make(&attachment.file, &info, thumbnail)?;
+    let inputs = BTreeSet::from([Dependency::Attachment(attachment.path.clone())]);
     Ok(Produced::new(Content::Bytes(bytes), inputs))
 }
 

@@ -30,6 +30,15 @@
   class names in both templates and content. Scenarios build it with a
   stand-in for the Tailwind executable, so they never need the network.
 
+- `multilingual/`: the phase 5 exit check. English and German (`de`), with
+  pages made of flow blocks (`text` and `image`), a blog whose model
+  paginates two posts per page, builds tag pages and an Atom feed, and
+  gives posts `{pub_date:%Y}/{_id}` URLs, a German post and a German
+  `_slug` for `/about`, a `_redirect_from`, a `404.html` template, and a
+  databag of interface text per language. `features/cli/build.feature`
+  builds it, compares pages with `features/snapshots/multilingual/`, and
+  rebuilds it after edits.
+
 Since phase 4, the main fixture's stylesheet imports a partial
 (`_typography.css`) and uses nesting, and `hero.png` is a 160×120 image
 that the blog post template shows through thumbnails in a `srcset`.

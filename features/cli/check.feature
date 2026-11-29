@@ -8,6 +8,11 @@ Feature: motabhai check
     And the output says "ok: Fixture Site"
     And the output says "3 models, 7 records (1 hidden), 1 attachment"
 
+  Scenario: A multilingual site is summarised language by language
+    When I run "check" in the fixture directory "multilingual"
+    Then the command succeeds
+    And the output says "3 models, 2 flow blocks, 6 records in 2 languages (0 hidden), 1 attachment"
+
   Scenario: The project is found from a subdirectory
     When I run "check" in the fixture directory "site/content/blog/first-post"
     Then the command succeeds

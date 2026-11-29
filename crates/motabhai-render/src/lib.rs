@@ -8,15 +8,26 @@
 //! # What templates see
 //!
 //! - `this`: the record being rendered. Its fields, system fields
-//!   (`this._id`, ...), `parent`, `children` (a query), `attachments`,
-//!   `url_path`, `prev` and `next` are attributes. Queries chain with
-//!   `filter(field__op=value)`, `order_by("-field")`, `limit(n)`,
-//!   `offset(n)`, `include_hidden()` and `include_undiscoverable()`, and
-//!   run on iteration, `first()`, `count()` or `all()`.
-//! - `site`: `site.root`, `site.get("/path")` and `site.query("/path")`.
-//! - `config`: `name`, `url`, `language` and `base_path` from
-//!   `motabhai.toml`.
-//! - `bag("name")`: the parsed `databags/name.toml`.
+//!   (`this._id`, `this._alt`, ...), `parent`, `children` (a query),
+//!   `attachments`, `url_path`, `prev`, `next` and `alternatives` (the
+//!   record in each language, for a language switcher) are attributes.
+//!   Queries chain with `filter(field__op=value)`, `order_by("-field")`,
+//!   `limit(n)`, `offset(n)`, `include_hidden()` and
+//!   `include_undiscoverable()`, and run on iteration, `first()`, `count()`
+//!   or `all()`.
+//! - With `[pagination]` on the model, `this.pagination`: `page`, `pages`,
+//!   `per_page`, `total`, `items`, `prev` and `next`. With `[tags]`,
+//!   `this.tag_pages` and `this.tag_page("rust")`; a tag page also has the
+//!   global `tag` (`name`, `url_path`, `items`).
+//! - A `flow` field prints as its blocks, each rendered with its block
+//!   model's template, in which `this` is the block and `record` the
+//!   record. `field.blocks` lists them; each has `_block` and its fields.
+//! - `site`: `site.root`, `site.get("/path")` and `site.query("/path")`,
+//!   in the language of the page, and `site.get("/path", "de")`.
+//! - `config`: `name`, `url`, `language`, `base_path` and `alternatives`
+//!   from `motabhai.toml`.
+//! - `bag("name")`: the parsed `databags/name.toml`, and `bag("name.key")`
+//!   or `bag("name", "key")` for a value in it.
 //! - Attachments: `id`, `path`, `url_path`, `record`, and for images
 //!   `width`, `height`, `format`, `exif` and `thumbnail(width, height,
 //!   mode)` (see [`images`]).
@@ -37,8 +48,10 @@
 //! page, so template dependencies are exact, and the filters and objects of
 //! that page can record into its own dependency set.
 
+mod content;
 mod context;
 mod deps;
+mod feed;
 mod filters;
 pub mod images;
 mod links;
@@ -56,7 +69,7 @@ use motabhai_core::{Database, Error, Project, Record, Result, SourceFile};
 
 use crate::context::{Ctx, Shared};
 pub use crate::deps::Dependency;
-pub use crate::filters::ASSETS_DIR;
+pub use crate::filters::{ASSETS_DIR, escape_html};
 pub use crate::images::{ImageInfo, Thumbnail, ThumbnailSpec};
 use crate::objects::{ConfigObject, RecordObject, SiteObject};
 
@@ -65,6 +78,10 @@ pub const TEMPLATES_DIR: &str = "templates";
 
 /// The directory holding databags, relative to the project root.
 pub const DATABAGS_DIR: &str = "databags";
+
+/// The template of the page shown for a missing URL, built to `404.html`
+/// if it exists.
+pub const NOT_FOUND_TEMPLATE: &str = "404.html";
 
 /// The output of one render.
 #[derive(Debug, Clone)]
@@ -139,13 +156,11 @@ impl Renderer {
         filters::asset_output(&self.shared, path)
     }
 
-    /// The image attachment at `path`, a content path, if it is one.
+    /// The image attachment with this key (see
+    /// [`attachment_key`](motabhai_core::attachment_key)), if it is one.
     #[must_use]
-    pub fn image(&self, path: &str) -> Option<Arc<ImageInfo>> {
-        let (parent, name) = path.rsplit_once('/')?;
-        let parent = if parent.is_empty() { "/" } else { parent };
-        let record = self.shared.db.get(parent)?;
-        let attachment = record.attachments().iter().find(|a| a.id == name)?;
+    pub fn image(&self, key: &str) -> Option<Arc<ImageInfo>> {
+        let (_, attachment) = self.shared.db.attachment(key)?;
         self.shared.image(&attachment.file)
     }
 
@@ -153,11 +168,8 @@ impl Renderer {
     /// spec is valid.
     #[must_use]
     pub fn thumbnail(&self, spec: &ThumbnailSpec) -> Option<Thumbnail> {
-        let info = self.image(&spec.attachment)?;
-        let (parent, name) = spec.attachment.rsplit_once('/')?;
-        let parent = if parent.is_empty() { "/" } else { parent };
-        let record = self.shared.db.get(parent)?;
-        let attachment = record.attachments().iter().find(|a| a.id == name)?;
+        let (_, attachment) = self.shared.db.attachment(&spec.attachment)?;
+        let info = self.shared.image(&attachment.file)?;
         spec.resolve(&info, &attachment.url_path)
     }
 
@@ -168,11 +180,74 @@ impl Renderer {
 
     /// Renders `record` with the template `name`.
     pub fn render_with(&self, record: &Record, name: &str) -> Result<Rendered> {
-        let ctx = Arc::new(Ctx::new(self.shared.clone(), record.url_path().to_owned()));
+        self.render_view(record, name, 1, record.url_path(), None)
+    }
+
+    /// Renders page `page` (from 1) of a record whose model has
+    /// `[pagination]`, with its template.
+    pub fn render_page(&self, record: &Record, page: usize) -> Result<Rendered> {
+        let url = self.shared.db.page_url_path(record, page);
+        self.render_view(record, record.template(), page, &url, None)
+    }
+
+    /// Renders the page for `tag` among the children of `record`, whose
+    /// model has `[tags]`, with the tags' template.
+    ///
+    /// # Panics
+    ///
+    /// If the record's model has no `[tags]`.
+    pub fn render_tag(&self, record: &Record, tag: &str) -> Result<Rendered> {
+        let db = &self.shared.db;
+        let tags = db
+            .model(record.model())
+            .and_then(|m| m.tags.as_ref())
+            .expect("tag pages are of records with `[tags]`");
+        let url = db.tag_url_path(record, tag).unwrap_or_default();
+        self.render_view(record, &tags.template, 1, &url, Some(tag))
+    }
+
+    /// Renders the Atom feed of a record whose model has `[feed]`.
+    pub fn render_feed(&self, record: &Record) -> Result<Rendered> {
+        let ctx = self.context(record, record.url_path());
+        feed::render(&ctx, record)
+            .map_err(|error| self.convert_error(&error, ctx.take_code(), record))
+    }
+
+    /// Renders `templates/404.html` with the root record as `this`, for the
+    /// page a host shows when nothing is at a URL.
+    pub fn render_not_found(&self) -> Result<Rendered> {
+        let root = self.shared.db.root();
+        self.render_view(root, NOT_FOUND_TEMPLATE, 1, root.url_path(), None)
+    }
+
+    fn context(&self, record: &Record, url: &str) -> Arc<Ctx> {
+        let ctx = Arc::new(Ctx::new(
+            self.shared.clone(),
+            url.to_owned(),
+            record.alt().to_owned(),
+        ));
         // A page depends on its record even if the template reads nothing
         // from it: the record decides the template and the URL.
-        ctx.record(Dependency::Record(record.path().to_owned()));
-        let env = self.environment(&ctx, record);
+        ctx.record(Dependency::Record(record.key().to_owned()));
+        ctx
+    }
+
+    fn render_view(
+        &self,
+        record: &Record,
+        name: &str,
+        page: usize,
+        url: &str,
+        tag: Option<&str>,
+    ) -> Result<Rendered> {
+        let ctx = self.context(record, url);
+        let mut env = environment(&ctx);
+        env.add_global("this", RecordObject::page_value(&ctx, record, page));
+        if let Some(tag) = tag
+            && let Some(value) = content::TagObject::value(&ctx, record, tag)
+        {
+            env.add_global("tag", value);
+        }
         let result = env
             .get_template(name)
             .and_then(|template| template.render(()));
@@ -183,30 +258,6 @@ impl Renderer {
             }),
             Err(error) => Err(self.convert_error(&error, ctx.take_code(), record)),
         }
-    }
-
-    fn environment(&self, ctx: &Arc<Ctx>, record: &Record) -> Environment<'static> {
-        let mut env = Environment::new();
-        env.set_undefined_behavior(UndefinedBehavior::Strict);
-        // Debug mode keeps the source spans that error locations come from.
-        env.set_debug(true);
-        let shared = self.shared.clone();
-        let deps = ctx.deps.clone();
-        env.set_loader(move |name| {
-            deps.add(Dependency::Template(name.to_owned()));
-            Ok(shared.templates.get(name).map(|f| f.text().to_owned()))
-        });
-        filters::register(&mut env, ctx);
-        env.add_global("this", RecordObject::value(ctx, record));
-        env.add_global(
-            "site",
-            TemplateValue::from_object(SiteObject { ctx: ctx.clone() }),
-        );
-        env.add_global(
-            "config",
-            TemplateValue::from_object(ConfigObject { ctx: ctx.clone() }),
-        );
-        env
     }
 
     /// Turns a MiniJinja error into one pointing into the template it came
@@ -250,12 +301,16 @@ impl Renderer {
         } else {
             // No template to point into, such as when the record's own
             // template is missing: point at the record instead.
-            let file = record.source();
+            let file = record.alt_source().unwrap_or(record.source());
             let first_line = 0..file.text().find('\n').unwrap_or(file.text().len());
-            let message = if code == "motabhai::template::not_found" {
-                format!("the template `{}` does not exist", record.template())
-            } else {
-                message
+            let message = match (code, error.name()) {
+                ("motabhai::template::not_found", Some(name)) => {
+                    format!("the template `{name}` does not exist")
+                }
+                ("motabhai::template::not_found", None) => {
+                    format!("the template `{}` does not exist", record.template())
+                }
+                _ => message,
             };
             file.error(code, Some(first_line), message)
         };
@@ -264,6 +319,53 @@ impl Renderer {
             None => diagnostic.into(),
         }
     }
+}
+
+/// The URL of the page at `url_path` (relative to the site root), as a link
+/// on the site: under the base path, and percent-encoded.
+#[must_use]
+pub fn site_url(config: &motabhai_core::Config, url_path: &str) -> String {
+    format!(
+        "{}{}",
+        config.project.base_path(),
+        links::encode(url_path.trim_start_matches('/'))
+    )
+}
+
+/// The absolute URL of the page at `url_path`, if the site has a
+/// `project.url`.
+#[must_use]
+pub fn absolute_url(config: &motabhai_core::Config, url_path: &str) -> Option<String> {
+    let url = config.project.url.as_deref()?;
+    Some(format!(
+        "{url}{}",
+        links::encode(url_path.trim_start_matches('/'))
+    ))
+}
+
+/// A template environment for one render, without `this`: the loader,
+/// filters, functions and the `site` and `config` globals.
+pub(crate) fn environment(ctx: &Arc<Ctx>) -> Environment<'static> {
+    let mut env = Environment::new();
+    env.set_undefined_behavior(UndefinedBehavior::Strict);
+    // Debug mode keeps the source spans that error locations come from.
+    env.set_debug(true);
+    let shared = ctx.shared.clone();
+    let deps = ctx.deps.clone();
+    env.set_loader(move |name| {
+        deps.add(Dependency::Template(name.to_owned()));
+        Ok(shared.templates.get(name).map(|f| f.text().to_owned()))
+    });
+    filters::register(&mut env, ctx);
+    env.add_global(
+        "site",
+        TemplateValue::from_object(SiteObject { ctx: ctx.clone() }),
+    );
+    env.add_global(
+        "config",
+        TemplateValue::from_object(ConfigObject { ctx: ctx.clone() }),
+    );
+    env
 }
 
 /// The byte range of a 1-based line.

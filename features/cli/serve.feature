@@ -51,6 +51,16 @@ Feature: motabhai serve
       Then the response status is 404
       And the response contains "/__motabhai/events"
 
+    Scenario: A missing page shows the site's own 404 page if it has one
+      Given the file "templates/404.html":
+        """
+        <body>No such page</body>
+        """
+      When the server is started in the site
+      And I request "/nothing/"
+      Then the response status is 404
+      And the response contains "<body>No such page<script>"
+
     Scenario: A directory without a trailing slash is redirected
       Given the file "content/about/index.md":
         """

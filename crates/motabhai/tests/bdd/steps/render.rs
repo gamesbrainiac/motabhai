@@ -27,8 +27,8 @@ fn rendered_with(world: &mut SiteWorld, step: &Step, path: String) {
         let db = Arc::new(Database::load(&project)?);
         let renderer = Renderer::new(&project, db.clone())?;
         let record = db
-            .get(&path)
-            .unwrap_or_else(|| panic!("there is no record at {path:?}"));
+            .by_key(&path)
+            .unwrap_or_else(|| panic!("there is no record {path:?}"));
         renderer.render_with(record, TEMPLATE)
     });
     world.rendered = Some(result.map_err(|e| Reported::from_error(e, &root)));

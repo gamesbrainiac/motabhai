@@ -1,4 +1,7 @@
 //! Checking loaded models, records, the record tree and URL resolution.
+//!
+//! Records are named by key: a content path such as `/blog` for the
+//! primary language, or `de:/blog` for another.
 
 use cucumber::gherkin::Step;
 use cucumber::then;
@@ -7,11 +10,11 @@ use motabhai_core::{Record, Resolved};
 use super::{column, rows, same, value};
 use crate::SiteWorld;
 
-fn record<'w>(world: &'w SiteWorld, path: &str) -> &'w Record {
+fn record<'w>(world: &'w SiteWorld, key: &str) -> &'w Record {
     world
         .db()
-        .get(path)
-        .unwrap_or_else(|| panic!("there is no record at {path:?}"))
+        .by_key(key)
+        .unwrap_or_else(|| panic!("there is no record {key:?}"))
 }
 
 // Counts.
@@ -91,7 +94,7 @@ fn markdown_field(world: &mut SiteWorld, step: &Step, path: String, field: Strin
 
 #[then(expr = "there is no record {string}")]
 fn no_record(world: &mut SiteWorld, path: String) {
-    assert!(world.db().get(&path).is_none(), "{path:?} exists");
+    assert!(world.db().by_key(&path).is_none(), "{path:?} exists");
 }
 
 // The tree.
@@ -159,9 +162,17 @@ fn served_at(world: &mut SiteWorld, path: String, url: String) {
 }
 
 #[then(expr = "the URL {string} resolves to the record {string}")]
-fn resolves_to_record(world: &mut SiteWorld, url: String, path: String) {
+fn resolves_to_record(world: &mut SiteWorld, url: String, key: String) {
     match world.db().resolve_url(&url) {
-        Some(Resolved::Record(r)) => assert_eq!(r.path(), path),
+        Some(Resolved::Record(r)) => assert_eq!(r.key(), key),
+        other => panic!("{url:?} resolved to {other:?}"),
+    }
+}
+
+#[then(expr = "the URL {string} redirects to the record {string}")]
+fn redirects_to_record(world: &mut SiteWorld, url: String, key: String) {
+    match world.db().resolve_url(&url) {
+        Some(Resolved::Redirect(r)) => assert_eq!(r.key(), key),
         other => panic!("{url:?} resolved to {other:?}"),
     }
 }
@@ -185,7 +196,7 @@ fn urls_round_trip(world: &mut SiteWorld) {
     let db = world.db();
     for record in db.records().filter(|r| !r.is_hidden()) {
         match db.resolve_url(record.url_path()) {
-            Some(Resolved::Record(r)) => assert_eq!(r.path(), record.path()),
+            Some(Resolved::Record(r)) => assert_eq!(r.key(), record.key()),
             other => panic!("{:?} resolved to {other:?}", record.url_path()),
         }
     }

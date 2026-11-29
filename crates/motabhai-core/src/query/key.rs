@@ -161,6 +161,8 @@ fn encode_value(value: &Value) -> Toml {
         Value::Date(d) => tagged("date", d.to_string()),
         Value::DateTime(dt) => tagged("datetime", dt.to_string()),
         Value::List(items) => Toml::Array(items.iter().map(|s| s.as_str().into()).collect()),
+        // Templates cannot filter by blocks, so this never reads back.
+        Value::Flow(_) => tagged("flow", String::new()),
     }
 }
 

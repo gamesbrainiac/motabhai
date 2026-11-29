@@ -1,0 +1,16 @@
+{% extends "layout.html" %}
+{% set strings = bag("strings." ~ this._alt) %}
+{% block title %}{{ this.title }}{% if this.pagination.page > 1 %} ({{ this.pagination.page }}/{{ this.pagination.pages }}){% endif %}{% endblock %}
+{% block body %}
+<h1>{{ this.title }}</h1>
+<p><a href="{{ this|url }}feed.xml">{{ strings.feed }}</a></p>
+{%- for post in this.pagination.items %}
+<article><h2><a href="{{ post|url }}">{{ post.title }}</a></h2><time>{{ post.pub_date }}</time></article>
+{%- endfor %}
+<p>
+{%- if this.pagination.prev %}<a href="{{ this.pagination.prev|url }}">{{ strings.newer }}</a>{% endif %}
+{%- if this.pagination.next %}<a href="{{ this.pagination.next|url }}">{{ strings.older }}</a>{% endif %}
+</p>
+<p>{{ strings.tags }}:
+{%- for tag in this.tag_pages %} <a href="{{ tag|url }}">{{ tag.name }}</a>{% endfor %}</p>
+{% endblock %}

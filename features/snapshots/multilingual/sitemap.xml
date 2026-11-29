@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+<url><loc>https://example.org/</loc><xhtml:link rel="alternate" hreflang="en" href="https://example.org/"/><xhtml:link rel="alternate" hreflang="de" href="https://example.org/de/"/></url>
+<url><loc>https://example.org/about/</loc><xhtml:link rel="alternate" hreflang="en" href="https://example.org/about/"/><xhtml:link rel="alternate" hreflang="de" href="https://example.org/de/ueber-uns/"/></url>
+<url><loc>https://example.org/blog/</loc><xhtml:link rel="alternate" hreflang="en" href="https://example.org/blog/"/><xhtml:link rel="alternate" hreflang="de" href="https://example.org/de/blog/"/></url>
+<url><loc>https://example.org/blog/tag/news/</loc></url>
+<url><loc>https://example.org/blog/tag/rust/</loc></url>
+<url><loc>https://example.org/blog/2026/hello/</loc><xhtml:link rel="alternate" hreflang="en" href="https://example.org/blog/2026/hello/"/><xhtml:link rel="alternate" hreflang="de" href="https://example.org/de/blog/2026/hello/"/></url>
+<url><loc>https://example.org/blog/2026/second/</loc><xhtml:link rel="alternate" hreflang="en" href="https://example.org/blog/2026/second/"/><xhtml:link rel="alternate" hreflang="de" href="https://example.org/de/blog/2026/second/"/></url>
+<url><loc>https://example.org/blog/2026/third/</loc><xhtml:link rel="alternate" hreflang="en" href="https://example.org/blog/2026/third/"/><xhtml:link rel="alternate" hreflang="de" href="https://example.org/de/blog/2026/third/"/></url>
+<url><loc>https://example.org/de/</loc><xhtml:link rel="alternate" hreflang="en" href="https://example.org/"/><xhtml:link rel="alternate" hreflang="de" href="https://example.org/de/"/></url>
+<url><loc>https://example.org/de/ueber-uns/</loc><xhtml:link rel="alternate" hreflang="en" href="https://example.org/about/"/><xhtml:link rel="alternate" hreflang="de" href="https://example.org/de/ueber-uns/"/></url>
+<url><loc>https://example.org/de/blog/</loc><xhtml:link rel="alternate" hreflang="en" href="https://example.org/blog/"/><xhtml:link rel="alternate" hreflang="de" href="https://example.org/de/blog/"/></url>
+<url><loc>https://example.org/de/blog/tag/news/</loc></url>
+<url><loc>https://example.org/de/blog/tag/rust/</loc></url>
+<url><loc>https://example.org/de/blog/2026/hello/</loc><xhtml:link rel="alternate" hreflang="en" href="https://example.org/blog/2026/hello/"/><xhtml:link rel="alternate" hreflang="de" href="https://example.org/de/blog/2026/hello/"/></url>
+<url><loc>https://example.org/de/blog/2026/second/</loc><xhtml:link rel="alternate" hreflang="en" href="https://example.org/blog/2026/second/"/><xhtml:link rel="alternate" hreflang="de" href="https://example.org/de/blog/2026/second/"/></url>
+<url><loc>https://example.org/de/blog/2026/third/</loc><xhtml:link rel="alternate" hreflang="en" href="https://example.org/blog/2026/third/"/><xhtml:link rel="alternate" hreflang="de" href="https://example.org/de/blog/2026/third/"/></url>
+</urlset>

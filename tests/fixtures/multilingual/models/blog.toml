@@ -1,0 +1,21 @@
+[children]
+model = "post"
+allowed_models = ["post"]
+order_by = ["-pub_date"]
+slug_format = "{pub_date:%Y}/{_id}"
+
+[attachments]
+enabled = false
+
+[pagination]
+per_page = 2
+
+[tags]
+field = "tags"
+
+[feed]
+limit = 10
+
+[fields.title]
+type = "string"
+required = true

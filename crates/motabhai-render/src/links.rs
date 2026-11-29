@@ -66,18 +66,18 @@ pub(crate) fn resolve(ctx: &Ctx, target: &str, page_url: &str) -> String {
     format!("{}{suffix}", under_base(ctx, &path))
 }
 
-/// The encoded URL path of the record or attachment at a content path.
+/// The encoded URL path of the record or attachment at a content path, in
+/// the language of the page.
 fn content_url(ctx: &Ctx, path: &str) -> Option<String> {
     let db = ctx.db();
-    let normalized = motabhai_core::query::normalize_path(path);
-    if let Some(record) = db.get(&normalized) {
-        ctx.record(Dependency::Record(record.path().to_owned()));
+    let key = ctx.key_for(path);
+    ctx.record(Dependency::Record(key.clone()));
+    if let Some(record) = db.by_key(&key) {
         return Some(encode(record.url_path()));
     }
-    ctx.record(Dependency::Record(normalized.clone()));
-    let (parent, name) = normalized.rsplit_once('/')?;
-    let record = db.get(parent)?;
-    ctx.record(Dependency::Record(record.path().to_owned()));
+    let (parent, name) = motabhai_core::split_attachment_key(&key)?;
+    ctx.record(Dependency::Record(parent.clone()));
+    let record = db.by_key(&parent)?;
     let attachment = record.attachments().iter().find(|a| a.id == name)?;
     Some(encode(&attachment.url_path))
 }

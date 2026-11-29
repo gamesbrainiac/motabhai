@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="{{ this._alt }}">
+<head>
+<meta charset="utf-8">
+<title>{% block title %}{{ this.title }}{% endblock %} | {{ config.name }}</title>
+<link rel="stylesheet" href="{{ '/css/main.css'|asseturl }}">
+{%- for alt in this.alternatives if not alt.is_current %}
+<link rel="alternate" hreflang="{{ alt.alt }}" href="{{ alt|url }}">
+{%- endfor %}
+</head>
+<body>
+<nav>
+<a href="{{ '/'|url }}">{{ site.root.title }}</a>
+<a href="{{ '/about'|url }}">{{ site.get('/about').title }}</a>
+<a href="{{ '/blog'|url }}">{{ site.get('/blog').title }}</a>
+</nav>
+<ul class="languages">
+{%- for alt in this.alternatives %}
+<li><a href="{{ alt|url }}" hreflang="{{ alt.alt }}"{% if alt.is_current %} aria-current="true"{% endif %}>{{ alt.name }}</a></li>
+{%- endfor %}
+</ul>
+<main>
+{% block body %}{% endblock %}
+</main>
+</body>
+</html>

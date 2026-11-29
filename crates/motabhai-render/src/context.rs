@@ -48,6 +48,12 @@ pub(crate) struct Ctx {
     /// The URL path of the page being rendered, which relative links in
     /// templates resolve against.
     pub page_url: String,
+    /// The language of the page being rendered, which content paths in
+    /// templates and links resolve in.
+    pub alt: String,
+    /// How deep block templates are nested, to stop a block that renders
+    /// its own record's flow field from recursing forever.
+    pub depth: std::sync::atomic::AtomicUsize,
     /// The error code for the error being raised, set by motabhai's own
     /// filters, functions and objects. MiniJinja errors carry only a kind, so
     /// the code travels beside them.
@@ -55,17 +61,25 @@ pub(crate) struct Ctx {
 }
 
 impl Ctx {
-    pub fn new(shared: Arc<Shared>, page_url: String) -> Self {
+    pub fn new(shared: Arc<Shared>, page_url: String, alt: String) -> Self {
         Self {
             shared,
             deps: Recorder::default(),
             page_url,
+            alt,
+            depth: std::sync::atomic::AtomicUsize::new(0),
             code: Mutex::new(None),
         }
     }
 
     pub fn db(&self) -> &Database {
         &self.shared.db
+    }
+
+    /// The key of the record at content path `path` in this page's
+    /// language.
+    pub fn key_for(&self, path: &str) -> String {
+        motabhai_core::record_key(path, &self.alt, &self.db().config().primary().code)
     }
 
     pub fn record(&self, dependency: Dependency) {

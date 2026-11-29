@@ -1,5 +1,7 @@
 //! Converting between field values, TOML and template values.
 
+use std::sync::Arc;
+
 use minijinja::value::{Value as TemplateValue, ValueKind};
 use motabhai_core::{Record, Value};
 
@@ -9,8 +11,13 @@ use crate::markdown;
 
 /// A field value as templates see it. Markdown renders to HTML (resolving
 /// links against `record`, the record it belongs to), HTML is marked safe,
-/// and dates become ISO 8601 text.
-pub(crate) fn to_template(ctx: &Ctx, record: &Record, value: &Value) -> TemplateValue {
+/// dates become ISO 8601 text, and a flow field becomes its blocks.
+pub(crate) fn to_template(
+    ctx: &Arc<Ctx>,
+    record: &Record,
+    field: &str,
+    value: &Value,
+) -> TemplateValue {
     match value {
         Value::String(s) => TemplateValue::from(s.as_str()),
         Value::Markdown(source) => {
@@ -25,6 +32,7 @@ pub(crate) fn to_template(ctx: &Ctx, record: &Record, value: &Value) -> Template
         Value::Date(date) => TemplateValue::from(date.to_string()),
         Value::DateTime(datetime) => TemplateValue::from(datetime.to_string()),
         Value::List(items) => TemplateValue::from(items.clone()),
+        Value::Flow(_) => crate::content::FlowObject::value(ctx, record, field),
         // `Value` is non-exhaustive; a new kind of value shows as text until
         // it gets its own conversion.
         #[allow(unreachable_patterns)]

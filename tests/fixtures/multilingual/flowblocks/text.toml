@@ -1,0 +1,6 @@
+[block]
+label = "Text"
+
+[fields.text]
+type = "markdown"
+required = true
