@@ -93,6 +93,23 @@ do not run on it unchanged.
 | Deploy command | ✅ rsync, FTP, GitHub Pages | ✅ GitHub Pages, rsync and S3-compatible storage |
 | Plugins | ✅ Python packages | Build hooks that run shell commands; no plugin API yet |
 
+## Build times
+
+The same generated blog of 1,000 posts, each a few paragraphs of Markdown
+with a code block, built by each tool (one run each, on an Apple Silicon
+Mac):
+
+| Tool | Clean build | No changes | One post edited |
+|---|---|---|---|
+| motabhai 0.1.0 | 0.21 s | 0.11 s | 0.12 s |
+| [Zola](https://www.getzola.org/) 0.23.6 | 0.16 s | 0.29 s | 0.28 s |
+| Lektor 3.3.14 | 1.96 s | 0.68 s | 0.79 s |
+
+Zola is fastest from clean, but it has no incremental builds, so every
+build is a full one. motabhai redoes only the pages whose inputs changed.
+Lektor's times are without syntax highlighting, which it needs a plugin
+for. Run [`scripts/bench`](scripts/bench) to measure on your machine.
+
 ## Quickstart
 
 Download a binary from the
