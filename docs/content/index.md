@@ -60,6 +60,25 @@ Everything ships in a single executable. There is no runtime to install, no
   `motabhai::content::unknown_field`, names its file, line and column, and
   shows the source around it. A build reports all of them at once.
 
+## Build times
+
+The same generated blog of 1,000 posts, each a few paragraphs of Markdown
+with a code block, built by each tool (one run each, on an Apple Silicon
+Mac):
+
+| Tool | Clean build | No changes | One post edited |
+|---|---|---|---|
+| motabhai 0.1.0 | 0.21 s | 0.11 s | 0.12 s |
+| [Zola](https://www.getzola.org/) 0.23.6 | 0.16 s | 0.29 s | 0.28 s |
+| [Lektor](https://www.getlektor.com/) 3.3.14 | 1.96 s | 0.68 s | 0.79 s |
+
+Zola is fastest from clean, but it has no incremental builds, so every
+build is a full one. motabhai redoes only the pages whose inputs changed.
+Lektor's times are without syntax highlighting, which it needs a plugin
+for. `scripts/bench` in the
+[repository](https://github.com/gamesbrainiac/motabhai) measures them on
+your machine.
+
 ## Where to go next
 
 - [Install motabhai](/installation), then follow the
