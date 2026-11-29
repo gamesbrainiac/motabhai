@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/mascot.svg" width="200" alt="Motabhai, a chubby, smiling big brother in a kurta who waves and holds a letter in front of him">
+</p>
+
 # motabhai
 
 A static CMS in the spirit of [Lektor](https://www.getlektor.com/), written
