@@ -1,0 +1,125 @@
+# motabhai
+
+A static CMS in the spirit of [Lektor](https://www.getlektor.com/), written
+in Rust. It is one binary with a build engine and a dev server, and a
+browser-based admin UI is planned.
+
+> **Status:** early development, version 0.0.0. Phases 0 to 3 of
+> [`PLAN.md`](PLAN.md) are done: the content model, rendering, incremental
+> builds and the dev server with live reload. Asset processing, flow
+> blocks, translations, the admin UI and deployment are still to come.
+> Nothing is released yet, and formats may change.
+
+## What it does today
+
+- **Models and content.** TOML models declare each page's fields. Content
+  is Markdown with TOML front matter, one directory per page. Files beside
+  a page are its attachments.
+- **Templates.** [MiniJinja](https://github.com/mitsuhiko/minijinja)
+  (Jinja2 syntax) templates use the globals `this`, `site`, `config` and
+  `bag()`. Queries chain, as in
+  `this.children.filter(tags__contains="rust").order_by("-pub_date").limit(5)`.
+- **Markdown.** Rendering uses pulldown-cmark, with syntax highlighting and
+  relative links that resolve to the right URLs.
+- **Base paths.** A site served from a subdirectory such as `/repo/` links
+  correctly, because the base path comes from the configured `url`.
+- **Incremental builds.** Each output records what it read. The next build
+  redoes only outputs whose inputs changed and removes outputs whose source
+  is gone, so the output always matches a clean build.
+- **Dev server.** `motabhai serve` rebuilds when files change and reloads
+  the browser. Build errors appear in the terminal and over the page.
+- **Errors.** Every error names its file, line and column and shows the
+  source around it, and a build reports all of them at once.
+
+## Getting started
+
+You need Rust 1.100 or later. There are no release binaries yet, so build
+from source:
+
+```sh
+cargo install --path crates/motabhai
+```
+
+Create a site from the starter template, then run the dev server:
+
+```sh
+motabhai new mysite
+cd mysite
+motabhai serve          # http://127.0.0.1:5000/
+```
+
+| Command | What it does |
+|---|---|
+| `motabhai new <dir>` | Creates a site from the starter template |
+| `motabhai check` | Loads and validates the project without building it |
+| `motabhai build [-o DIR]` | Builds into `public/` or `DIR`, redoing only what changed |
+| `motabhai serve [--port N] [--host ADDR] [-o DIR]` | Builds, serves on localhost, rebuilds and reloads on changes |
+| `motabhai clean [-o DIR]` | Removes the output directory and its build state |
+
+Each command finds the project by searching upward from the current
+directory for `motabhai.toml`, or takes `--project <path>`.
+
+## A site on disk
+
+```
+mysite/
+  motabhai.toml          # name, url, language
+  models/page.toml       # fields and child settings for each model
+  content/
+    index.md             # the root page
+    blog/
+      index.md
+      hello-world/
+        index.md         # TOML front matter, then the Markdown body
+        photo.jpg        # an attachment
+  templates/layout.html
+  databags/menu.toml     # data any template can read with bag("menu")
+  assets/css/main.css    # copied to the output as-is
+```
+
+A content file looks like this:
+
+```
++++
+title = "Hello, world"
+pub_date = 2026-11-29
+tags = ["meta"]
++++
+
+Markdown body goes here.
+```
+
+Build output goes to `public/`. Build state, a cache of what the last
+build made from what, goes to `.motabhai/`. Both belong in `.gitignore`, and
+the starter adds them.
+
+## Developing motabhai
+
+The workspace has five crates:
+
+| Crate | Responsibility |
+|---|---|
+| `motabhai-core` | Config, models, field types, content database, queries |
+| `motabhai-render` | MiniJinja environment, Markdown, template objects and filters |
+| `motabhai-build` | Artifacts, incremental builds, build state |
+| `motabhai-server` | Dev server, file watching, live reload |
+| `motabhai` | The command-line binary |
+
+All behaviour is specified as Gherkin scenarios in [`features/`](features/)
+and run with [cucumber-rs](https://github.com/cucumber-rs/cucumber). New
+behaviour starts with a scenario. See
+[`features/README.md`](features/README.md) for the conventions.
+
+```sh
+cargo test --workspace                    # unit tests and every scenario
+cargo test --test bdd -- --name "slug"    # scenarios whose name matches a regex
+scripts/check                             # fmt, clippy, tests and docs in a Linux container (Podman)
+```
+
+[`PLAN.md`](PLAN.md) has the roadmap and the design decisions.
+[`HANDOVER.md`](HANDOVER.md) describes the current state of the code for
+whoever works on it next.
+
+## Licence
+
+Licensed under the [MIT licence](LICENSE).
