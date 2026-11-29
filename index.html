@@ -83,6 +83,21 @@ feeds</strong>, a <strong>sitemap</strong>, a <strong>404 page</strong>, date-ba
 <code>motabhai::content::unknown_field</code>, names its file, line and column, and
 shows the source around it. A build reports all of them at once.</li>
 </ul>
+<h2>Build times</h2>
+<p>The same generated blog of 1,000 posts, each a few paragraphs of Markdown
+with a code block, built by each tool (one run each, on an Apple Silicon
+Mac):</p>
+<table><thead><tr><th>Tool</th><th>Clean build</th><th>No changes</th><th>One post edited</th></tr></thead><tbody>
+<tr><td>motabhai 0.1.0</td><td>0.21 s</td><td>0.11 s</td><td>0.12 s</td></tr>
+<tr><td><a href="https://www.getzola.org/">Zola</a> 0.23.6</td><td>0.16 s</td><td>0.29 s</td><td>0.28 s</td></tr>
+<tr><td><a href="https://www.getlektor.com/">Lektor</a> 3.3.14</td><td>1.96 s</td><td>0.68 s</td><td>0.79 s</td></tr>
+</tbody></table>
+<p>Zola is fastest from clean, but it has no incremental builds, so every
+build is a full one. motabhai redoes only the pages whose inputs changed.
+Lektor's times are without syntax highlighting, which it needs a plugin
+for. <code>scripts/bench</code> in the
+<a href="https://github.com/gamesbrainiac/motabhai">repository</a> measures them on
+your machine.</p>
 <h2>Where to go next</h2>
 <ul>
 <li><a href="/motabhai/installation/">Install motabhai</a>, then follow the
