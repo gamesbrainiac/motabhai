@@ -613,17 +613,17 @@ Goal: reorganise the site from the tree. Uses the tree of phase 1.
 Note: children have no manual order (queries order them by a field), so
 dragging **moves a page under another parent**; it does not reorder.
 
-- [ ] **Drag and drop** in the sidebar and on the Pages screen. Dropping a
+- [x] **Drag and drop** in the sidebar and on the Pages screen. Dropping a
   page on another posts the existing `/admin/move` with the new parent and
   the same ID. Rows that cannot take children are not drop targets; the
   server still decides, and a refused move is a toast with the problem and
   nothing moved. A dialog confirms first, showing the old and new URL,
   because a move changes URLs. Keyboard users keep "Move or rename".
-- [ ] **Inline rename** on the Pages screen (F2 or a rename button): edits
+- [x] **Inline rename** on the Pages screen (F2 or a rename button): edits
   the page's **ID**, which is its directory and the end of its URL,
   through the same endpoint, with the same URL warning. Titles are fields
   and are changed in the form.
-- [ ] **Bulk actions** on the Pages screen: checkboxes, select all in a
+- [x] **Bulk actions** on the Pages screen: checkboxes, select all in a
   branch, then Delete, Hide or Unhide. `POST /admin/bulk` takes an action
   and keys. A page whose ancestor is also selected is skipped for Delete.
   Hide and Unhide write only `_hidden`. Each page succeeds or fails on its
@@ -634,6 +634,27 @@ Scenarios: HTTP ones for `/admin/bulk` (each action, nested selections,
 the root refused, partial failure, only `_hidden` changing in the file);
 `@browser` ones for a drag that moves, a drag that is refused, a rename,
 and a bulk hide.
+
+### Decisions (phase 5, 2026-11-30)
+
+- **Moves.** `js/moves.js` posts to the existing `/admin/move` (also for
+  the inline rename) after a dialog with the old and new URL; the server
+  decides. `js/dragdrop.js` listens for `dragstart`/`dragover`/`drop` on
+  rows with `data-drag-key`/`data-drop-key`, set in `tree.html` and the
+  Pages table; a refusal is a toast shown after the reload
+  (`toastAfterLoad`, kept in localStorage). A page is not a target for
+  itself, its descendants or its current parent.
+- **Rename** (`js/rename.js`) edits the ID in place; Enter asks, Escape
+  gives up.
+- **`POST /admin/bulk`** (`admin/tree.rs`): `action` and repeated `key`;
+  each page is done on its own and the answer is JSON with `done`,
+  `skipped` (pages under a deleted one) and `refused`. Hide and unhide
+  write only `_hidden`. The home page is refused but does not stop the
+  rest. `js/bulk.js` confirms Delete with the page and attachment counts
+  (`data-pages`, `data-attachments` on each row).
+- **Scenarios:** a rule in `admin.feature` ("Several pages are deleted,
+  hidden or unhidden at once") and `features/browser/pages.feature` (16).
+- **New dependencies:** none.
 
 ## Phase 6: media library
 

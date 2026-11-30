@@ -143,6 +143,22 @@ every browser has on by default.
   directory, with its children, translations and attachments. Deleting
   asks first, and removes the page's directory with the pages and
   attachments in it. The root page can be neither moved nor deleted.
+- **Reorganising from the tree.** Drag a page onto another, in the sidebar
+  or on the Pages screen, to move it under that page (children have no
+  manual order, so dragging never reorders). A dialog first shows the old
+  and the new URL, because a move changes URLs; the server still decides,
+  and a refused move shows its reason and moves nothing. Pages whose
+  model takes no children are not drop targets. On the Pages screen, the
+  rename button or F2 turns a title into an input for the page's **ID**
+  (its directory and the end of its URL), with the same URL check; titles
+  are changed in the form. "Move or rename" remains for the keyboard.
+- **Bulk actions.** Tick pages on the Pages screen (or "Select all", or
+  "Select branch" for everything under the ticked pages), then Hide,
+  Unhide or Delete. Hide and Unhide change only `_hidden`. Delete asks
+  first, counting the pages and attachments that go; a page whose parent
+  is deleted too is skipped, as it goes with it. Each page succeeds or
+  fails on its own, and the toasts after the reload list what was done and
+  each refusal. The home page is always refused.
 - **Themes** in the sidebar lists the installed [themes](/themes), marks
   the one in use, and changes the one the site uses, by rewriting `theme`
   in `motabhai.toml`. It also lists the site's own templates and assets,

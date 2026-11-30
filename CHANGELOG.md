@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The admin reorganises pages from the tree. Dragging a page onto another
+  (sidebar or Pages screen) moves it there after a dialog showing the old
+  and new URL; F2 or the rename button on the Pages screen edits a page's
+  ID; tick pages and Hide, Unhide or Delete them together. New endpoint:
+  `POST /admin/bulk` (`action` = `delete`, `hide` or `unhide`, and `key`
+  repeated), answering JSON of what was done, skipped and refused.
 - The admin has a media library at `/admin/media`: every attachment of the
   site with a thumbnail, page, type, size and image dimensions, filtered
   by name or kind, sorted by name, size or page, with the pages that use
