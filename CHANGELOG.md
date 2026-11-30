@@ -2,6 +2,50 @@
 
 ## Unreleased
 
+- The admin reorganises pages from the tree. Dragging a page onto another
+  (sidebar or Pages screen) moves it there after a dialog showing the old
+  and new URL; F2 or the rename button on the Pages screen edits a page's
+  ID; tick pages and Hide, Unhide or Delete them together. New endpoint:
+  `POST /admin/bulk` (`action` = `delete`, `hide` or `unhide`, and `key`
+  repeated), answering JSON of what was done, skipped and refused.
+- The admin has a media library at `/admin/media`: every attachment of the
+  site with a thumbnail, page, type, size and image dimensions, filtered
+  by name or kind, sorted by name, size or page, with the pages that use
+  each file, upload to a chosen page, delete, and a button copying the
+  Markdown link or image tag. The attachments panel of the edit page shares
+  its thumbnails, sizes and copy button. Thumbnails are made on demand and
+  cached in `.motabhai/previews/`. New endpoints: `GET /admin/media` and
+  `GET /admin/media/thumb?key=`; uploads and deletions take `back=media` to
+  return to the library. `motabhai-build` gains `attachment_users` and
+  `preview`.
+- The admin has a command palette and keyboard shortcuts. Ctrl/Cmd+K
+  opens a search of pages (by title in any language, ID or path, best
+  match first) and actions (screens, "New <model>", View site, theme,
+  and for the page being edited: View, Add child, Move or rename,
+  Delete); with nothing typed it lists the pages edited last. `/` focuses
+  the sidebar filter, `g p` goes to Pages, `n` to New and `?` lists the
+  shortcuts; none fires while typing. New endpoint:
+  `GET /admin/search?q=&page=`, answering an HTML fragment.
+- The admin's preview is live. While a record is edited, the frame beside
+  the form shows the page as it would be if saved now, a moment after
+  each pause in typing, without writing anything and without losing its
+  scroll position. Input a save would refuse keeps the last good preview
+  under a badge naming the problem. A toggle shows the form and preview
+  side by side, the form alone or the preview alone, and remembers the
+  choice; narrow screens switch between the two. New endpoint:
+  `POST /admin/preview?key=`, which takes the form a save takes and
+  answers with the rendered page, or 422 and the problems as JSON.
+  In the libraries: `motabhai_core::edit::prepare` (the text a save would
+  write), `Database::load_with` (the site with one content file replaced
+  in memory) and `motabhai_build::Build::asset_urls`.
+- Markdown and HTML fields in the admin are edited in a code editor
+  (CodeMirror 6, served from the binary): syntax highlighting, soft wrap,
+  list continuation, Tab to indent (Escape then Tab leaves), undo, find
+  and replace, and a line and word count. Markdown fields have a toolbar
+  and shortcuts: bold (Ctrl/Cmd+B), italic (Ctrl/Cmd+I), link
+  (Ctrl/Cmd+Shift+K), heading, quote, code, lists and a rule. Ctrl/Cmd+S
+  still saves. What is saved is the text typed. Plain `text` and `strings`
+  fields stay textareas, now growing with their content.
 - The admin has a new look and layout. Every page has a sidebar with the
   navigation and the page tree, and a top bar with where you are, the
   page's actions, "View site" and a light, dark or system theme toggle.

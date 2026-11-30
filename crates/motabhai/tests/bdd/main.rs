@@ -261,8 +261,18 @@ fn main() {
     let mut cli = cucumber::cli::Opts::<_, _, _, cucumber::cli::Empty>::parsed();
     let name = cli.re_filter.take();
     let tags = cli.tags_filter.take();
+    let serial_browsers = steps::browser::serial();
     futures::executor::block_on(
         SiteWorld::cucumber()
+            // Each `@browser` scenario in flight keeps a Chromium open.
+            // Where that is too many they run one at a time instead.
+            .which_scenario(move |feature, rule, scenario| {
+                if serial_browsers && needs_browser(feature, rule, scenario) {
+                    cucumber::ScenarioType::Serial
+                } else {
+                    cucumber::ScenarioType::Concurrent
+                }
+            })
             .with_cli(cli)
             .fail_on_skipped()
             .filter_run_and_exit(features, move |feature, rule, scenario| {

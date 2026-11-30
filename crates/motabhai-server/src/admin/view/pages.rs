@@ -57,16 +57,7 @@ pub(crate) fn edit(
         .config()
         .alternative(record.alt())
         .map_or_default(|a| a.name.clone());
-    let attachments: Vec<Context> = record
-        .attachments()
-        .iter()
-        .map(|a| {
-            context! {
-                name => a.id.as_str(),
-                url => format!("{}{}", base.trim_end_matches('/'), a.url_path),
-            }
-        })
-        .collect();
+    let attachments = Context::from(Serde(super::of_record(site, db, record)));
     context! {
         shell => shell(site, Some(db), Section::Pages, Some(record.path())),
         toast => saved.then_some("Saved."),
@@ -80,6 +71,7 @@ pub(crate) fn edit(
         has_translation => record.alt_source().is_some(),
         hidden => record.is_hidden(),
         preview => preview,
+        preview_action => crate::admin::preview::preview_url(key),
         breadcrumbs => Context::from(Serde(breadcrumbs(db, record))),
         languages => Context::from(Serde(languages(db, record))),
         fields => Context::from(Serde(fields)),

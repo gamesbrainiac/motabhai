@@ -70,7 +70,7 @@ use motabhai_core::{Database, Error, Project, Record, Result, SourceFile};
 use crate::context::{Ctx, Shared};
 pub use crate::deps::Dependency;
 pub use crate::filters::{ASSETS_DIR, escape_html};
-pub use crate::images::{ImageInfo, Thumbnail, ThumbnailSpec};
+pub use crate::images::{ImageInfo, Thumbnail, ThumbnailSpec, read_info};
 use crate::objects::{ConfigObject, RecordObject, SiteObject};
 
 /// The directory holding templates, relative to the project root.

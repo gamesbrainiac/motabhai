@@ -1,4 +1,5 @@
 {% extends "layout.html" %}
+{% from "icons.html" import icon %}
 {% block title %}Pages{% endblock %}
 {% block crumbs %}<nav class="crumbs" aria-label="Breadcrumbs"><span aria-current="page">Pages</span></nav>{% endblock %}
 {% block actions %}<a class="button primary" href="/admin/new">New page</a>{% endblock %}
@@ -7,10 +8,19 @@
   <h1>Pages</h1>
   <p class="meta">{{ count }} page{{ "s" if count != 1 }}</p>
 </div>
+<div class="bulk-bar" data-bulk-bar hidden>
+  <span class="bulk-count" data-bulk-count role="status"></span>
+  <button type="button" class="small ghost" data-bulk-branch>Select branch</button>
+  <button type="button" class="small" data-bulk="hide">Hide</button>
+  <button type="button" class="small" data-bulk="unhide">Unhide</button>
+  <button type="button" class="small danger" data-bulk="delete">Delete</button>
+  <button type="button" class="small ghost" data-bulk-clear>Clear selection</button>
+</div>
 <div class="table-wrap">
-<table class="pages">
+<table class="pages" data-pages-table>
   <thead>
     <tr>
+      <th scope="col" class="check"><input type="checkbox" aria-label="Select all pages" data-bulk-all></th>
       <th scope="col">Title</th>
       <th scope="col">Path</th>
       <th scope="col">Model</th>
@@ -21,8 +31,12 @@
   </thead>
   <tbody>
     {%- for r in rows %}
-    <tr>
-      <td class="title" style="--depth: {{ r.depth }}"><a href="{{ r.url }}" class="label">{{ r.label }}</a></td>
+    <tr data-url="{{ r.site_url }}" data-path="{{ r.path }}" data-pages="{{ r.pages }}" data-attachments="{{ r.attachments }}" data-label="{{ r.label }}"
+      {%- if r.movable %} draggable="true" data-drag-key="{{ r.path }}" data-drag-id="{{ r.id }}"{% endif %}
+      {%- if r.droppable %} data-drop-key="{{ r.path }}"{% endif %}>
+      <td class="check">{% if r.movable %}<input type="checkbox" aria-label="Select {{ r.label }}" data-bulk-select value="{{ r.path }}">{% endif %}</td>
+      <td class="title" style="--depth: {{ r.depth }}"><a href="{{ r.url }}" class="label">{{ r.label }}</a>
+        {%- if r.movable %} <button type="button" class="icon-button small ghost rename" aria-label="Rename {{ r.label }}" title="Rename (F2)" data-rename>{{ icon("edit") }}</button>{% endif %}</td>
       <td><code>{{ r.path }}</code></td>
       <td class="model">{{ r.model }}</td>
       <td>{% if r.hidden %}<span class="tag">hidden</span>{% endif %}</td>

@@ -19,5 +19,14 @@ import "./js/theme.js";
 import "./js/tree.js";
 import "./js/drawer.js";
 import "./js/panels.js";
+import "./js/editor.js";
+import "./js/preview.js";
+import "./js/view.js";
+import "./js/palette.js";
+import "./js/keys.js";
+import "./js/dragdrop.js";
+import "./js/rename.js";
+import "./js/bulk.js";
+import "./js/media.js";
 
 start();

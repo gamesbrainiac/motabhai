@@ -381,11 +381,25 @@ fn no_file(world: &mut SiteWorld, path: String) {
     assert!(!world.root().join(&path).exists(), "{path} exists");
 }
 
+#[then(expr = "the directory {string} holds {int} file(s)")]
+fn directory_holds(world: &mut SiteWorld, path: String, count: usize) {
+    let found = std::fs::read_dir(world.root().join(&path))
+        .map_or(0, |entries| entries.filter_map(Result::ok).count());
+    assert_eq!(found, count, "files in {path}");
+}
+
 #[then(expr = "the file {string} contains {string}")]
 fn file_contains(world: &mut SiteWorld, path: String, text: String) {
     let actual = std::fs::read_to_string(world.root().join(&path))
         .unwrap_or_else(|e| panic!("cannot read {path:?}: {e}"));
     assert!(actual.contains(&text), "{text:?} not in {path}:\n{actual}");
+}
+
+#[then(expr = "the file {string} does not contain {string}")]
+fn file_lacks(world: &mut SiteWorld, path: String, text: String) {
+    let actual = std::fs::read_to_string(world.root().join(&path))
+        .unwrap_or_else(|e| panic!("cannot read {path:?}: {e}"));
+    assert!(!actual.contains(&text), "{text:?} is in {path}:\n{actual}");
 }
 
 #[then(expr = "the file {string} contains this motabhai's version")]

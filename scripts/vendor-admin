@@ -1,0 +1,59 @@
+#!/bin/sh
+# Rebuilds the admin's CodeMirror 6 bundle,
+# crates/motabhai-server/src/admin/static/vendor/codemirror.js, from the
+# pinned package versions below, with esbuild. Run it by hand on the
+# maintainer's machine when bumping a version (it needs node, npm and
+# network); CI never runs it, the built file is committed. Afterwards copy
+# the printed SHA-256 into static/vendor/VENDOR.md.
+#
+#   scripts/vendor-admin
+set -eu
+
+cd "$(dirname "$0")/.."
+out=crates/motabhai-server/src/admin/static/vendor/codemirror.js
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+cat > "$work/package.json" <<'JSON'
+{
+  "name": "motabhai-admin-vendor",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/lang-html": "6.4.12",
+    "@codemirror/lang-markdown": "6.5.3",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/legacy-modes": "6.5.5",
+    "@codemirror/search": "6.7.3",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.2",
+    "@lezer/highlight": "1.2.5",
+    "esbuild": "0.28.2"
+  }
+}
+JSON
+
+cat > "$work/entry.js" <<'JS'
+// What the admin's own scripts (js/editor.js) use of CodeMirror.
+export { EditorState, EditorSelection, Compartment, Prec } from "@codemirror/state";
+export { EditorView, keymap, placeholder, drawSelection, highlightActiveLine } from "@codemirror/view";
+export {
+  defaultKeymap, history, historyKeymap, indentWithTab,
+} from "@codemirror/commands";
+export {
+  syntaxHighlighting, HighlightStyle, StreamLanguage, indentOnInput, bracketMatching,
+} from "@codemirror/language";
+export { markdown, markdownKeymap, markdownLanguage, insertNewlineContinueMarkup } from "@codemirror/lang-markdown";
+export { html } from "@codemirror/lang-html";
+export { toml } from "@codemirror/legacy-modes/mode/toml";
+export { search, searchKeymap, openSearchPanel } from "@codemirror/search";
+export { tags } from "@lezer/highlight";
+JS
+
+(cd "$work" && npm install --no-audit --no-fund --silent)
+"$work/node_modules/.bin/esbuild" "$work/entry.js" --bundle --format=esm \
+  --minify --target=es2020 --legal-comments=none --outfile="$out"
+
+echo "wrote $out"
+shasum -a 256 "$out"

@@ -144,6 +144,17 @@ impl State {
         Ok(stored)
     }
 
+    /// Every stored input as (source key, kind, key), without its hash.
+    pub fn input_rows(&self) -> Result<Vec<(String, String, String)>> {
+        let rows = || -> rusqlite::Result<Vec<(String, String, String)>> {
+            let mut statement = self.conn.prepare("SELECT source, kind, key FROM inputs")?;
+            statement
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+                .collect()
+        };
+        rows().map_err(|e| sql_error(&self.path, e))
+    }
+
     /// Records a build: forgets artifacts that are no longer `planned`, and
     /// replaces what is stored for each `fresh` one.
     pub fn save(&mut self, fingerprint: &Hash, planned: &[String], fresh: &[Fresh]) -> Result<()> {

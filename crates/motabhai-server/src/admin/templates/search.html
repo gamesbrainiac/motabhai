@@ -1,0 +1,26 @@
+{#- The palette's results: a fragment its script puts into the dialog.
+    Each result is a link, or a button for a command the script runs. -#}
+{%- for g in groups %}
+<ul class="result-group" role="presentation" data-group="{{ g.name }}">
+  <li class="result-heading" role="presentation">{{ g.heading }}</li>
+  {%- for i in g.items %}
+  <li class="result" role="option">
+    {%- if i.command %}
+    <button type="button" class="result-link" data-result data-command="{{ i.command }}">
+    {%- else %}
+    <a class="result-link" data-result href="{{ i.url }}">
+    {%- endif %}
+      <span class="result-title">{{ i.title }}</span>
+      {%- if i.hidden %} <span class="tag">hidden</span>{% endif %}
+      {%- if i.language %} <span class="tag">{{ i.language }}</span>{% endif %}
+      {%- if i.path or i.meta %} <span class="result-meta">{% if i.path %}<code>{{ i.path }}</code>{% endif %}{% if i.path and i.meta %} · {% endif %}{{ i.meta }}</span>{% endif %}
+    {%- if i.command %}</button>{% else %}</a>{% endif %}
+  </li>
+  {%- endfor %}
+</ul>
+{%- endfor %}
+{%- if not groups %}
+<p class="result-note">Nothing matches “{{ query }}”.</p>
+{%- elif total > shown %}
+<p class="result-note">Showing {{ shown }} of {{ total }} pages. Type more to narrow them.</p>
+{%- endif %}

@@ -1,0 +1,76 @@
+{% extends "layout.html" %}
+{% from "icons.html" import icon %}
+{% from "attachment.html" import thumb, facts, copy %}
+{% block title %}Media{% endblock %}
+{% block crumbs %}<nav class="crumbs" aria-label="Breadcrumbs"><span aria-current="page">Media</span></nav>{% endblock %}
+{% block main %}
+<div class="page-head">
+  <h1>Media</h1>
+  <p class="meta">{{ total }} file{{ "s" if total != 1 }}{% if items | length != total %}, {{ items | length }} shown{% endif %}</p>
+</div>
+<form method="get" action="/admin/media" class="media-filter" role="search" aria-label="Filter media">
+  <input type="search" name="q" value="{{ q }}" aria-label="Filter by name" placeholder="Filter by name" autocomplete="off">
+  <select name="kind" aria-label="Kind" data-submit-on-change>
+    <option value=""{% if not kind %} selected{% endif %}>All kinds</option>
+    <option value="image"{% if kind == "image" %} selected{% endif %}>Images</option>
+    <option value="document"{% if kind == "document" %} selected{% endif %}>Documents</option>
+    <option value="other"{% if kind == "other" %} selected{% endif %}>Other</option>
+  </select>
+  <select name="sort" aria-label="Sort by" data-submit-on-change>
+    <option value="name"{% if sort == "name" %} selected{% endif %}>Sort by name</option>
+    <option value="size"{% if sort == "size" %} selected{% endif %}>Sort by size</option>
+    <option value="page"{% if sort == "page" %} selected{% endif %}>Sort by page</option>
+  </select>
+  <select name="view" aria-label="Layout" data-submit-on-change>
+    <option value="grid"{% if not list %} selected{% endif %}>Grid</option>
+    <option value="list"{% if list %} selected{% endif %}>List</option>
+  </select>
+  <button type="submit">Filter</button>
+</form>
+{%- if targets %}
+<form method="post" action="{{ targets[0].action }}" enctype="multipart/form-data" class="upload media-upload" data-media-upload>
+  <label for="upload-page">Upload to</label>
+  <select id="upload-page" aria-label="Page to upload to">
+    {%- for t in targets %}
+    <option value="{{ t.path }}" data-action="{{ t.action }}">{{ t.label }} ({{ t.path }})</option>
+    {%- endfor %}
+  </select>
+  <input type="file" name="file" multiple aria-label="Files to upload" required>
+  <button type="submit">Upload</button>
+</form>
+{%- endif %}
+{%- if not items %}
+<p class="empty">{% if total %}No file matches.{% else %}This site has no attachments yet.{% endif %}</p>
+{%- elif list %}
+<div class="table-wrap">
+<table class="media-list">
+  <thead><tr><th scope="col">File</th><th scope="col">Page</th><th scope="col">Type</th><th scope="col">Size</th><th scope="col">Used by</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+  <tbody>
+  {%- for a in items %}
+  <tr class="media-item" data-name="{{ a.name }}">
+    <td class="file">{{ thumb(a) }} <a href="{{ a.url }}" target="_blank" rel="noopener">{{ a.name }}</a></td>
+    <td><a href="{{ a.page_url }}">{{ a.page_label }}</a></td>
+    <td>{{ a.type_label or "File" }}{% if a.dimensions %} · {{ a.dimensions }}{% endif %}</td>
+    <td>{{ a.size_text }}</td>
+    <td>{% include "media_usage.html" %}</td>
+    <td class="row-actions">{{ copy(a) }} {% include "media_delete.html" %}</td>
+  </tr>
+  {%- endfor %}
+  </tbody>
+</table>
+</div>
+{%- else %}
+<ul class="media-grid">
+  {%- for a in items %}
+  <li class="media-item card" data-name="{{ a.name }}">
+    {{ thumb(a) }}
+    <a class="name" href="{{ a.url }}" target="_blank" rel="noopener">{{ a.name }}</a>
+    {{ facts(a) }}
+    <span class="page">On <a href="{{ a.page_url }}">{{ a.page_label }}</a></span>
+    {% include "media_usage.html" %}
+    <span class="actions">{{ copy(a) }} {% include "media_delete.html" %}</span>
+  </li>
+  {%- endfor %}
+</ul>
+{%- endif %}
+{% endblock %}

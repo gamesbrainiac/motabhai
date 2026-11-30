@@ -1,0 +1,3 @@
+{%- if a.usage == "used" %}<span class="usage">Used by {% for p in a.used_by %}<a href="{{ p.url }}">{{ p.label }}</a>{{ ", " if not loop.last }}{% endfor %}</span>
+{%- elif a.usage == "unused" %}<span class="usage quiet">Not referenced by any built page</span>
+{%- else %}<span class="usage quiet">Not built yet</span>{% endif -%}

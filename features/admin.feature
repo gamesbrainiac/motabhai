@@ -363,8 +363,8 @@ Feature: The admin UI
     Scenario: The filter marks the pages that match, not their ancestors
       When the server is started in the site
       And I request "/admin/tree/filter?q=first"
-      Then the response contains '<div class="row match">'
-      And the response contains '<div class="row">'
+      Then the response contains '<div class="row match" data-url='
+      And the response contains '<div class="row" data-url='
 
     Scenario: The filter finds hidden pages and titles in other languages
       Given the file "motabhai.toml":
@@ -409,7 +409,7 @@ Feature: The admin UI
     Scenario: The Pages screen lists the whole tree as a table
       When the server is started in the site
       And I request "/admin/"
-      Then the response contains '<table class="pages">'
+      Then the response contains '<table class="pages" data-pages-table>'
       And the response contains '<th scope="col">Model</th>'
       And the response contains '<td><code>/blog/first</code></td>'
 
@@ -462,6 +462,64 @@ Feature: The admin UI
         | select | choices = ["a", "b"] | select id="in-value" name="value" |
         | checkboxes | choices = ["a", "b"] | input type="checkbox" name="value" value="b" |
         | strings |  | textarea id="in-value" name="value" rows="3" |
+
+    Scenario Outline: Markdown and HTML fields are marked for the code editor, other text fields grow
+      Given the file "models/page.toml":
+        """
+        [fields.title]
+        type = "string"
+
+        [fields.value]
+        type = "<type>"
+        """
+      When the server is started in the site
+      And I request "/admin/edit?key=/"
+      Then the response status is 200
+      And the response contains '<marker>'
+
+      Examples:
+        | type     | marker                |
+        | markdown | data-editor="markdown" |
+        | html     | data-editor="html"     |
+        | text     | data-autogrow          |
+        | strings  | data-autogrow          |
+
+    Scenario: A string field is neither an editor nor a growing textarea
+      Given the file "models/page.toml":
+        """
+        [fields.title]
+        type = "string"
+        """
+      When the server is started in the site
+      And I request "/admin/edit?key=/"
+      Then the response does not contain "data-editor"
+      And the response does not contain "data-autogrow"
+
+    Scenario: The editor is loaded from a vendored file served by the admin
+      Given the file "models/page.toml":
+        """
+        [fields.title]
+        type = "string"
+        """
+      When the server is started in the site
+      And I request "/admin/static/vendor/codemirror.js"
+      Then the response status is 200
+      And the response header "content-type" is "text/javascript; charset=utf-8"
+
+    Scenario: The editor markup is also on the new form
+      Given the file "models/page.toml":
+        """
+        [fields.title]
+        type = "string"
+
+        [fields.body]
+        type = "markdown"
+        body = true
+        """
+      When the server is started in the site
+      And I request "/admin/new?parent=/&model=page"
+      Then the response status is 200
+      And the response contains 'data-editor="markdown"'
 
     Scenario: The form shows the file's values and the model's defaults
       Given the file "models/page.toml":
@@ -1123,6 +1181,198 @@ Feature: The admin UI
       Then the response status is 422
       And the file "content/about/index.md" exists
 
+  Rule: The media library lists every attachment
+
+    Background:
+      Given the image "content/about/team.png" of 40x30
+      And the file "content/about/guide.pdf":
+        """
+        not really a pdf
+        """
+      And the file "content/about/data.bin":
+        """
+        1234567890
+        """
+      And the file "content/about/logo.svg":
+        """
+        <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>
+        """
+      And the file "content/hello.txt":
+        """
+        hi
+        """
+
+    Scenario: Every attachment is listed with its page, type and size
+      When the server is started in the site
+      And I request "/admin/media"
+      Then the response status is 200
+      And the response contains "5 files"
+      And the response contains "team.png"
+      And the response contains "40 × 30"
+      And the response contains "guide.pdf"
+      And the response contains "hello.txt"
+      And the response contains '<a href="/admin/edit?key=/about">About</a>'
+      And the response contains "11 B"
+      And the response contains "Copy Markdown for team.png"
+      And the response contains 'data-copy="![team.png](team.png)"'
+      And the response contains 'data-copy="[guide.pdf](guide.pdf)"'
+
+    Scenario: The navigation and the palette lead to the library
+      When the server is started in the site
+      And I request "/admin/"
+      Then the response contains '<a href="/admin/media"'
+      When I request "/admin/search?q=media"
+      Then the response contains "/admin/media"
+
+    Scenario: A site without attachments says so
+      When the file "content/about/team.png" is removed
+      And the file "content/about/guide.pdf" is removed
+      And the file "content/about/data.bin" is removed
+      And the file "content/about/logo.svg" is removed
+      And the file "content/hello.txt" is removed
+      And the server is started in the site
+      And I request "/admin/media"
+      Then the response status is 200
+      And the response contains "This site has no attachments yet."
+
+    Scenario Outline: Filtering by kind
+      When the server is started in the site
+      And I request "/admin/media?kind=<kind>"
+      Then the response contains "<shown>"
+      And the response does not contain "<hidden>"
+
+      Examples:
+        | kind     | shown     | hidden    |
+        | image    | team.png  | guide.pdf |
+        | image    | logo.svg  | hello.txt |
+        | document | guide.pdf | team.png  |
+        | document | hello.txt | data.bin  |
+        | other    | data.bin  | guide.pdf |
+
+    Scenario: Filtering by name ignores case
+      When the server is started in the site
+      And I request "/admin/media?q=GUIDE"
+      Then the response contains "guide.pdf"
+      And the response contains "1 shown"
+      And the response does not contain "team.png"
+
+    Scenario: A filter that matches nothing says so
+      When the server is started in the site
+      And I request "/admin/media?q=zzz"
+      Then the response contains "No file matches."
+
+    Scenario Outline: Sorting
+      When the server is started in the site
+      And I request "/admin/media?sort=<sort>"
+      Then the response lists "<first>" before "<second>"
+
+      Examples:
+        | sort | first     | second    |
+        | name | data.bin  | guide.pdf |
+        | name | hello.txt | team.png  |
+        | size | team.png  | data.bin  |
+        | size | guide.pdf | hello.txt |
+        | page | data.bin  | hello.txt |
+
+    Scenario: The list layout is a table
+      When the server is started in the site
+      And I request "/admin/media?view=list"
+      Then the response contains '<table class="media-list">'
+      And the response contains "team.png"
+
+    Scenario: A page that reads an attachment is listed as using it
+      Given the file "templates/page.html":
+        """
+        <body>{% for a in this.attachments %}{{ a.width }}{% endfor %}</body>
+        """
+      When the server is started in the site
+      And I request "/admin/media?q=team"
+      Then the response contains "Used by"
+      And the response contains '<a href="/admin/edit?key=/about">About</a>'
+      And the response contains "It is used by About."
+
+    Scenario: An attachment no built page reads is not called unused
+      When the server is started in the site
+      And I request "/admin/media?q=guide"
+      Then the response contains "Not referenced by any built page"
+      And the response does not contain "Used by"
+
+    Scenario: A raster image gets a thumbnail
+      When the server is started in the site
+      And I request "/admin/media/thumb?key=/about/team.png"
+      Then the response status is 200
+      And the response header "content-type" is "image/png"
+      And the directory ".motabhai/previews" holds 1 file
+
+    Scenario: A thumbnail is made once per content
+      When the server is started in the site
+      And I request "/admin/media/thumb?key=/about/team.png"
+      And I request "/admin/media/thumb?key=/about/team.png"
+      Then the directory ".motabhai/previews" holds 1 file
+
+    Scenario: An SVG is served as it is
+      When the server is started in the site
+      And I request "/admin/media/thumb?key=/about/logo.svg"
+      Then the response status is 200
+      And the response header "content-type" is "image/svg+xml"
+      And the response is a copy of "content/about/logo.svg"
+
+    Scenario Outline: Anything else has no thumbnail
+      When the server is started in the site
+      And I request "/admin/media/thumb?key=<key>"
+      Then the response status is 404
+
+      Examples:
+        | key              |
+        | /about/guide.pdf |
+        | /about/index.md  |
+        | /about           |
+        | /missing.png     |
+
+    Scenario: An upload from the library returns to it
+      When the server is started in the site
+      And I upload a file named "new.txt" containing "fresh" to "/admin/attachments?key=/about&back=media"
+      Then the response status is 303
+      And the response header "location" is "/admin/media"
+      And the file "content/about/new.txt" contains "fresh"
+
+    Scenario: The upload form offers pages whose model takes attachments
+      Given the file "models/plain.toml":
+        """
+        [attachments]
+        enabled = false
+
+        [fields.title]
+        type = "string"
+        """
+      And the file "content/plain/index.md":
+        """
+        +++
+        _model = "plain"
+        title = "Plain"
+        +++
+        """
+      When the server is started in the site
+      And I request "/admin/media"
+      Then the response contains 'data-action="/admin/attachments?key=/about&amp;back=media"'
+      And the response does not contain "Plain (/plain)"
+
+    Scenario: A delete from the library returns to it
+      When the server is started in the site
+      And I post to "/admin/attachments/delete?key=/about&back=media" with:
+        | name | value     |
+        | name | guide.pdf |
+      Then the response status is 303
+      And the response header "location" is "/admin/media"
+      And there is no file "content/about/guide.pdf"
+
+    Scenario: The edit page shows thumbnails, sizes and a copy button
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response contains '<img src="/admin/media/thumb?key=/about/team.png"'
+      And the response contains "40 × 30"
+      And the response contains 'data-copy="![team.png](team.png)"'
+
   Rule: Pages link to their forms, and forms preview their pages
 
     Scenario: Served pages have an edit button
@@ -1196,6 +1446,817 @@ Feature: The admin UI
       Then a reload event arrives
       When I request "/about/"
       Then the response contains "<h1>Changed</h1>"
+
+  Rule: The form previews the draft while it is typed
+
+    Scenario: The edit form says where its drafts are previewed
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response contains 'data-preview="/admin/preview?key=/about"'
+      And the response contains 'data-view-choice="split"'
+      And the response contains 'data-view-choice="editor"'
+      And the response contains 'data-view-choice="preview"'
+
+    Scenario: A hidden record's form previews nothing
+      Given the file "content/about/index.md":
+        """
+        +++
+        title = "About"
+        _hidden = true
+        +++
+        """
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response does not contain "data-preview"
+      And the response does not contain "data-view-choice"
+
+    Scenario: The new record form previews nothing
+      When the server is started in the site
+      And I request "/admin/new?parent=/"
+      Then the response does not contain "data-preview"
+      And the response does not contain "<iframe"
+
+    Scenario: A draft is rendered as its page without being saved
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name  | value          |
+        | title | Drafted        |
+        | body  | Some *words*.  |
+      Then the response status is 200
+      And the response header "content-type" is "text/html; charset=utf-8"
+      And the response header "cache-control" is "no-store"
+      And the response contains "<h1>Drafted</h1>"
+      And the response contains "<em>words</em>"
+      And the file "content/about/index.md" contains 'title = "About"'
+      And the file "content/about/index.md" does not contain "words"
+      When I request "/about/"
+      Then the response contains "<h1>About</h1>"
+
+    Scenario: A draft that changes nothing is the page as it is
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name  | value |
+        | title | About |
+      Then the response status is 200
+      And the response contains "<h1>About</h1>"
+
+    Scenario: A preview does not rebuild the site
+      When the server is started in the site
+      And I request "/about/"
+      And I listen for reload events
+      And I post to "/admin/preview?key=/about" with:
+        | name  | value   |
+        | title | Drafted |
+      Then the response status is 200
+      And no reload event arrives within 1 second
+
+    Scenario: A preview has no reload script and no edit button
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name  | value   |
+        | title | Drafted |
+      Then the response does not contain "EventSource"
+      And the response does not contain "motabhai-edit"
+
+    Scenario: Links in a preview are based on the page's URL
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name  | value   |
+        | title | Drafted |
+      Then the response contains '<base href="/about/"><body>'
+
+    Scenario: The base of a preview goes into the page's head
+      Given the file "templates/page.html":
+        """
+        <!doctype html>
+        <html lang="en">
+        <head>
+        <title>{{ this.title }}</title>
+        </head>
+        <body><h1>{{ this.title }}</h1></body>
+        </html>
+        """
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name  | value   |
+        | title | Drafted |
+      Then the response contains '<head><base href="/about/">'
+      And the response contains "<title>Drafted</title>"
+
+    Scenario: The base of a preview is under the site's base path
+      Given the file "motabhai.toml":
+        """
+        [project]
+        name = "Test Site"
+        url = "https://example.com/repo/"
+        """
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name  | value   |
+        | title | Drafted |
+      Then the response contains '<base href="/repo/about/">'
+
+    Scenario: The base of a preview follows a drafted slug
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name  | value    |
+        | title | About    |
+        | _slug | about-us |
+      Then the response contains '<base href="/about-us/">'
+
+    Scenario: A preview links to the stylesheet the last build made
+      Given the file "assets/css/main.css":
+        """
+        body { color: teal; }
+        """
+      And the file "templates/page.html":
+        """
+        <head><link rel="stylesheet" href="{{ 'css/main.css' | asseturl }}"></head>
+        <body><h1>{{ this.title }}</h1></body>
+        """
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name  | value   |
+        | title | Drafted |
+      Then the response status is 200
+      And the response contains "<h1>Drafted</h1>"
+      And the response links to the stylesheet that "/about/" links to
+
+    Scenario: A drafted flow block is rendered with its template
+      Given the file "flowblocks/quote.toml":
+        """
+        [fields.quote]
+        type = "string"
+        """
+      And the file "templates/blocks/quote.html":
+        """
+        <blockquote>{{ this.quote }}</blockquote>
+        """
+      And the file "models/page.toml":
+        """
+        [fields.title]
+        type = "string"
+
+        [fields.content]
+        type = "flow"
+        """
+      And the file "templates/page.html":
+        """
+        <body><h1>{{ this.title }}</h1>{{ this.content }}</body>
+        """
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name             | value        |
+        | title            | About        |
+        | content          |              |
+        | content.0._block | quote        |
+        | content.0.quote  | Stay curious |
+      Then the response status is 200
+      And the response contains "<blockquote>Stay curious</blockquote>"
+      And the file "content/about/index.md" does not contain "curious"
+
+    Scenario: Other records are seen as the draft has them
+      Given the file "templates/page.html":
+        """
+        <body><h1>{{ this.title }}</h1>{% for child in site.root.children %}<a href="{{ child | url }}">{{ child.title }}</a>{% endfor %}</body>
+        """
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name  | value    |
+        | title | Drafted  |
+        | _slug | about-us |
+      Then the response contains '<a href="/about-us/">Drafted</a>'
+
+    Scenario: A translation's draft falls back to the primary language
+      Given the file "motabhai.toml":
+        """
+        [project]
+        name = "Test Site"
+
+        [alternatives.de]
+        name = "Deutsch"
+        """
+      When the server is started in the site
+      And I post to "/admin/preview?key=de:/about" with:
+        | name  | value        |
+        | title |              |
+        | body  | Auf Deutsch. |
+      Then the response status is 200
+      And the response contains "<h1>About</h1>"
+      And the response contains "Auf Deutsch."
+      And the response contains '<base href="/de/about/">'
+      And there is no file "content/about/index.de.md"
+
+    Scenario: A translation's preview shows the primary language's draft fields
+      Given the file "motabhai.toml":
+        """
+        [project]
+        name = "Test Site"
+
+        [alternatives.de]
+        name = "Deutsch"
+        """
+      And the file "templates/page.html":
+        """
+        <body><h1>{{ this.title }}</h1>{% for a in this.alternatives %}<i>{{ site.get("/about", a.alt).title }}</i>{% endfor %}</body>
+        """
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name  | value   |
+        | title | Drafted |
+      Then the response contains "<i>Drafted</i><i>Drafted</i>"
+
+    Scenario: Input a save would refuse has no preview, and says why
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name  | value |
+        | title |       |
+      Then the response status is 422
+      And the response header "content-type" is "application/json"
+      And the response contains '"field":"title"'
+      And the response contains '"code":"motabhai::content::missing_field"'
+      And the response contains "required field `title` is missing"
+
+    Scenario: A draft the site could not be built with has no preview
+      Given the file "content/team/index.md":
+        """
+        +++
+        title = "Team"
+        +++
+        """
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name  | value |
+        | title | About |
+        | _slug | team  |
+      Then the response status is 422
+      And the response contains "motabhai::content::duplicate_url"
+
+    Scenario: A draft its template cannot render has no preview
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name      | value        |
+        | title     | About        |
+        | _template | missing.html |
+      Then the response status is 422
+      And the response contains "motabhai::template::not_found"
+
+    Scenario: A draft that hides the record has no preview
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name    | value |
+        | title   | About |
+        | _hidden | true  |
+      Then the response status is 422
+      And the response contains "motabhai::admin::no_preview"
+
+    Scenario: A hidden record has no draft preview either
+      Given the file "content/about/index.md":
+        """
+        +++
+        title = "About"
+        _hidden = true
+        +++
+        """
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name  | value   |
+        | title | Drafted |
+      Then the response status is 404
+      And the response contains "motabhai::admin::no_preview"
+
+    Scenario: There is no preview of a record that does not exist
+      When the server is started in the site
+      And I post to "/admin/preview?key=/nothing" with:
+        | name  | value   |
+        | title | Drafted |
+      Then the response status is 404
+      And the response contains "motabhai::admin::not_found"
+
+    Scenario: A preview is refused from another site
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" from the origin "http://evil.example" with:
+        | name  | value   |
+        | title | Drafted |
+      Then the response status is 403
+
+  Rule: The search finds pages and actions
+
+    `/admin/search?q=` answers the command palette: the pages whose title,
+    ID or path match, best matches first, and the actions (screens, "New
+    <model>" shortcuts, "View site", the theme) whose name matches. With
+    `page=` naming a record it also offers that page's own actions. With no
+    query it lists the actions only: the palette adds the pages recently
+    visited, which the browser remembers.
+
+    Background:
+      Given the file "models/blog.toml":
+        """
+        [children]
+        model = "post"
+
+        [fields.title]
+        type = "string"
+        """
+      And the file "models/post.toml":
+        """
+        [children]
+        enabled = false
+
+        [fields.title]
+        type = "string"
+        """
+      And the file "content/blog/index.md":
+        """
+        +++
+        _model = "blog"
+        title = "Blog"
+        +++
+        """
+      And the file "content/blog/first/index.md":
+        """
+        +++
+        title = "First"
+        +++
+        """
+
+    Scenario Outline: Pages are found by title, ID and path, in any case
+      Given the file "content/blog/second/index.md":
+        """
+        +++
+        title = "Another one"
+        +++
+        """
+      When the server is started in the site
+      And I request "/admin/search?q=<query>"
+      Then the response status is 200
+      And the response contains 'href="/admin/edit?key=/blog/<found>"'
+      And the response does not contain 'href="/admin/edit?key=/blog/<other>"'
+
+      Examples:
+        | query      | found  | other  |
+        | first      | first  | second |
+        | FIRST      | first  | second |
+        | another    | second | first  |
+        | ANOTHER    | second | first  |
+        | sec        | second | first  |
+        | /blog/sec  | second | first  |
+
+    Scenario: A result shows the page's title, path and model
+      When the server is started in the site
+      And I request "/admin/search?q=first"
+      Then the response contains '<span class="result-title">First</span>'
+      And the response contains '<code>/blog/first</code> · Post'
+
+
+    Scenario: An exact match comes before a prefix, a word and a substring
+      Given the file "content/a-blog-diary/index.md":
+        """
+        +++
+        title = "My blog diary"
+        +++
+        """
+      And the file "content/blogging/index.md":
+        """
+        +++
+        title = "Blogging tips"
+        +++
+        """
+      And the file "content/ablog/index.md":
+        """
+        +++
+        title = "Ablog"
+        +++
+        """
+      When the server is started in the site
+      And I request "/admin/search?q=blog"
+      Then the response lists 'key=/blog"' before 'key=/blogging"'
+      And the response lists 'key=/blogging"' before 'key=/a-blog-diary"'
+      And the response lists 'key=/a-blog-diary"' before 'key=/ablog"'
+
+    Scenario: A title match comes before a path match
+      Given the file "content/guides/index.md":
+        """
+        +++
+        title = "Guides"
+        +++
+        """
+      And the file "content/guides/setup/index.md":
+        """
+        +++
+        title = "Setup"
+        +++
+        """
+      When the server is started in the site
+      And I request "/admin/search?q=guides"
+      Then the response lists 'key=/guides"' before 'key=/guides/setup"'
+
+    Scenario: Hidden pages are found and marked
+      Given the file "content/blog/draft/index.md":
+        """
+        +++
+        title = "Draft"
+        _hidden = true
+        +++
+        """
+      When the server is started in the site
+      And I request "/admin/search?q=draft"
+      Then the response contains 'href="/admin/edit?key=/blog/draft"'
+      And the response contains '<span class="tag">hidden</span>'
+
+    Scenario: A translation is found by its own title and opens in its language
+      Given the file "motabhai.toml":
+        """
+        [project]
+        name = "Test Site"
+
+        [alternatives.de]
+        name = "Deutsch"
+        """
+      And the file "content/blog/first/index.de.md":
+        """
+        +++
+        title = "Erster Beitrag"
+        +++
+        """
+      When the server is started in the site
+      And I request "/admin/search?q=beitrag"
+      Then the response contains 'href="/admin/edit?key=de:/blog/first"'
+      And the response contains '<span class="tag">de</span>'
+      And the response does not contain 'href="/admin/edit?key=/blog/first"'
+      When I request "/admin/search?q=first"
+      Then the response contains 'href="/admin/edit?key=/blog/first"'
+      And the response does not contain 'href="/admin/edit?key=de:/blog/first"'
+
+    Scenario: A page that is not translated is not offered in that language
+      Given the file "motabhai.toml":
+        """
+        [project]
+        name = "Test Site"
+
+        [alternatives.de]
+        name = "Deutsch"
+        """
+      When the server is started in the site
+      And I request "/admin/search?q=about"
+      Then the response contains 'href="/admin/edit?key=/about"'
+      And the response does not contain "de:/about"
+
+    Scenario: A query that matches nothing says so
+      When the server is started in the site
+      And I request "/admin/search?q=zebra"
+      Then the response status is 200
+      And the response contains "Nothing matches"
+      And the response does not contain 'role="option"'
+
+    Scenario: Many matches are cut off, with a note saying so
+      Given a generated blog with 150 posts
+      When the server is started in the site
+      And I request "/admin/search?q=post"
+      Then the response contains 'href="/admin/edit?key=/blog/post-0001"'
+      And the response does not contain 'href="/admin/edit?key=/blog/post-0150"'
+      And the response contains "Showing 20 of 150 pages"
+
+    Scenario: A search with no query lists the actions and no pages
+      When the server is started in the site
+      And I request "/admin/search?q="
+      Then the response status is 200
+      And the response contains '<span class="result-title">New page</span>'
+      And the response contains '<span class="result-title">Pages</span>'
+      And the response contains '<span class="result-title">Themes</span>'
+      And the response does not contain 'href="/admin/edit?key='
+
+    Scenario: A search with no query parameter at all is the same
+      When the server is started in the site
+      And I request "/admin/search"
+      Then the response status is 200
+      And the response contains '<span class="result-title">New page</span>'
+
+    Scenario Outline: The actions are found by name
+      When the server is started in the site
+      And I request "/admin/search?q=<query>"
+      Then the response contains 'result-title"><title>'
+      And the response contains '<target>'
+
+      Examples:
+        | query  | title        | target                           |
+        | themes | Themes       | href="/admin/themes"             |
+        | THEME  | Themes       | href="/admin/themes"             |
+        | theme  | Switch theme | data-command="toggle-theme"      |
+        | view   | View site    | href="/"                         |
+        | new    | New page     | href="/admin/new"                |
+        | pages  | Pages        | href="/admin/"                   |
+        | short  | Keyboard shortcuts | data-command="shortcuts"   |
+
+    Scenario: A model that names its children's model has a shortcut for new pages
+      When the server is started in the site
+      And I request "/admin/search?q=new"
+      Then the response contains '<span class="result-title">New Post</span>'
+      And the response contains 'href="/admin/new?parent=/blog"'
+      And the response contains "in Blog"
+
+    Scenario: Actions that go somewhere are links, and the others are buttons
+      When the server is started in the site
+      And I request "/admin/search?q=theme"
+      Then the response contains '<button type="button" class="result-link" data-result data-command="toggle-theme">'
+      When I request "/admin/search?q=themes"
+      Then the response contains '<a class="result-link" data-result href="/admin/themes">'
+
+    Scenario: The page being edited offers its own actions
+      When the server is started in the site
+      And I request "/admin/search?q=&page=/blog/first"
+      Then the response contains '<span class="result-title">View page</span>'
+      And the response contains 'href="/blog/first/"'
+      And the response contains '<span class="result-title">Move or rename</span>'
+      And the response contains 'href="/admin/move?key=/blog/first"'
+      And the response contains '<span class="result-title">Delete</span>'
+      And the response contains 'href="/admin/delete?key=/blog/first"'
+      And the response does not contain "Add child"
+
+    Scenario: A page that may have children offers to add one
+      When the server is started in the site
+      And I request "/admin/search?q=&page=/blog"
+      Then the response contains '<span class="result-title">Add child</span>'
+      And the response contains 'href="/admin/new?parent=/blog"'
+
+    Scenario: A page's actions are filtered by the query too
+      When the server is started in the site
+      And I request "/admin/search?q=move&page=/blog/first"
+      Then the response contains '<span class="result-title">Move or rename</span>'
+      And the response does not contain '<span class="result-title">Delete</span>'
+
+    Scenario: A page's actions come before everything else
+      When the server is started in the site
+      And I request "/admin/search?q=&page=/blog/first"
+      Then the response lists "Move or rename" before "New page"
+
+    Scenario: The home page cannot be moved or deleted, and a hidden page has nothing to view
+      Given the file "content/blog/draft/index.md":
+        """
+        +++
+        title = "Draft"
+        _hidden = true
+        +++
+        """
+      When the server is started in the site
+      And I request "/admin/search?q=&page=/"
+      Then the response contains '<span class="result-title">Add child</span>'
+      And the response does not contain "Move or rename"
+      And the response does not contain '<span class="result-title">Delete</span>'
+      When I request "/admin/search?q=&page=/blog/draft"
+      Then the response contains '<span class="result-title">Delete</span>'
+      And the response does not contain "View page"
+
+    Scenario: A translation's actions act on that translation
+      Given the file "motabhai.toml":
+        """
+        [project]
+        name = "Test Site"
+
+        [alternatives.de]
+        name = "Deutsch"
+        """
+      And the file "content/blog/first/index.de.md":
+        """
+        +++
+        title = "Erster Beitrag"
+        +++
+        """
+      When the server is started in the site
+      And I request "/admin/search?q=&page=de:/blog/first"
+      Then the response contains 'href="/admin/delete?key=de:/blog/first"'
+      And the response does not contain "Move or rename"
+      And the response does not contain "Add child"
+
+    Scenario: A page that does not exist has no actions, and is not an error
+      When the server is started in the site
+      And I request "/admin/search?q=&page=/nothing"
+      Then the response status is 200
+      And the response contains '<span class="result-title">New page</span>'
+      And the response does not contain "Move or rename"
+
+    Scenario: Names in results are escaped
+      Given the file "content/script/index.md":
+        """
+        +++
+        title = "<b>Bold</b> & co"
+        +++
+        """
+      When the server is started in the site
+      And I request "/admin/search?q=bold"
+      Then the response contains "&lt;b&gt;Bold&lt;/b&gt; &amp; co"
+      And the response does not contain "<b>Bold</b>"
+
+    Scenario: A site that does not load is an error, which the palette reports
+      Given the file "content/about/index.md":
+        """
+        +++
+        titel = "About"
+        +++
+        """
+      When the server is started in the site
+      And I request "/admin/search?q=theme"
+      Then the response status is 500
+
+    Scenario Outline: Every admin page carries the palette and its shortcuts
+      When the server is started in the site
+      And I request "<page>"
+      Then the response contains '<dialog class="palette" data-palette'
+      And the response contains 'data-search="/admin/search"'
+      And the response contains 'data-palette-open'
+      And the response contains '<dialog class="dialog" data-shortcuts-dialog'
+
+      Examples:
+        | page                   |
+        | /admin/                |
+        | /admin/edit?key=/about |
+        | /admin/new             |
+        | /admin/themes          |
+
+    Scenario: The edit page tells the palette which page it is
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response contains 'data-page-key="/about"'
+      And the response contains 'data-page-title="About"'
+      When I request "/admin/themes"
+      Then the response does not contain "data-page-key"
+
+    Scenario: The search is for this machine only
+      When the server is started in the site
+      And I request "/admin/search?q=about" with the host "evil.example"
+      Then the response status is 403
+
+  Rule: Several pages are deleted, hidden or unhidden at once
+
+    Background:
+      Given the file "models/page.toml":
+        """
+        [fields.title]
+        type = "string"
+
+        [fields.body]
+        type = "markdown"
+        body = true
+        """
+      And the file "templates/page.html":
+        """
+        <body><h1>{{ this.title }}</h1></body>
+        """
+      And the file "content/index.md":
+        """
+        +++
+        title = "Home"
+        +++
+        """
+      And the file "content/about/index.md":
+        """
+        +++
+        title = "About"
+        +++
+        """
+      And the file "content/about/team/index.md":
+        """
+        +++
+        title = "Team"
+        +++
+        """
+      And the file "content/about/team/photo.txt":
+        """
+        a photo
+        """
+      And the file "content/blog/index.md":
+        """
+        +++
+        title = "Blog"
+        _hidden = false
+        +++
+
+        Body text.
+        """
+
+    Scenario: The Pages screen has what dragging, renaming and selecting need
+      When the server is started in the site
+      And I request "/admin/"
+      Then the response contains 'data-drag-key="/about/team"'
+      And the response contains 'data-drag-id="team"'
+      And the response contains 'data-drop-key="/about"'
+      And the response contains 'data-url="/about/team/"'
+      And the response contains 'data-pages="2" data-attachments="1"'
+      And the response contains 'value="/blog"'
+      And the response does not contain 'data-drag-key="/"'
+      When I request "/admin/edit?key=/about/team"
+      Then the response contains 'draggable="true" data-drag-key="/about/team"'
+
+    Scenario: Deleting removes each page with what is under it
+      When the server is started in the site
+      And I post to "/admin/bulk" with:
+        | name   | value  |
+        | action | delete |
+        | key    | /about |
+        | key    | /blog  |
+      Then the response status is 200
+      And the response header "content-type" is "application/json"
+      And the response contains '"done":["/about","/blog"]'
+      And the response contains '"refused":[]'
+      And there is no file "content/about"
+      And there is no file "content/blog"
+      And the file "content/index.md" exists
+
+    Scenario: A page whose ancestor is also deleted is skipped, not refused
+      When the server is started in the site
+      And I post to "/admin/bulk" with:
+        | name   | value       |
+        | action | delete      |
+        | key    | /about/team |
+        | key    | /about      |
+      Then the response status is 200
+      And the response contains '"done":["/about"]'
+      And the response contains '"skipped":["/about/team"]'
+      And the response contains '"refused":[]'
+      And there is no file "content/about"
+
+    Scenario: Hiding writes only _hidden
+      When the server is started in the site
+      And I post to "/admin/bulk" with:
+        | name   | value |
+        | action | hide  |
+        | key    | /blog |
+        | key    | /about |
+      Then the response status is 200
+      And the response contains '"done":["/about","/blog"]'
+      And the file "content/blog/index.md" is:
+        """
+        +++
+        title = "Blog"
+        _hidden = true
+        +++
+
+        Body text.
+        """
+      And the file "content/about/index.md" is:
+        """
+        +++
+        _hidden = true
+        title = "About"
+        +++
+        """
+
+    Scenario: Unhiding sets _hidden to false
+      Given the file "content/blog/index.md":
+        """
+        +++
+        title = "Blog"
+        _hidden = true
+        +++
+        """
+      When the server is started in the site
+      And I post to "/admin/bulk" with:
+        | name   | value  |
+        | action | unhide |
+        | key    | /blog  |
+      Then the response status is 200
+      And the response contains '"done":["/blog"]'
+      And the file "content/blog/index.md" is:
+        """
+        +++
+        title = "Blog"
+        _hidden = false
+        +++
+        """
+
+    Scenario Outline: The home page is refused, and the others still go ahead
+      When the server is started in the site
+      And I post to "/admin/bulk" with:
+        | name   | value    |
+        | action | <action> |
+        | key    | /        |
+        | key    | /blog    |
+        | key    | /nope    |
+      Then the response status is 200
+      And the response contains '"done":["/blog"]'
+      And the response contains 'The home page cannot be changed this way.'
+      And the response contains 'There is no page'
+      And the file "content/index.md" exists
+
+      Examples:
+        | action |
+        | delete |
+        | hide   |
+        | unhide |
+
+    Scenario Outline: A bulk action needs a known action and a page
+      When the server is started in the site
+      And I post to "/admin/bulk" with:
+        | name   | value    |
+        | action | <action> |
+        | key    | <key>    |
+      Then the response status is 422
+
+      Examples:
+        | action | key   |
+        | fly    | /blog |
+        | hide   |       |
+        |        | /blog |
 
   Rule: A whole cycle needs no file editing
 

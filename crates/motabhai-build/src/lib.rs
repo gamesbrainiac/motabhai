@@ -42,6 +42,7 @@
 mod css;
 mod hash;
 pub mod hooks;
+mod media;
 mod state;
 pub mod tailwind;
 mod thumbs;
@@ -61,6 +62,7 @@ use motabhai_render::{
 use rayon::prelude::*;
 
 use crate::hash::{Hash, Inputs};
+pub use crate::media::{Preview, attachment_users, preview};
 use crate::state::{Fresh, State, Stored};
 pub use crate::tailwind::{Tailwind, Watch};
 
@@ -259,6 +261,24 @@ impl Build {
     /// The artifacts this build made, as opposed to kept.
     pub fn rebuilt(&self) -> impl Iterator<Item = &Built> {
         self.artifacts.iter().filter(|b| b.rebuilt)
+    }
+
+    /// Where each file of `assets/` was built to, by its path there, such
+    /// as `css/main.css` → `css/main.3f2a9c1b.css`: what `asseturl` linked
+    /// to in this build, in the form
+    /// [`Renderer::set_asset_urls`](motabhai_render::Renderer::set_asset_urls)
+    /// takes, for rendering a page outside a build as this build would.
+    #[must_use]
+    pub fn asset_urls(&self) -> HashMap<String, String> {
+        self.artifacts
+            .iter()
+            .filter_map(|built| match &built.artifact.source {
+                Source::Asset(path) | Source::Stylesheet(path) | Source::Tailwind(path) => {
+                    Some((path.clone(), built.artifact.outputs.first()?.clone()))
+                }
+                _ => None,
+            })
+            .collect()
     }
 
     /// How many artifacts there are of each kind.

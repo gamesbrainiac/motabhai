@@ -1,0 +1,4 @@
+<form method="post" action="{{ a.remove }}" class="inline">
+  <input type="hidden" name="name" value="{{ a.name }}">
+  <button type="button" class="danger small" aria-label="Delete {{ a.name }}" data-confirm="{{ a.confirm }}" data-confirm-button="Delete">Delete</button>
+</form>

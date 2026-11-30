@@ -6,7 +6,7 @@
 <input type="text" id="{{ id }}" name="{{ f.name }}" value="{{ f.value }}" placeholder="{{ f.placeholder }}"
   {%- if slug and f.name == "title" %} hx-get="/admin/slug" hx-trigger="input changed delay:250ms" hx-target="#slug-id" hx-swap="outerHTML" hx-include="#slug-id"{% endif %}>
 {%- elif f.ty == "text" or f.ty == "markdown" or f.ty == "html" %}
-<textarea id="{{ id }}" name="{{ f.name }}" rows="{{ 16 if f.body else 4 }}" placeholder="{{ f.placeholder }}"{% if f.ty != "text" %} class="code"{% endif %}>{{ f.value }}</textarea>
+<textarea id="{{ id }}" name="{{ f.name }}" rows="{{ 16 if f.body else 4 }}" placeholder="{{ f.placeholder }}"{% if f.ty == "text" %} data-autogrow{% else %} class="code" data-editor="{{ f.ty }}"{% endif %}>{{ f.value }}</textarea>
 {%- elif f.ty == "integer" %}
 <input type="number" step="1" id="{{ id }}" name="{{ f.name }}" value="{{ f.value }}" placeholder="{{ f.placeholder }}">
 {%- elif f.ty == "float" %}
@@ -30,7 +30,7 @@
 <label class="choice"><input type="checkbox" name="{{ f.name }}" value="{{ c }}"{% if c in f.values %} checked{% endif %}> {{ c }}</label>
 {%- endfor %}
 {%- elif f.ty == "strings" %}
-<textarea id="{{ id }}" name="{{ f.name }}" rows="3" placeholder="{{ f.placeholder or 'One per line' }}">{{ f.value }}</textarea>
+<textarea id="{{ id }}" name="{{ f.name }}" rows="3" placeholder="{{ f.placeholder or 'One per line' }}" data-autogrow>{{ f.value }}</textarea>
 {%- endif %}
 {%- endmacro %}
 

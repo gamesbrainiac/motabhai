@@ -24,6 +24,14 @@
   --danger-text: #ffffff;
   --success: #1d7037;
 
+  /* Code editor syntax */
+  --syn-heading: #1a1a18;
+  --syn-link: #2a53c4;
+  --syn-code: #8a3b12;
+  --syn-tag: #0b6a4a;
+  --syn-attr: #7a4b00;
+  --syn-comment: #5c5b56;
+
   /* Lines */
   --line: #dddcd6;
   --line-strong: #8b8a84;
@@ -85,6 +93,12 @@
     --danger: #f3908b;
     --danger-text: #1f0d0c;
     --success: #7bcf95;
+    --syn-heading: #ecebe6;
+    --syn-link: #8fa9f7;
+    --syn-code: #f0a37a;
+    --syn-tag: #6fd3a8;
+    --syn-attr: #e6c068;
+    --syn-comment: #a19f98;
     --line: #2f2e2b;
     --line-strong: #6b6a64;
     --focus: #8fa9f7;
@@ -114,6 +128,12 @@
   --danger: #f3908b;
   --danger-text: #1f0d0c;
   --success: #7bcf95;
+  --syn-heading: #ecebe6;
+  --syn-link: #8fa9f7;
+  --syn-code: #f0a37a;
+  --syn-tag: #6fd3a8;
+  --syn-attr: #e6c068;
+  --syn-comment: #a19f98;
   --line: #2f2e2b;
   --line-strong: #6b6a64;
   --focus: #8fa9f7;

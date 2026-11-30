@@ -46,7 +46,6 @@ Feature: The admin in a browser
     And I type "About us" into "Title"
     And I press "Control+S"
     Then the browser is soon at "/admin/edit?key=/about&saved"
-    And the page shows "Saved."
     And the file "content/about/index.md" contains 'title = "About us"'
 
   Scenario: A flow block button changes the form in place

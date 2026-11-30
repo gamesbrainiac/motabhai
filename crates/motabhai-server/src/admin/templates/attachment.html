@@ -1,0 +1,16 @@
+{#- What one attachment looks like, wherever it is listed: the media
+    library and the edit page's attachments panel. -#}
+{% from "icons.html" import icon %}
+{% macro thumb(a) -%}
+<span class="thumb thumb-{{ a.kind }}">
+  {%- if a.thumb %}<img src="{{ a.thumb }}" alt="" loading="lazy">
+  {%- elif a.kind == "image" %}{{ icon("media") }}
+  {%- else %}{{ icon("file") }}<span class="thumb-type">{{ a.type_label }}</span>{% endif -%}
+</span>
+{%- endmacro %}
+{% macro facts(a) -%}
+<span class="facts">{{ a.type_label or "File" }} · {{ a.size_text }}{% if a.dimensions %} · {{ a.dimensions }}{% endif %}</span>
+{%- endmacro %}
+{% macro copy(a) -%}
+<button type="button" class="small ghost" data-copy="{{ a.markdown }}" aria-label="Copy Markdown for {{ a.name }}" title="Copy {{ a.markdown }}">{{ icon("copy") }}<span>Copy link</span></button>
+{%- endmacro %}

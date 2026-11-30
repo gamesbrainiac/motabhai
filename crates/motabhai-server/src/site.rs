@@ -1,9 +1,10 @@
 //! The served site: its build status, and the one place builds run.
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Instant;
 
 use miette::{Diagnostic, GraphicalReportHandler, GraphicalTheme};
@@ -33,6 +34,9 @@ pub(crate) struct Site {
     tailwind: Mutex<Option<Watch>>,
     base_path: RwLock<String>,
     status: RwLock<Status>,
+    /// Where the last build that worked put each file of `assets/`, which
+    /// the admin's live preview links to. `None` until a build has worked.
+    asset_urls: RwLock<Option<Arc<HashMap<String, String>>>>,
     /// Set by every relevant file event, cleared when a build starts.
     dirty: AtomicBool,
     /// Held while a build runs, so builds never overlap.
@@ -59,6 +63,7 @@ impl Site {
             tailwind: Mutex::new(None),
             base_path: RwLock::new(project.config().project.base_path().to_owned()),
             status: RwLock::new(Status::Pending),
+            asset_urls: RwLock::new(None),
             // The first build is still to come.
             dirty: AtomicBool::new(true),
             building: Mutex::new(()),
@@ -90,6 +95,15 @@ impl Site {
 
     pub fn status(&self) -> Status {
         self.status
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Where the last build that worked put each file of `assets/`, by its
+    /// path there, or `None` if no build has worked yet.
+    pub fn asset_urls(&self) -> Option<Arc<HashMap<String, String>>> {
+        self.asset_urls
             .read()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
@@ -157,6 +171,10 @@ impl Site {
                 let changed =
                     !matches!(*status, Status::Built) || rebuilt > 0 || !build.removed.is_empty();
                 *status = Status::Built;
+                *self
+                    .asset_urls
+                    .write()
+                    .unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(build.asset_urls()));
                 changed
             }
             Err(error) => {

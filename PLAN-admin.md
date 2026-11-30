@@ -365,31 +365,31 @@ whole-cycle scenario at the end of `admin.feature` still passes.
 
 Goal: Markdown and HTML fields are edited in CodeMirror 6.
 
-- [ ] **Vendoring.** CodeMirror 6 ships only as modules, so add
+- [x] **Vendoring.** CodeMirror 6 ships only as modules, so add
   `scripts/vendor-admin`, which builds one ES module from pinned package
   versions with esbuild (through `npx`, on the maintainer's machine only)
   and writes it to `static/vendor/codemirror.js` with its entry in
   `VENDOR.md`. The bundle includes the Markdown, HTML and TOML languages
   (TOML is for phase 7), the search panel and history. The built file is
   committed; CI never runs the script.
-- [ ] **The textarea stays the form's value.** The editor replaces the
+- [x] **The textarea stays the form's value.** The editor replaces the
   textarea on screen, copies every change back into it and fires `input`
   on it. Forms, htmx requests and later phases read the textarea and need
   to know nothing about CodeMirror. Editors are rebuilt after htmx swaps
   `#fields` (the flow block buttons), keeping each one's text.
-- [ ] **Where:** `markdown` and `html` fields, at the top level and inside
+- [x] **Where:** `markdown` and `html` fields, at the top level and inside
   flow blocks, on the edit and new forms. `text` and `strings` fields stay
   textareas, now growing with their content.
-- [ ] **Editing:** syntax highlighting, soft wrap, list and quote
+- [x] **Editing:** syntax highlighting, soft wrap, list and quote
   continuation, indent with Tab (Escape then Tab leaves the editor, for
   keyboard users), undo history, find and replace, and a line and word
   count. Colours follow the theme toggle.
-- [ ] **Toolbar and shortcuts** for Markdown fields: bold (Ctrl/Cmd+B),
+- [x] **Toolbar and shortcuts** for Markdown fields: bold (Ctrl/Cmd+B),
   italic (Ctrl/Cmd+I), link (Ctrl/Cmd+Shift+K; Ctrl/Cmd+K belongs to the
   palette of phase 4), heading, quote, inline code, code block, bulleted
   and numbered list, horizontal rule. Each wraps the selection or toggles
   the line prefix. Ctrl/Cmd+S still saves from inside the editor.
-- [ ] **Labels and problems** stay tied to the editor: the label focuses
+- [x] **Labels and problems** stay tied to the editor: the label focuses
   it, and a refused field shows its problem under it as now.
 
 Scenarios: HTTP ones that the markup marks the right fields; `@browser`
@@ -401,36 +401,73 @@ Exit check: saving a record edited in the editor passes the round-trip
 scenarios of `editing.feature` unchanged (what was not touched is not
 rewritten).
 
+### Decisions (phase 2, 2026-11-29)
+
+- **Vendoring:** `scripts/vendor-admin` installs the pinned packages in a
+  temp directory and bundles `static/vendor/codemirror.js` (about 550 KB
+  minified, ES2020). Its entry file lists what is exported (state, view,
+  commands, language, Markdown, HTML, TOML via `StreamLanguage`, search,
+  highlight tags, `Prec`); add exports there when a phase needs more.
+  Versions and SHA-256 are in `VENDOR.md`. TOML is bundled and unused
+  until phase 7.
+- **Markup contract:** `textarea[data-editor="markdown|html"]` gets an
+  editor; `textarea[data-autogrow]` (`text`, `strings`) grows. The
+  editor is `div.code-editor` right after the (visually hidden,
+  `.editor-source`) textarea. The textarea gets every change and an
+  `input` event; focusing it focuses the editor. Phase 7: put
+  `data-editor="toml"` on the databag textarea and extend `attachEditor`
+  in `js/editor.js` (a `toml` branch next to `html`; the toolbar is
+  Markdown only).
+- **Shortcuts** are bound as both `Ctrl-` and `Meta-` (B, I, Shift-K)
+  because CodeMirror's `Mod` is Cmd only on a Mac; on a Mac this shadows
+  Ctrl+B/I emacs cursor keys inside Markdown editors. Ctrl/Cmd+S is the
+  page's generic shortcut, which bubbles up from the editor.
+- **Colours:** `--syn-*` tokens in `00-tokens.css` (both dark blocks too);
+  the highlight style uses them, so there is no theme script.
+  `css/45-editor.css`. The old `.editor` class on forms became
+  `form.editor`.
+- **Harness:** steps `I type "<text>"` (into the focus), `I select all the
+  text of`, `the editor ... soon shows / has a toolbar / has no toolbar /
+  is dark`, `the page has an editor / no editor`, and the file step `does
+  not contain`. `I type ... into` now selects through the editor when
+  focus moved there.
+- **Scenarios changed:** none in meaning. One fix: the
+  Ctrl+S browser scenario in `features/browser/admin.feature` no longer
+  asserts the "Saved." toast (under the full parallel run it was gone before
+  the step looked; `shell.feature` still covers the toast). New: 6 HTTP scenarios in
+  `admin.feature` and `features/browser/editor.feature`.
+
+
 ## Phase 3: live preview while typing
 
 Goal: the preview shows the page as it would be if saved now, without
 writing anything. Needs phase 2 only for the `input` events it listens to.
 
-- [ ] **Core: the text a save would write.** Split `edit::save` into
+- [x] **Core: the text a save would write.** Split `edit::save` into
   computing the new file text (with the same validation) and writing it,
   and expose the first half.
-- [ ] **Core: a database with one file replaced.** Let the database load
+- [x] **Core: a database with one file replaced.** Let the database load
   with an in-memory replacement for one content file, so the draft record
   is seen by everything that reads it: its own page, flow blocks,
   fallbacks of translations.
-- [ ] **Server: `POST /admin/preview?key=`** takes the same form body as
+- [x] **Server: `POST /admin/preview?key=`** takes the same form body as
   a save, and answers with the rendered page: the draft through
   `motabhai_render::Renderer`, with the asset URLs of the last build (the
   `Site` has to keep them), a `<base href>` of the page's real URL so
   links and images resolve, and without the reload script or Edit button.
   Refused input answers 422 with the problems as JSON. Nothing is written
   and the site is not marked dirty.
-- [ ] **Client.** A debounced (about 300 ms) request on every `input`
+- [x] **Client.** A debounced (about 300 ms) request on every `input`
   within the form, including flow block changes; requests that are
   overtaken are dropped. The result is shown in the preview frame without
   a flash and with the scroll position kept (two stacked frames, swapped
   when the new one has loaded, is one way). While input is refused the
   last good preview stays, with a quiet badge naming the problem.
-- [ ] **View toggle:** split, editor only, preview only, remembered in
+- [x] **View toggle:** split, editor only, preview only, remembered in
   `localStorage`; on narrow screens it switches between the two.
-- [ ] **After a save** the preview is the built page again, as now. Hidden
+- [x] **After a save** the preview is the built page again, as now. Hidden
   records still have no preview, and the new record form has none.
-- [ ] **Speed.** The admin already loads the site on every request; this
+- [x] **Speed.** The admin already loads the site on every request; this
   does it on every pause in typing. Measure on the 1,000-post fixture of
   `incremental.feature`. If one preview takes more than about 150 ms,
   cache the loaded database between previews and invalidate it from the
@@ -445,28 +482,129 @@ Main risk: rendering needs what a build knows (fingerprinted stylesheet
 names, thumbnails). If the last build's asset map cannot be reused
 cleanly, stop and write up the options instead of rendering unstyled.
 
+### Decisions (phase 3, 2026-11-29)
+
+- **The main risk did not bite.** A `Build` already knows where every
+  asset went, so `Build::asset_urls()` gives the map `asseturl` used and
+  `Site` keeps the one from the last build that worked. A preview hands
+  it to a fresh `Renderer` with `set_asset_urls`, and its stylesheet
+  links are the fingerprinted files in the output directory. Thumbnails
+  need no map (their URLs follow from the spec), but one a draft newly
+  asks for is not made until a build: a broken image until the save.
+- **Core.** `edit::prepare(db, key, changes) -> Pending { path, text,
+  changed }` is the first half of `save`, which is now `prepare` and a
+  write. `Database::load_with(project, path, text)` is the ordinary
+  loader with one content file read from memory (a translation's file
+  need not exist), so slugs, children's URLs, hidden inheritance, the
+  duplicate URL check and translations' fallbacks all see the draft.
+  `EditProblem::from_error` turns a load or render error into problems.
+  `editing.feature` is untouched and passes.
+- **Endpoint.** `POST /admin/preview?key=` (`admin/preview.rs`): 200 and
+  the page; 422 and `{"problems": [{"field", "code", "message"}]}` when a
+  save would refuse the input, the site would not load or render with
+  it, or it hides the record (`motabhai::admin::no_preview`); 404 for no
+  such record or a hidden one; 503 `motabhai::admin::not_built` before
+  any build has worked; 500 when the site on disk does not load. Block
+  buttons (`_action`) are ignored. It first waits for a pending build,
+  as a page request does, so the asset URLs are current; it never marks
+  the site dirty. The `<base href>` goes first in `<head>`, else after
+  `<html>` or the doctype, else at the start.
+- **Client.** `js/preview.js` on `form[data-preview]`: 300 ms after the
+  last `input`, `change` or htmx swap it posts the form, aborting the
+  request before it. The answer goes into a second, hidden iframe as
+  `srcdoc`, is scrolled to where the shown one was on `load`, and then
+  takes its place and its name (`preview`). The badge is
+  `[data-preview-badge]` inside `.preview-frames`.
+- **View toggle.** `js/view.js`; the choice is `motabhai:edit-view` in
+  `localStorage` (`"split"`, `"editor"`, `"preview"`), put on `<html>` as
+  `data-edit-view` by `theme-init.js` before the first paint. Below
+  1200 px the split choice is hidden and a stored split shows the form.
+  Before this phase a narrow screen had the preview under the form; now
+  it has one or the other. Only a record with a preview has the toggle
+  (`.split[data-view]`), so a stored "preview" cannot hide the form of a
+  hidden record.
+- **Speed: no cache.** On the 1,000-post blog of `incremental.feature`
+  (release build, an M-series Mac) one preview of a post takes about
+  110 ms, the blog's index the same, against about 55 ms for the edit
+  page itself. Nearly all of it is loading the site twice (as saved, for
+  `prepare`, and with the draft). That is under the 150 ms line, so the
+  database is not cached. If it is ever needed, caching the saved
+  `Database` in `Site` and dropping it in `mark_dirty` would halve it.
+- **Not sandboxed.** The draft runs in a `srcdoc` frame of the admin's
+  origin, as the built page in the old frame already did (the site and
+  the admin share an origin), and the scroll hand-over needs that.
+- **New dependencies:** none new to the lock file's set of crates;
+  `motabhai-server` now names `motabhai-render` and `serde_json` (which
+  axum already pulled in).
+- **Scenarios changed:** none. New: a rule of 23 HTTP scenarios in
+  `admin.feature` and `features/browser/preview.feature` (11). New
+  steps: `the response links to the stylesheet that "<page>" links to`,
+  `the frame "<name>" is visible|is not visible`, `I scroll the frame
+  "<name>" down by <n> pixels`, `the frame "<name>" is scrolled down by
+  <n> pixels`.
+
+
 ## Phase 4: search and command palette
 
 Goal: reach any page or action from the keyboard.
 
-- [ ] **`GET /admin/search?q=`** answers ranked matches as an HTML
+- [x] **`GET /admin/search?q=`** answers ranked matches as an HTML
   fragment: pages (by title, ID, path, with model and language), and
   actions (New page and each "New <model>" shortcut, Pages, Themes, View
   site, toggle theme, and whatever screens exist: Media, Databags,
   Dashboard, Deploy). Actions are registered in one list that later
   phases append to.
-- [ ] **Palette.** Ctrl/Cmd+K opens a dialog with an input and the
+- [x] **Palette.** Ctrl/Cmd+K opens a dialog with an input and the
   results; arrows move, Enter goes, Escape closes. With an empty query it
   lists recent pages (kept in `localStorage`) and the actions. On an edit
   page it also offers that page's actions: View, Add child, Move or
   rename, Delete.
-- [ ] **Shortcuts:** `/` focuses the sidebar filter, `g p` goes to Pages,
+- [x] **Shortcuts:** `/` focuses the sidebar filter, `g p` goes to Pages,
   `n` opens New, `?` lists the shortcuts. None fire while typing in an
   input or the editor.
 
 Scenarios: HTTP ones for search (ranking of exact over partial matches,
 hidden pages marked, translations, no match); `@browser` ones for opening
 the palette, going to a page by keyboard alone, running an action.
+
+### Decisions (phase 4, 2026-11-30)
+
+- **Endpoint.** `GET /admin/search?q=&page=` (`admin/search.rs`,
+  `view/search.rs`, `templates/search.html`) answers a fragment of up to
+  three groups: "On this page" (only with `page=` naming a record),
+  "Pages" (only with a query) and "Actions". A match is on the title (a
+  translation by its own title only; one that repeats the primary's title
+  is skipped), ID or path. Rank: 0 same, 1 prefix, 2 a word starts with
+  it, 3 contains; a path match counts 4. Ties by lower-case title, then
+  key. At most 20 pages, with "Showing 20 of N pages". A site that does not
+  load answers 500 (the broken page); the palette says so.
+- **Actions are one list**, `actions()` in `view/search.rs`, with a doc
+  comment saying where later screens add theirs. An `Item` is a link
+  (`url`) or a command (`command`, a name `js/palette.js` maps to a
+  function). Page actions: `page_actions()` in the same file.
+- **Palette** (`js/palette.js`, `css/55-palette.css`, markup at the end of
+  `layout.html`): Ctrl/Cmd+K is caught in the *capture* phase on
+  `document`, so CodeMirror cannot take it (it binds Ctrl-K on a Mac).
+  Results are fetched 80 ms after the last input, an older request being
+  aborted, and `data-query` on `[data-palette-results]` says which query
+  they answer. Recent pages: `motabhai:recent:<site id>` in localStorage,
+  written by any page with `[data-page-key]` (the edit page's
+  `.page-head`, which also has the title and path), shown for an empty
+  query, nine kept, the current one left out.
+- **Shortcuts** (`js/keys.js`): `/`, `g p`, `n`, `?`. Not fired while
+  typing (input, textarea, select, contenteditable, `.cm-editor`), with a
+  dialog open, or with Ctrl/Cmd/Alt. The "g" has no timeout: any other key
+  or a click forgets it (a 1 s timeout failed under a parallel run). The
+  shortcuts dialog is `[data-shortcuts-dialog]`; "Keyboard shortcuts" in
+  the palette opens it too.
+- **Theme.** `theme.js` now exports `toggle()` (light <-> dark by what is
+  on screen).
+- **Scenarios changed:** none. New: a rule of 26 HTTP scenarios (outlines counted once) in
+  `admin.feature` and `features/browser/palette.feature` (22). New steps:
+  `the response lists "<a>" before "<b>"`, `the palette soon shows results
+  for "<q>"`.
+- **New dependencies:** none.
+
 
 ## Phase 5: tree drag and drop, rename and bulk actions
 
@@ -475,17 +613,17 @@ Goal: reorganise the site from the tree. Uses the tree of phase 1.
 Note: children have no manual order (queries order them by a field), so
 dragging **moves a page under another parent**; it does not reorder.
 
-- [ ] **Drag and drop** in the sidebar and on the Pages screen. Dropping a
+- [x] **Drag and drop** in the sidebar and on the Pages screen. Dropping a
   page on another posts the existing `/admin/move` with the new parent and
   the same ID. Rows that cannot take children are not drop targets; the
   server still decides, and a refused move is a toast with the problem and
   nothing moved. A dialog confirms first, showing the old and new URL,
   because a move changes URLs. Keyboard users keep "Move or rename".
-- [ ] **Inline rename** on the Pages screen (F2 or a rename button): edits
+- [x] **Inline rename** on the Pages screen (F2 or a rename button): edits
   the page's **ID**, which is its directory and the end of its URL,
   through the same endpoint, with the same URL warning. Titles are fields
   and are changed in the form.
-- [ ] **Bulk actions** on the Pages screen: checkboxes, select all in a
+- [x] **Bulk actions** on the Pages screen: checkboxes, select all in a
   branch, then Delete, Hide or Unhide. `POST /admin/bulk` takes an action
   and keys. A page whose ancestor is also selected is skipped for Delete.
   Hide and Unhide write only `_hidden`. Each page succeeds or fails on its
@@ -497,32 +635,86 @@ the root refused, partial failure, only `_hidden` changing in the file);
 `@browser` ones for a drag that moves, a drag that is refused, a rename,
 and a bulk hide.
 
+### Decisions (phase 5, 2026-11-30)
+
+- **Moves.** `js/moves.js` posts to the existing `/admin/move` (also for
+  the inline rename) after a dialog with the old and new URL; the server
+  decides. `js/dragdrop.js` listens for `dragstart`/`dragover`/`drop` on
+  rows with `data-drag-key`/`data-drop-key`, set in `tree.html` and the
+  Pages table; a refusal is a toast shown after the reload
+  (`toastAfterLoad`, kept in localStorage). A page is not a target for
+  itself, its descendants or its current parent.
+- **Rename** (`js/rename.js`) edits the ID in place; Enter asks, Escape
+  gives up.
+- **`POST /admin/bulk`** (`admin/tree.rs`): `action` and repeated `key`;
+  each page is done on its own and the answer is JSON with `done`,
+  `skipped` (pages under a deleted one) and `refused`. Hide and unhide
+  write only `_hidden`. The home page is refused but does not stop the
+  rest. `js/bulk.js` confirms Delete with the page and attachment counts
+  (`data-pages`, `data-attachments` on each row).
+- **Scenarios:** a rule in `admin.feature` ("Several pages are deleted,
+  hidden or unhidden at once") and `features/browser/pages.feature` (16).
+- **New dependencies:** none.
+
 ## Phase 6: media library
 
 Goal: see and manage every attachment of the site in one place.
 
-- [ ] **`/admin/media`**: every attachment of every page, as a grid or a
+- [x] **`/admin/media`**: every attachment of every page, as a grid or a
   list, with thumbnail, name, owning page (linked), type, size, and for
   images the dimensions. Filter by name and by kind (images, documents,
   other); sort by name, size or page.
-- [ ] **Thumbnails** at `GET /admin/media/thumb?key=`, made on demand with
+- [x] **Thumbnails** at `GET /admin/media/thumb?key=`, made on demand with
   the image code `motabhai-build` already has and cached under
   `.motabhai/`, keyed by the file's content. SVGs are served as they are;
   other kinds get an icon by type.
-- [ ] **Used by.** For each attachment, the pages that reference it. The
+- [x] **Used by.** For each attachment, the pages that reference it. The
   build state already records `attachment` dependencies per page; use
   that where there is a build, and say "not referenced by any built page"
   rather than "unused".
-- [ ] **Actions:** upload to a chosen page (a picker of pages whose model
+- [x] **Actions:** upload to a chosen page (a picker of pages whose model
   allows attachments, then the existing upload endpoint), delete (the
   existing endpoint, with a warning when it is used), and copy a Markdown
   link or image tag for use in that page's body.
-- [ ] **The edit page's attachments panel** uses the same component, so
+- [x] **The edit page's attachments panel** uses the same component, so
   it gains thumbnails, sizes and the copy button.
 
 Scenarios: HTTP ones for the listing, filters, thumbnails (an image, an
 SVG, a text file, a name that is not an attachment), used-by, and uploads
 refused as today; `@browser` ones for filtering and copying a link.
+
+### Decisions (phase 6, 2026-11-30)
+
+- **Endpoints.** `GET /admin/media?q=&kind=&sort=&view=` (`admin/media.rs`,
+  `view/media.rs`, `templates/media.html`) lists the attachments of
+  primary-language records; `kind` is `image`, `document` or `other` (by
+  extension), `sort` is `name`, `size` (largest first) or `page`, `view` is
+  `grid` or `list`. Filtering is a plain GET form, so it works by URL.
+  `GET /admin/media/thumb?key=` takes an attachment key (`<record key>` +
+  `/` + name, as `attachment_key`), answers 404 for anything that is not an
+  attachment or not an image.
+- **Thumbnails** are PNGs of at most 240 px, made by
+  `motabhai_build::preview` (not the template `thumbnail` machinery, which
+  is tied to the build's artifacts) and cached as
+  `.motabhai/previews/<blake3 of version + bytes>.png`, so a changed file
+  gets a new one. Old ones are never pruned. SVGs are sent as they are with a
+  `sandbox` CSP.
+- **Used by** comes from `motabhai_build::attachment_users`, which reads the
+  `attachment` inputs of `page` sources in the build state; `None` (no
+  state) shows "Not built yet". A page that links a file only in Markdown
+  text is not recorded, hence "Not referenced by any built page".
+- **Actions.** Upload and delete reuse the existing endpoints with
+  `&back=media` (`KeyQuery::back`), which only changes where the success
+  redirect goes; refusals still show the edit page. The upload picker is a
+  `<select>` whose chosen option's `data-action` js/media.js puts on the form.
+- **Shared component.** `templates/attachment.html` has the macros
+  `preview`, `facts` and `copy`, used by the library and the edit panel.
+  The edit panel does not show "used by".
+- **Palette and nav:** "Media" is in `actions()` and the sidebar.
+- **Scenarios:** a rule of HTTP scenarios in `admin.feature` and
+  `features/browser/media.feature` (5). New step: `the directory "<path>"
+  holds <n> file(s)`.
+- **New dependencies:** none.
 
 ## Phase 7: databag editor
 

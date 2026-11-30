@@ -1,7 +1,7 @@
 /* Edit and new forms: fields, flow blocks, collapsible panels and the
    sticky save bar. */
 
-.editor { padding-bottom: 0; }
+form.editor { padding-bottom: 0; }
 
 .default-submit { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 

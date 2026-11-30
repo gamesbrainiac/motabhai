@@ -171,6 +171,25 @@ fn stylesheet_contains(world: &mut SiteWorld, page: String, text: String) {
     }
 }
 
+/// Checks that the last response links to the same stylesheet as the
+/// served page at `page`: the one the last build made, whatever its name.
+#[then(expr = "the response links to the stylesheet that {string} links to")]
+fn same_stylesheet(world: &mut SiteWorld, page: String) {
+    let address = server(world).address.clone();
+    let html = get(&address, &page).body;
+    let marker = "rel=\"stylesheet\" href=\"";
+    let at = html
+        .find(marker)
+        .unwrap_or_else(|| panic!("{page} links to no stylesheet:\n{html}"));
+    let rest = &html[at + marker.len()..];
+    let link = &html[at..at + marker.len() + rest.find('"').unwrap_or(rest.len())];
+    let body = &response(world).body;
+    assert!(
+        body.contains(link),
+        "the response does not have {link:?}:\n{body}"
+    );
+}
+
 /// Requests the URL that the page at `page` links to (in `href` or `src`)
 /// whose path ends with `/<file>`, as a browser loading the page would.
 #[when(expr = "I follow the link to {string} on {string}")]
@@ -371,6 +390,19 @@ fn body_copies(world: &mut SiteWorld, path: String) {
 fn body_contains(world: &mut SiteWorld, text: String) {
     let body = &response(world).body;
     assert!(body.contains(&text), "{text:?} not in:\n{body}");
+}
+
+#[then(expr = "the response lists {string} before {string}")]
+fn body_orders(world: &mut SiteWorld, first: String, second: String) {
+    let body = &response(world).body;
+    let at = |text: &str| {
+        body.find(text)
+            .unwrap_or_else(|| panic!("{text:?} not in:\n{body}"))
+    };
+    assert!(
+        at(&first) < at(&second),
+        "{first:?} does not come before {second:?} in:\n{body}"
+    );
 }
 
 #[then(expr = "the response does not contain {string}")]

@@ -73,6 +73,19 @@ every browser has on by default.
   whose title (in any language), ID or path contains what you typed,
   shown inside their parents. Enter opens the first match and Escape
   clears the filter.
+- **Search and the command palette.** Ctrl+K (Cmd+K on a Mac), or the
+  **Search** button in the top bar, opens a box that finds pages and
+  actions as you type. Pages are found by title (in any language, a
+  translation opening in its language), ID or path, with exact matches
+  first and hidden pages marked; actions are the screens, **New page**,
+  a **New <model>** for each page whose model names its children's model,
+  **View site**, **Switch theme** and **Keyboard shortcuts**. The arrows
+  move, Enter goes and Escape closes. With nothing typed it lists the
+  pages you edited last, kept in your browser, and on an edit page the
+  page's own actions: View page, Add child, Move or rename and Delete.
+- **Keyboard shortcuts**, when you are not typing in a field or the code
+  editor: `/` moves to the sidebar's filter, `g` then `p` goes to Pages,
+  `n` to New and `?` lists them all.
 - **Pages** is a table of every page with its path, model, whether it is
   hidden and its languages, as on the [quickstart](/quickstart) page.
 - **The theme toggle** in the top bar shows the admin light, dark, or
@@ -90,15 +103,33 @@ every browser has on by default.
 - **The flow block editor** adds, removes and reorders the blocks of a
   `flow` field. Its buttons change the form; nothing is written until you
   save.
-- **A live preview** of the page sits beside the form on wide screens
-  (below it on narrower ones) and reloads after each save. **View** opens the page in a new tab. A hidden
-  page is not built, so it has neither.
+- **A live preview** of the page sits beside the form and follows what
+  you type: a moment after you pause, it shows the page as it would be if
+  you saved now, with the site's own styles, without writing anything. It
+  keeps its scroll position. While the form holds something a save would
+  refuse, such as an emptied required field, the last good preview stays
+  and a small badge over it names the problem. After a save it is the
+  built page again. **Split**, **Editor** and **Preview** above the form
+  choose both sides, the form alone or the preview alone, and the choice
+  is remembered; screens narrower than 1200 pixels show one or the other.
+  **View** opens the built page in a new tab. A hidden page is not built,
+  so it has neither.
 - **Save** with the button at the bottom of the form, which stays in view
   as you scroll, or with Ctrl+S (Cmd+S on a Mac). "Saved." appears in a
   corner for a few seconds. Invalid input is shown again with each problem
   and its error code, and nothing is written. When something the page
   does in the background is refused, such as adding a flow block to a page
   whose file has gone, the reason appears in the same corner.
+- **The code editor.** `markdown` and `html` fields are edited in a code
+  editor with syntax highlighting, soft wrap, undo, find and replace
+  (Ctrl/Cmd+F) and a line and word count. Enter continues a list or
+  quote, and Tab indents; press Escape, then Tab, to move on to the next
+  field instead. Markdown fields have a toolbar and shortcuts: bold
+  (Ctrl/Cmd+B), italic (Ctrl/Cmd+I), link (Ctrl/Cmd+Shift+K), heading,
+  quote, inline code, code block, bulleted and numbered lists and a
+  horizontal rule; each wraps the selection or toggles the line's prefix.
+  Ctrl/Cmd+S saves from inside it. The file keeps exactly the text typed.
+  `text` and `strings` fields are plain textareas that grow as you type.
 - **Page settings** and **Attachments** are panels under the fields that
   open and close. Attachments is open when the page has any.
 - **New** in the sidebar creates a page. It has a shortcut for each page
@@ -112,6 +143,22 @@ every browser has on by default.
   directory, with its children, translations and attachments. Deleting
   asks first, and removes the page's directory with the pages and
   attachments in it. The root page can be neither moved nor deleted.
+- **Reorganising from the tree.** Drag a page onto another, in the sidebar
+  or on the Pages screen, to move it under that page (children have no
+  manual order, so dragging never reorders). A dialog first shows the old
+  and the new URL, because a move changes URLs; the server still decides,
+  and a refused move shows its reason and moves nothing. Pages whose
+  model takes no children are not drop targets. On the Pages screen, the
+  rename button or F2 turns a title into an input for the page's **ID**
+  (its directory and the end of its URL), with the same URL check; titles
+  are changed in the form. "Move or rename" remains for the keyboard.
+- **Bulk actions.** Tick pages on the Pages screen (or "Select all", or
+  "Select branch" for everything under the ticked pages), then Hide,
+  Unhide or Delete. Hide and Unhide change only `_hidden`. Delete asks
+  first, counting the pages and attachments that go; a page whose parent
+  is deleted too is skipped, as it goes with it. Each page succeeds or
+  fails on its own, and the toasts after the reload list what was done and
+  each refusal. The home page is always refused.
 - **Themes** in the sidebar lists the installed [themes](/themes), marks
   the one in use, and changes the one the site uses, by rewriting `theme`
   in `motabhai.toml`. It also lists the site's own templates and assets,
@@ -123,6 +170,21 @@ every browser has on by default.
   that would make it a content file, such as `index.md`, or that starts
   with a dot is refused (`motabhai::admin::invalid_attachment`). A page
   whose model turns attachments off takes none.
+- **The media library** at `/admin/media` lists every attachment of the
+  site as a grid or a list: a thumbnail (an icon for files that are not
+  images), the file's name, its page, type, size and, for images, its
+  dimensions. Filter by name or by kind (images, documents, other) and sort
+  by name, size or page. "Used by" names the pages that read the file when
+  they were last built, and says "Not referenced by any built page" rather
+  than "unused", because a page can link to a file in ways the build does
+  not see; before the first build it says "Not built yet". **Copy link**
+  puts `![name](name)` (an image) or `[name](name)` on the clipboard, to
+  paste into the page that owns the file. Upload to any page whose model
+  takes attachments, and delete after a confirmation that names the pages
+  using the file. The attachments panel of a page's form shows the same
+  thumbnails, sizes and copy button. Thumbnails are made on demand (240
+  pixels at most) and kept in `.motabhai/previews/`; an SVG is shown as it
+  is.
 - **Translations** are edited in their own form, which shows the primary
   language's values as placeholders, and saved to `index.<code>.md`.
   Deleting a translation removes only that file.
@@ -165,5 +227,9 @@ The admin can write to your files, so it only answers this machine:
 - `/admin/` shadows a page at `/admin/` when the base path is `/`.
 - Moving a page does not update links to its old URL or add a
   `_redirect_from`.
+- The live preview draws one page: the page of the record being edited,
+  as its first page if it is paginated. A thumbnail the draft asks for
+  that no build has made yet is a broken image until you save, and other
+  pages that show the record (a list, a tag page) change only when you do.
 - `_model` cannot be changed in the admin, and date-times are plain text
   inputs.

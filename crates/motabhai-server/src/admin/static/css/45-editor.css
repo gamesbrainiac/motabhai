@@ -1,0 +1,72 @@
+/* The code editor (js/editor.js): a CodeMirror view standing in for a
+   Markdown or HTML textarea, with a toolbar above and a count below. The
+   textarea stays in the form, visually hidden. Colours come from the
+   tokens, so the editor follows the theme toggle without a script. */
+
+textarea.editor-source {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.code-editor {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
+}
+.code-editor:focus-within {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 30%, transparent);
+}
+.field.invalid .code-editor { border-color: var(--danger); }
+
+.editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--line);
+  background: var(--sunken);
+}
+.editor-toolbar button {
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+.editor-toolbar button:hover { background: var(--selected); }
+.editor-toolbar .sep { width: 1px; margin: var(--space-1); background: var(--line); }
+
+.editor-count {
+  padding: var(--space-1) var(--space-3);
+  border-top: 1px solid var(--line);
+  background: var(--sunken);
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.code-editor .cm-editor { background: var(--surface); color: var(--text); }
+.code-editor .cm-editor.cm-focused { outline: none; }
+.code-editor .cm-scroller { font-family: var(--mono); font-size: var(--text-sm); line-height: 1.55; }
+.code-editor .cm-content { caret-color: var(--text); padding: var(--space-3) 0; }
+.code-editor .cm-line { padding: 0 var(--space-3); }
+.code-editor .cm-cursor { border-left-color: var(--text); }
+.code-editor .cm-selectionBackground,
+.code-editor .cm-editor.cm-focused .cm-selectionBackground { background: var(--selected); }
+.code-editor .cm-placeholder { color: var(--muted); }
+.code-editor .cm-panels { background: var(--sunken); color: var(--text); border-color: var(--line); }
+.code-editor .cm-panels input, .code-editor .cm-panels button { font: inherit; font-size: var(--text-sm); }
+.code-editor .cm-panels input[type="text"] { width: auto; min-height: 0; padding: var(--space-1) var(--space-2); }
+.code-editor .cm-panels label { font-size: var(--text-sm); }
+.code-editor .cm-searchMatch { background: color-mix(in srgb, var(--accent) 25%, transparent); }
+.code-editor .cm-searchMatch-selected { background: color-mix(in srgb, var(--accent) 50%, transparent); }

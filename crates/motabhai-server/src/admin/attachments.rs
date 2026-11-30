@@ -9,7 +9,7 @@ use axum::routing::post;
 use motabhai_core::edit::{self, EditProblem};
 
 use super::respond::{REFUSED, load, not_found, page, see_other};
-use super::{KeyQuery, edit_url, form, view};
+use super::{ADMIN_PATH, KeyQuery, edit_url, form, view};
 use crate::site::Site;
 
 /// The largest attachment upload, in bytes.
@@ -81,7 +81,7 @@ async fn upload(
         site.mark_dirty();
     }
     if problems.is_empty() {
-        return see_other(&format!("{}#attachments", edit_url(&query.key)));
+        return see_other(&back(&query));
     }
     let draft = edit::draft(&db, &query.key).unwrap_or_default();
     let context = view::edit(&site, &db, &query.key, &draft, &problems, false);
@@ -101,7 +101,7 @@ async fn remove_attachment(
     match edit::remove_attachment(&db, &query.key, name) {
         Ok(()) => {
             site.mark_dirty();
-            see_other(&format!("{}#attachments", edit_url(&query.key)))
+            see_other(&back(&query))
         }
         Err(problems) => {
             if db.by_key(&query.key).is_none() {
@@ -116,4 +116,13 @@ async fn remove_attachment(
             page(REFUSED, "edit.html", &context)
         }
     }
+}
+
+/// Where a finished upload or deletion goes: the library it came from, or
+/// the record's attachments.
+fn back(query: &KeyQuery) -> String {
+    if query.back.as_deref() == Some("media") {
+        return format!("{ADMIN_PATH}media");
+    }
+    format!("{}#attachments", edit_url(&query.key))
 }
