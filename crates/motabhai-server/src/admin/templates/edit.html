@@ -1,6 +1,7 @@
 {% extends "layout.html" %}
 {% from "fields.html" import field, general, crumbs, problem_list %}
 {% from "icons.html" import icon %}
+{% from "attachment.html" import thumb, facts, copy %}
 {% block title %}{{ title }}{% endblock %}
 {% block crumbs %}{{ crumbs(breadcrumbs, title) }}{% endblock %}
 {% block actions %}
@@ -10,7 +11,7 @@
 {%- if (translation and has_translation) or (not translation and not is_root) %}<a class="button danger" href="{{ delete }}">Delete{% if translation %} translation{% endif %}</a>{% endif %}
 {% endblock %}
 {% block main %}
-<div class="page-head">
+<div class="page-head" data-page-key="{{ key }}" data-page-title="{{ title }}" data-page-path="{{ path }}">
   <h1>{{ title }}{% if translation %} <span class="tag">{{ language }}</span>{% endif %}</h1>
   <p class="meta"><code>{{ path }}</code> · {{ model }}{% if hidden %} · <span class="tag">hidden</span>{% endif %}</p>
   {%- if languages %}
@@ -72,8 +73,10 @@
       {%- if attachments %}
       <ul class="files">
         {%- for a in attachments %}
-        <li>
-          <a href="{{ a.url }}" target="_blank" rel="noopener">{{ a.name }}</a>
+        <li class="file-row">
+          {{ thumb(a) }}
+          <span class="file-main"><a href="{{ a.url }}" target="_blank" rel="noopener">{{ a.name }}</a> {{ facts(a) }}</span>
+          {{ copy(a) }}
           <form method="post" action="{{ remove }}" class="inline">
             <input type="hidden" name="name" value="{{ a.name }}">
             <button type="button" class="danger small" aria-label="Delete {{ a.name }}" data-confirm="Delete {{ a.name }}?" data-confirm-button="Delete">Delete</button>

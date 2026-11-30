@@ -32,3 +32,9 @@ feature("[data-theme-choice]", (button) => {
   button.addEventListener("click", () => choose(button.dataset.themeChoice));
   show();
 });
+
+/** Switches between light and dark, whichever is on screen now. */
+export function toggle() {
+  const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  choose((document.documentElement.dataset.theme || (dark ? "dark" : "light")) === "dark" ? "light" : "dark");
+}

@@ -43,11 +43,11 @@ Podman.
 | `pagination.feature` | `[pagination]`, `this.pagination`, pages appearing and disappearing |
 | `virtual_pages.feature` | tag pages, Atom feeds, `sitemap.xml` and `404.html` |
 | `editing.feature` | saving records as the admin does: form text to TOML, what is kept, what is refused, translations |
-| `admin.feature` | the admin UI over HTTP: the shell and its page tree (branches, filter), the Pages table, forms, flow block editor, create/move/delete, attachments, edit button, preview, the live preview's endpoint (drafts), safety |
+| `admin.feature` | the admin UI over HTTP: the shell and its page tree (branches, filter), the Pages table, forms, flow block editor, create/move/delete, attachments, edit button, preview, the live preview's endpoint (drafts), the search behind the command palette, safety |
 | `themes.feature` | themes: `theme` in the config, a theme's templates and assets, the site's own files replacing them, rebuilds, the admin's themes page |
 | `hooks.feature` | `[hooks]`: commands before and after `build` and `deploy`, not `serve` |
 | `incremental.feature` | what a second build redoes, pruning, build state, the 1,000-post exit check |
-| `browser/*.feature` | `@browser` scenarios: what the admin's scripts and htmx do, in a headless Chromium (`admin.feature`: saving and flow blocks; `shell.feature`: the tree, filter, theme toggle, toasts, dialogs, drawer; `editor.feature`: the code editor, its toolbar and shortcuts; `preview.feature`: the live preview, its badge and the view toggle) |
+| `browser/*.feature` | `@browser` scenarios: what the admin's scripts and htmx do, in a headless Chromium (`admin.feature`: saving and flow blocks; `shell.feature`: the tree, filter, theme toggle, toasts, dialogs, drawer; `editor.feature`: the code editor, its toolbar and shortcuts; `preview.feature`: the live preview, its badge and the view toggle; `palette.feature`: the command palette and the single-key shortcuts; `media.feature`: filtering and copying links in the media library) |
 | `cli/*.feature` | the `motabhai` binary, one file per command (`serve.feature` runs the dev server over HTTP; `deploy.feature` deploys to git repositories, rsync and a stand-in S3 server; `build.feature` also builds the docs site) |
 | `snapshots/` | expected build output, compared by `matches the snapshot` |
 
@@ -76,8 +76,8 @@ page does with it.
   threads between them and their servers. `scripts/check` raises Podman's
   limit of 2,048 for that (`--pids-limit`); at the limit a run hangs
   rather than fails. `MOTABHAI_BROWSER_SERIAL=1` runs them one at a time
-  after the other scenarios instead, so only one is open: CircleCI sets
-  it, the container and the host do not.
+  after the other scenarios instead, so only one is open: CircleCI and `scripts/check` set
+  it, the host does not.
 - **Vocabulary:** `I open "<path>" in the browser`, `I click "<name>"`
   (a button or link by its text, `aria-label` or `title`), `I type "<text>"
   into "<label>"` (replacing what the input held), `I choose "<option>" in
@@ -92,7 +92,10 @@ page does with it.
   and `the page has an editor|has no editor "<label>"`. For frames also
   `the frame "<name>" is visible|is not visible`, `I scroll the frame
   "<name>" down by <n> pixels` and `the frame "<name>" is scrolled down by
-  <n> pixels`.
+  <n> pixels`. For the command palette `the palette soon shows results for
+  "<query>"` (the search for what was typed has been answered, so a key
+  pressed next acts on the final results). Over HTTP, `the response lists
+  "<a>" before "<b>"` checks order.
   `soon` versions (`the page soon shows`, `the page soon stops showing`,
   `the frame "<name>" soon shows`) wait for scripts and requests to finish.
 - **Clicking is what a person can reach:** `I click` skips elements that

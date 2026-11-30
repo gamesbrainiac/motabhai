@@ -392,6 +392,19 @@ fn body_contains(world: &mut SiteWorld, text: String) {
     assert!(body.contains(&text), "{text:?} not in:\n{body}");
 }
 
+#[then(expr = "the response lists {string} before {string}")]
+fn body_orders(world: &mut SiteWorld, first: String, second: String) {
+    let body = &response(world).body;
+    let at = |text: &str| {
+        body.find(text)
+            .unwrap_or_else(|| panic!("{text:?} not in:\n{body}"))
+    };
+    assert!(
+        at(&first) < at(&second),
+        "{first:?} does not come before {second:?} in:\n{body}"
+    );
+}
+
 #[then(expr = "the response does not contain {string}")]
 fn body_lacks(world: &mut SiteWorld, text: String) {
     let body = &response(world).body;

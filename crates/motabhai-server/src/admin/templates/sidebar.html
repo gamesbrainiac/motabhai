@@ -5,7 +5,9 @@
 {% macro nodes(list, more=none) %}
 {%- for n in list %}
 <li class="node" data-key="{{ n.key }}">
-  <div class="row{% if n.current %} current{% endif %}{% if n.matched %} match{% endif %}">
+  <div class="row{% if n.current %} current{% endif %}{% if n.matched %} match{% endif %}" data-url="{{ n.site_url }}"
+    {%- if n.movable %} draggable="true" data-drag-key="{{ n.key }}" data-drag-id="{{ n.id }}"{% endif %}
+    {%- if n.droppable %} data-drop-key="{{ n.key }}"{% endif %}>
     {%- if n.branch %}
     <button type="button" class="twist" aria-label="Pages under {{ n.label }}" aria-expanded="{{ 'true' if n.open else 'false' }}" data-tree-toggle></button>
     {%- else %}

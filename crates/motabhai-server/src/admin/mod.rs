@@ -17,6 +17,8 @@
 //!
 //! - `tree`: the Pages screen, and the sidebar tree's branches and filter
 //! - `pages`: editing, creating, moving and deleting records
+//! - `media`: every attachment of the site, and their thumbnails
+//! - `search`: the command palette's search of pages and actions
 //! - `preview`: the page a record would have if its form were saved now
 //! - `attachments`: uploading and deleting a record's files
 //! - `themes`: choosing the theme
@@ -29,9 +31,11 @@ mod assets;
 mod attachments;
 mod form;
 mod guard;
+mod media;
 mod pages;
 mod preview;
 mod respond;
+mod search;
 mod themes;
 mod tree;
 mod view;
@@ -77,6 +81,9 @@ pub(crate) fn edit_url(key: &str) -> String {
 struct KeyQuery {
     key: String,
     saved: Option<String>,
+    /// `media` when the request came from the media library, which the
+    /// answer then goes back to.
+    back: Option<String>,
 }
 
 pub(crate) fn router(site: Arc<Site>) -> Router<Arc<Site>> {
@@ -84,6 +91,8 @@ pub(crate) fn router(site: Arc<Site>) -> Router<Arc<Site>> {
         .merge(tree::routes())
         .merge(pages::routes())
         .merge(preview::routes())
+        .merge(search::routes())
+        .merge(media::routes())
         .merge(attachments::routes())
         .merge(themes::routes())
         .merge(assets::routes())

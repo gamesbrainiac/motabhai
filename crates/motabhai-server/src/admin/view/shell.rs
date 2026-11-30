@@ -31,6 +31,7 @@ pub(crate) enum Section {
     Pages,
     New,
     Themes,
+    Media,
     /// None: pages such as "not found".
     None,
 }
@@ -41,6 +42,7 @@ impl Section {
             Self::Pages => "pages",
             Self::New => "new",
             Self::Themes => "themes",
+            Self::Media => "media",
             Self::None => "",
         }
     }
@@ -94,6 +96,14 @@ pub(crate) struct Node {
     new_url: Option<String>,
     hidden: bool,
     languages: Vec<LanguageLink>,
+    /// The ID, which a drag keeps when it moves the page.
+    id: String,
+    /// The page's URL on the site, which a move changes.
+    site_url: String,
+    /// Whether the row can be dragged: every page but the root.
+    movable: bool,
+    /// Whether a page can be dropped on the row, as far as its model says.
+    droppable: bool,
     /// Whether the record has children, so the row can open.
     branch: bool,
     open: bool,
@@ -135,6 +145,10 @@ fn row(db: &Database, record: &Record) -> Node {
             .then(|| new_url(record.path())),
         hidden: record.is_hidden(),
         languages: languages(db, record),
+        id: record.id().to_owned(),
+        site_url: record.url_path().to_owned(),
+        movable: !record.is_root(),
+        droppable: db.model(record.model()).is_none_or(|m| m.children.enabled),
         branch: db.child_records(record).next().is_some(),
         open: false,
         current: false,

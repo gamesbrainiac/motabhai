@@ -206,7 +206,7 @@ fn clickable(name: &str) -> String {
           // While a modal dialog is open, only what is in it can be reached.
           const within = document.querySelector('dialog[open]') || document;
           const all = within.querySelectorAll(
-            'button, a, summary, [role=button], input[type=submit], input[type=button]');
+            'button, a, summary, [role=button], input[type=submit], input[type=button], input[type=checkbox]');
           for (const el of all) {{
             const names = [el.innerText, el.getAttribute('aria-label'), el.title, el.value];
             if (el.getClientRects().length && !el.disabled
@@ -492,11 +492,21 @@ fn page_lacks(world: &mut SiteWorld, text: String) {
 #[then(expr = "the page soon shows {string}")]
 fn page_soon_shows(world: &mut SiteWorld, text: String) {
     let browser = browser(world);
-    wait_for(&format!("{text:?} on the page"), || {
-        browser
+    let mut last = String::new();
+    let start = Instant::now();
+    while !last.contains(&text) {
+        assert!(
+            start.elapsed() < PATIENCE,
+            "timed out waiting for {text:?} on the page, which shows:\n{last}"
+        );
+        if let Some(shown) = browser
             .try_eval(PAGE_TEXT)
-            .is_some_and(|shown| shown.as_str().is_some_and(|s| s.contains(&text)))
-    });
+            .and_then(|v| v.as_str().map(str::to_owned))
+        {
+            last = shown;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 #[then(expr = "the page soon stops showing {string}")]
@@ -591,6 +601,22 @@ fn frame_is_visible(world: &mut SiteWorld, name: String) {
 fn frame_is_not_visible(world: &mut SiteWorld, name: String) {
     let visible = browser(world).eval(&frame_visible(&name));
     assert_eq!(visible, false, "the frame {name:?} is visible, or missing");
+}
+
+/// The palette has finished searching for what was typed: its results say
+/// which query they are for.
+#[then(expr = "the palette soon shows results for {string}")]
+fn palette_results(world: &mut SiteWorld, query: String) {
+    let browser = browser(world);
+    wait_for(&format!("the palette's results for {query:?}"), || {
+        browser
+            .try_eval(&format!(
+                "(() => {{ const r = document.querySelector('[data-palette-results]'); \
+                  return !!r && r.dataset.query === {}; }})()",
+                js(&query)
+            ))
+            .is_some_and(|v| v == true)
+    });
 }
 
 #[then(expr = "the input {string} holds {string}")]

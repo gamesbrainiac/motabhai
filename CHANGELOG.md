@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- The admin has a media library at `/admin/media`: every attachment of the
+  site with a thumbnail, page, type, size and image dimensions, filtered
+  by name or kind, sorted by name, size or page, with the pages that use
+  each file, upload to a chosen page, delete, and a button copying the
+  Markdown link or image tag. The attachments panel of the edit page shares
+  its thumbnails, sizes and copy button. Thumbnails are made on demand and
+  cached in `.motabhai/previews/`. New endpoints: `GET /admin/media` and
+  `GET /admin/media/thumb?key=`; uploads and deletions take `back=media` to
+  return to the library. `motabhai-build` gains `attachment_users` and
+  `preview`.
+- The admin has a command palette and keyboard shortcuts. Ctrl/Cmd+K
+  opens a search of pages (by title in any language, ID or path, best
+  match first) and actions (screens, "New <model>", View site, theme,
+  and for the page being edited: View, Add child, Move or rename,
+  Delete); with nothing typed it lists the pages edited last. `/` focuses
+  the sidebar filter, `g p` goes to Pages, `n` to New and `?` lists the
+  shortcuts; none fires while typing. New endpoint:
+  `GET /admin/search?q=&page=`, answering an HTML fragment.
 - The admin's preview is live. While a record is edited, the frame beside
   the form shows the page as it would be if saved now, a moment after
   each pause in typing, without writing anything and without losing its

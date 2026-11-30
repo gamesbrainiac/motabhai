@@ -548,24 +548,63 @@ cleanly, stop and write up the options instead of rendering unstyled.
 
 Goal: reach any page or action from the keyboard.
 
-- [ ] **`GET /admin/search?q=`** answers ranked matches as an HTML
+- [x] **`GET /admin/search?q=`** answers ranked matches as an HTML
   fragment: pages (by title, ID, path, with model and language), and
   actions (New page and each "New <model>" shortcut, Pages, Themes, View
   site, toggle theme, and whatever screens exist: Media, Databags,
   Dashboard, Deploy). Actions are registered in one list that later
   phases append to.
-- [ ] **Palette.** Ctrl/Cmd+K opens a dialog with an input and the
+- [x] **Palette.** Ctrl/Cmd+K opens a dialog with an input and the
   results; arrows move, Enter goes, Escape closes. With an empty query it
   lists recent pages (kept in `localStorage`) and the actions. On an edit
   page it also offers that page's actions: View, Add child, Move or
   rename, Delete.
-- [ ] **Shortcuts:** `/` focuses the sidebar filter, `g p` goes to Pages,
+- [x] **Shortcuts:** `/` focuses the sidebar filter, `g p` goes to Pages,
   `n` opens New, `?` lists the shortcuts. None fire while typing in an
   input or the editor.
 
 Scenarios: HTTP ones for search (ranking of exact over partial matches,
 hidden pages marked, translations, no match); `@browser` ones for opening
 the palette, going to a page by keyboard alone, running an action.
+
+### Decisions (phase 4, 2026-11-30)
+
+- **Endpoint.** `GET /admin/search?q=&page=` (`admin/search.rs`,
+  `view/search.rs`, `templates/search.html`) answers a fragment of up to
+  three groups: "On this page" (only with `page=` naming a record),
+  "Pages" (only with a query) and "Actions". A match is on the title (a
+  translation by its own title only; one that repeats the primary's title
+  is skipped), ID or path. Rank: 0 same, 1 prefix, 2 a word starts with
+  it, 3 contains; a path match counts 4. Ties by lower-case title, then
+  key. At most 20 pages, with "Showing 20 of N pages". A site that does not
+  load answers 500 (the broken page); the palette says so.
+- **Actions are one list**, `actions()` in `view/search.rs`, with a doc
+  comment saying where later screens add theirs. An `Item` is a link
+  (`url`) or a command (`command`, a name `js/palette.js` maps to a
+  function). Page actions: `page_actions()` in the same file.
+- **Palette** (`js/palette.js`, `css/55-palette.css`, markup at the end of
+  `layout.html`): Ctrl/Cmd+K is caught in the *capture* phase on
+  `document`, so CodeMirror cannot take it (it binds Ctrl-K on a Mac).
+  Results are fetched 80 ms after the last input, an older request being
+  aborted, and `data-query` on `[data-palette-results]` says which query
+  they answer. Recent pages: `motabhai:recent:<site id>` in localStorage,
+  written by any page with `[data-page-key]` (the edit page's
+  `.page-head`, which also has the title and path), shown for an empty
+  query, nine kept, the current one left out.
+- **Shortcuts** (`js/keys.js`): `/`, `g p`, `n`, `?`. Not fired while
+  typing (input, textarea, select, contenteditable, `.cm-editor`), with a
+  dialog open, or with Ctrl/Cmd/Alt. The "g" has no timeout: any other key
+  or a click forgets it (a 1 s timeout failed under a parallel run). The
+  shortcuts dialog is `[data-shortcuts-dialog]`; "Keyboard shortcuts" in
+  the palette opens it too.
+- **Theme.** `theme.js` now exports `toggle()` (light <-> dark by what is
+  on screen).
+- **Scenarios changed:** none. New: a rule of 26 HTTP scenarios (outlines counted once) in
+  `admin.feature` and `features/browser/palette.feature` (22). New steps:
+  `the response lists "<a>" before "<b>"`, `the palette soon shows results
+  for "<q>"`.
+- **New dependencies:** none.
+
 
 ## Phase 5: tree drag and drop, rename and bulk actions
 
@@ -600,28 +639,61 @@ and a bulk hide.
 
 Goal: see and manage every attachment of the site in one place.
 
-- [ ] **`/admin/media`**: every attachment of every page, as a grid or a
+- [x] **`/admin/media`**: every attachment of every page, as a grid or a
   list, with thumbnail, name, owning page (linked), type, size, and for
   images the dimensions. Filter by name and by kind (images, documents,
   other); sort by name, size or page.
-- [ ] **Thumbnails** at `GET /admin/media/thumb?key=`, made on demand with
+- [x] **Thumbnails** at `GET /admin/media/thumb?key=`, made on demand with
   the image code `motabhai-build` already has and cached under
   `.motabhai/`, keyed by the file's content. SVGs are served as they are;
   other kinds get an icon by type.
-- [ ] **Used by.** For each attachment, the pages that reference it. The
+- [x] **Used by.** For each attachment, the pages that reference it. The
   build state already records `attachment` dependencies per page; use
   that where there is a build, and say "not referenced by any built page"
   rather than "unused".
-- [ ] **Actions:** upload to a chosen page (a picker of pages whose model
+- [x] **Actions:** upload to a chosen page (a picker of pages whose model
   allows attachments, then the existing upload endpoint), delete (the
   existing endpoint, with a warning when it is used), and copy a Markdown
   link or image tag for use in that page's body.
-- [ ] **The edit page's attachments panel** uses the same component, so
+- [x] **The edit page's attachments panel** uses the same component, so
   it gains thumbnails, sizes and the copy button.
 
 Scenarios: HTTP ones for the listing, filters, thumbnails (an image, an
 SVG, a text file, a name that is not an attachment), used-by, and uploads
 refused as today; `@browser` ones for filtering and copying a link.
+
+### Decisions (phase 6, 2026-11-30)
+
+- **Endpoints.** `GET /admin/media?q=&kind=&sort=&view=` (`admin/media.rs`,
+  `view/media.rs`, `templates/media.html`) lists the attachments of
+  primary-language records; `kind` is `image`, `document` or `other` (by
+  extension), `sort` is `name`, `size` (largest first) or `page`, `view` is
+  `grid` or `list`. Filtering is a plain GET form, so it works by URL.
+  `GET /admin/media/thumb?key=` takes an attachment key (`<record key>` +
+  `/` + name, as `attachment_key`), answers 404 for anything that is not an
+  attachment or not an image.
+- **Thumbnails** are PNGs of at most 240 px, made by
+  `motabhai_build::preview` (not the template `thumbnail` machinery, which
+  is tied to the build's artifacts) and cached as
+  `.motabhai/previews/<blake3 of version + bytes>.png`, so a changed file
+  gets a new one. Old ones are never pruned. SVGs are sent as they are with a
+  `sandbox` CSP.
+- **Used by** comes from `motabhai_build::attachment_users`, which reads the
+  `attachment` inputs of `page` sources in the build state; `None` (no
+  state) shows "Not built yet". A page that links a file only in Markdown
+  text is not recorded, hence "Not referenced by any built page".
+- **Actions.** Upload and delete reuse the existing endpoints with
+  `&back=media` (`KeyQuery::back`), which only changes where the success
+  redirect goes; refusals still show the edit page. The upload picker is a
+  `<select>` whose chosen option's `data-action` js/media.js puts on the form.
+- **Shared component.** `templates/attachment.html` has the macros
+  `preview`, `facts` and `copy`, used by the library and the edit panel.
+  The edit panel does not show "used by".
+- **Palette and nav:** "Media" is in `actions()` and the sidebar.
+- **Scenarios:** a rule of HTTP scenarios in `admin.feature` and
+  `features/browser/media.feature` (5). New step: `the directory "<path>"
+  holds <n> file(s)`.
+- **New dependencies:** none.
 
 ## Phase 7: databag editor
 

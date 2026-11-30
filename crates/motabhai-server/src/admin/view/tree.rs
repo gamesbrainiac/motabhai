@@ -12,6 +12,13 @@ use crate::site::Site;
 #[derive(Debug, Serialize)]
 struct TreeRow {
     label: String,
+    id: String,
+    site_url: String,
+    /// Every page that goes with this one: itself and all under it.
+    pages: usize,
+    attachments: usize,
+    movable: bool,
+    droppable: bool,
     path: String,
     url: String,
     /// The page creating a child, when the record may have children.
@@ -22,9 +29,18 @@ struct TreeRow {
     depth: usize,
 }
 
-fn rows(db: &Database, record: &Record, depth: usize, out: &mut Vec<TreeRow>) {
+/// Adds the rows of `record` and what is under it, and returns how many
+/// pages and attachments that is, itself included.
+fn rows(db: &Database, record: &Record, depth: usize, out: &mut Vec<TreeRow>) -> (usize, usize) {
+    let at = out.len();
     out.push(TreeRow {
         label: label(record),
+        id: record.id().to_owned(),
+        site_url: record.url_path().to_owned(),
+        pages: 1,
+        attachments: record.attachments().len(),
+        movable: !record.is_root(),
+        droppable: db.model(record.model()).is_none_or(|m| m.children.enabled),
         path: record.path().to_owned(),
         url: edit_url(record.key()),
         new_url: db
@@ -36,9 +52,15 @@ fn rows(db: &Database, record: &Record, depth: usize, out: &mut Vec<TreeRow>) {
         languages: languages(db, record),
         depth,
     });
+    let (mut pages, mut attachments) = (1, record.attachments().len());
     for child in db.child_records(record) {
-        rows(db, child, depth + 1, out);
+        let (p, a) = rows(db, child, depth + 1, out);
+        pages += p;
+        attachments += a;
     }
+    out[at].pages = pages;
+    out[at].attachments = attachments;
+    (pages, attachments)
 }
 
 pub(crate) fn tree(site: &Site, db: &Database) -> Context {

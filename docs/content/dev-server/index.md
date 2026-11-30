@@ -73,6 +73,19 @@ every browser has on by default.
   whose title (in any language), ID or path contains what you typed,
   shown inside their parents. Enter opens the first match and Escape
   clears the filter.
+- **Search and the command palette.** Ctrl+K (Cmd+K on a Mac), or the
+  **Search** button in the top bar, opens a box that finds pages and
+  actions as you type. Pages are found by title (in any language, a
+  translation opening in its language), ID or path, with exact matches
+  first and hidden pages marked; actions are the screens, **New page**,
+  a **New <model>** for each page whose model names its children's model,
+  **View site**, **Switch theme** and **Keyboard shortcuts**. The arrows
+  move, Enter goes and Escape closes. With nothing typed it lists the
+  pages you edited last, kept in your browser, and on an edit page the
+  page's own actions: View page, Add child, Move or rename and Delete.
+- **Keyboard shortcuts**, when you are not typing in a field or the code
+  editor: `/` moves to the sidebar's filter, `g` then `p` goes to Pages,
+  `n` to New and `?` lists them all.
 - **Pages** is a table of every page with its path, model, whether it is
   hidden and its languages, as on the [quickstart](/quickstart) page.
 - **The theme toggle** in the top bar shows the admin light, dark, or
@@ -141,6 +154,21 @@ every browser has on by default.
   that would make it a content file, such as `index.md`, or that starts
   with a dot is refused (`motabhai::admin::invalid_attachment`). A page
   whose model turns attachments off takes none.
+- **The media library** at `/admin/media` lists every attachment of the
+  site as a grid or a list: a thumbnail (an icon for files that are not
+  images), the file's name, its page, type, size and, for images, its
+  dimensions. Filter by name or by kind (images, documents, other) and sort
+  by name, size or page. "Used by" names the pages that read the file when
+  they were last built, and says "Not referenced by any built page" rather
+  than "unused", because a page can link to a file in ways the build does
+  not see; before the first build it says "Not built yet". **Copy link**
+  puts `![name](name)` (an image) or `[name](name)` on the clipboard, to
+  paste into the page that owns the file. Upload to any page whose model
+  takes attachments, and delete after a confirmation that names the pages
+  using the file. The attachments panel of a page's form shows the same
+  thumbnails, sizes and copy button. Thumbnails are made on demand (240
+  pixels at most) and kept in `.motabhai/previews/`; an SVG is shown as it
+  is.
 - **Translations** are edited in their own form, which shows the primary
   language's values as placeholders, and saved to `index.<code>.md`.
   Deleting a translation removes only that file.

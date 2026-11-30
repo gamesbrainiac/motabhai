@@ -42,6 +42,7 @@
 mod css;
 mod hash;
 pub mod hooks;
+mod media;
 mod state;
 pub mod tailwind;
 mod thumbs;
@@ -61,6 +62,7 @@ use motabhai_render::{
 use rayon::prelude::*;
 
 use crate::hash::{Hash, Inputs};
+pub use crate::media::{Preview, attachment_users, preview};
 use crate::state::{Fresh, State, Stored};
 pub use crate::tailwind::{Tailwind, Watch};
 

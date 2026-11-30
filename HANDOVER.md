@@ -1,3 +1,101 @@
+# Handover: admin plan phase 6 done (media library)
+
+Phase 6 is described in `PLAN-admin.md` ("Decisions (phase 6)"). New:
+`admin/media.rs`, `view/media.rs`, `templates/media.html`,
+`templates/attachment.html` (shared macros), `static/js/media.js`,
+`static/css/52-media.css`, `features/browser/media.feature`, and in
+`motabhai-build` `media.rs` (`attachment_users`, `preview`). Later phases
+add their screens to the sidebar, `actions()` and the palette as before.
+
+The rest of this file was written at the end of phase 4 and still
+applies.
+
+---
+
+## Phase 4 handover
+
+Written 2026-11-30 at the end of phase 4 of `PLAN-admin.md` (search and
+command palette). Its "Decisions" note in `PLAN-admin.md` is the detailed
+record. Phases 5, 6, 7 and 8 can all start; none depends on this one,
+but each should append its screens to the palette's action list (below).
+
+## What phase 4 changed
+
+```
+crates/motabhai-server/src/admin/
+  search.rs                    new: GET /admin/search?q=&page=
+  view/search.rs               new: ranking, actions(), page_actions()
+  templates/search.html        new: the results fragment
+  templates/layout.html        top bar Search button; the palette and shortcuts dialogs
+  templates/edit.html          .page-head carries data-page-key/-title/-path (what "recent" stores)
+  templates/icons.html         "search" icon
+  static/js/palette.js         new: dialog, fetching, arrows/Enter, recent pages, commands
+  static/js/keys.js            new: / , g p , n , ?
+  static/js/theme.js           exports toggle()
+  static/css/55-palette.css    new
+features/admin.feature         new rule "The search finds pages and actions" (26 scenarios)
+features/browser/palette.feature  new: 22 @browser scenarios
+steps/serve.rs, steps/browser.rs  `the response lists "a" before "b"`, `the palette soon shows results for "q"`
+```
+
+No new dependencies. No existing scenario changed.
+
+## For later phases
+
+- **Add your screens to the palette** in `actions()` in `view/search.rs`
+  (a `Item::link(title, url)`; Media, Databags, Dashboard, Deploy). Also
+  add the link to the sidebar nav in `layout.html` as before.
+- **A command only the browser can do:** `Item::command(title, "name")`
+  and a function under that name in `commands` in `js/palette.js`.
+- **A page action** (phase 5's rename/bulk, say) goes in `page_actions()`.
+- **Pages that should count as "recent"** need an element with
+  `data-page-key`, `data-page-title`, `data-page-path` (only the edit
+  page has one).
+- **Browser steps that type into the palette** must wait with `the
+  palette soon shows results for "<q>"` before pressing Enter or arrows:
+  results for the earlier prefixes arrive first and rank differently.
+- **`labelled()` in `steps/browser.rs` finds the first element whose
+  `aria-label` matches**; the palette dialog is therefore labelled
+  "Command palette", not the same as its input.
+
+## Checks at handover
+
+On the host (Google Chrome via `MOTABHAI_CHROMIUM`,
+`MOTABHAI_REQUIRE_BROWSER=1`): `cargo fmt`, clippy with `-D warnings`
+and `cargo test --workspace --locked`: 953 of 953 scenarios (891 before,
+plus 62 new) and the unit tests (48 core, 2 deploy). `scripts/check` (the
+Podman container) passed in full too (fmt, clippy for Linux and
+Windows, unit tests, `cargo doc`, all scenarios with Debian's chromium).
+
+Branch `admin-search`, **not committed**. It was made from
+`admin-editor-preview` (phases 2 and 3, commit 8f9bf7a), which is **not
+merged into `main`** (the phase 3 handover said it was; `main` is still
+at 1cea7ba). Merge `admin-editor-preview` before `admin-search`.
+
+## Pitfalls met
+
+- **A one-second timeout on `g p` failed under the parallel browser run**
+  (steps were slow). It has no timeout now.
+- **CSS `text-transform: uppercase` changes `innerText`**, so a step
+  looking for "Recent" saw "RECENT". The result headings are not
+  upper-cased.
+- **Gherkin `<...>` is a placeholder in Scenario Outlines**, even inside
+  quoted HTML: `'<span class="x">'` breaks an outline. Check for `result-title">`
+  without the opening tag.
+- **`And` after `Then`** is a Then step; use `When` to type again.
+- Model labels are capitalised (`Post`, so "New Post").
+
+## Not done, and known gaps
+
+- Search is plain substring ranking: no fuzzy matching, no typo
+  tolerance, no search inside page bodies.
+- Recent pages are only edit pages visited in this browser.
+- Mouse hover selects a result; there is no scenario for the mouse.
+- The palette on a narrow screen has not been looked at by eye.
+- Phase 4's diff has not been reviewed by another model.
+
+---
+
 # Handover: admin plan phase 3 done
 
 Written 2026-11-29 at the end of phase 3 of `PLAN-admin.md` (live preview
