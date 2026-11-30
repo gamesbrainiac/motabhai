@@ -1,0 +1,36 @@
+{% extends "layout.html" %}
+{% from "fields.html" import general %}
+{% block title %}Databags{% endblock %}
+{% block crumbs %}<nav class="crumbs" aria-label="Breadcrumbs"><span aria-current="page">Databags</span></nav>{% endblock %}
+{% block main %}
+<div class="page-head">
+  <h1>Databags</h1>
+  <p class="meta">Each file of <code>databags/</code> is data that templates read with <code>bag("name")</code>, such as a menu or a list of links.</p>
+</div>
+{{ general(problems) }}
+{%- if bags %}
+<table class="databags card">
+  <thead><tr><th scope="col">Name</th><th scope="col">Keys</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+  <tbody>
+    {%- for bag in bags %}
+    <tr>
+      <th scope="row"><a href="{{ bag.edit }}">{{ bag.name }}</a></th>
+      <td>{% if bag.error %}<span class="problem">Not valid TOML: {{ bag.error }}</span>{% elif bag.keys %}{% for key in bag.keys %}<code>{{ key }}</code>{% if not loop.last %} {% endif %}{% endfor %}{% else %}<span class="help">no keys</span>{% endif %}</td>
+      <td class="row-actions"><a class="button small" href="{{ bag.edit }}" aria-label="Edit {{ bag.name }}">Edit</a> <a class="button danger small" href="{{ bag.delete }}" aria-label="Delete {{ bag.name }}">Delete</a></td>
+    </tr>
+    {%- endfor %}
+  </tbody>
+</table>
+{%- else %}
+<p>This site has no databags yet.</p>
+{%- endif %}
+<form method="post" action="/admin/databags" class="card narrow">
+  <h2>New databag</h2>
+  <div class="field">
+    <label for="databag-name">Name</label>
+    <input type="text" id="databag-name" name="name" value="{{ typed }}" autocomplete="off" spellcheck="false" required>
+    <p class="help">Letters, digits, <code>-</code> and <code>_</code>. It is saved as <code>databags/name.toml</code>.</p>
+  </div>
+  <div class="form-actions"><button type="submit" class="primary">Create databag</button></div>
+</form>
+{% endblock %}

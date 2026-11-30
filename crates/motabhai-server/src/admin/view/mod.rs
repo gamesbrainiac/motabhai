@@ -7,6 +7,7 @@
 //! inputs of a form) and `themes`. Every page's context has the shell's
 //! under `shell`.
 
+mod databags;
 mod fields;
 mod media;
 mod pages;
@@ -22,6 +23,7 @@ use motabhai_core::edit::EditProblem;
 use motabhai_core::{Database, Record, Value, record_key};
 use serde::Serialize;
 
+pub(crate) use databags::{databag_delete, databag_edit, databags};
 pub(super) use media::of_record;
 pub(crate) use media::{Params as MediaParams, media};
 pub(crate) use pages::{choose, deleting, edit, moving, new};

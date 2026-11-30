@@ -1,14 +1,76 @@
+# Handover: admin plan phase 7 done (databag editor)
+
+Written 2026-11-30 at the end of phase 7 of `PLAN-admin.md` (its "Decisions"
+note is the detailed record). Phase 8 (dashboard, build status, deploy) is
+next; it adds its screen to the sidebar (`layout.html`), to `actions()` in
+`view/search.rs` and, if it needs one, a `Section` in `view/shell.rs`.
+
+## What phase 7 changed
+
+`motabhai-core/src/databags.rs` (list, read, write, create, delete,
+`users`), `admin/databags.rs`, `view/databags.rs`, templates `databags.html`,
+`databag_edit.html`, `databag_delete.html`, a TOML branch in `js/editor.js`
+(`data-editor="toml"`, `data-error-line`/`-column`), and
+`features/browser/databags.feature`. A rule in `admin.feature` holds the
+HTTP scenarios.
+
+- Not committed yet: the work is in the tree on `main`.
+- A name has no `.`; a bad name is a 404 on edit/save/delete and a 422 on
+  create.
+- Gherkin table cells accept `\n` but not `\"` or `\r`; use single-quoted
+  TOML strings in scenarios.
+
+---
+
 # Handover: admin plan phase 6 done (media library)
 
-Phase 6 is described in `PLAN-admin.md` ("Decisions (phase 6)"). New:
-`admin/media.rs`, `view/media.rs`, `templates/media.html`,
-`templates/attachment.html` (shared macros), `static/js/media.js`,
-`static/css/52-media.css`, `features/browser/media.feature`, and in
-`motabhai-build` `media.rs` (`attachment_users`, `preview`). Later phases
-add their screens to the sidebar, `actions()` and the palette as before.
+Written 2026-11-30 at the end of phases 5 and 6 of `PLAN-admin.md`. Their
+"Decisions" notes there are the detailed record. Phases 7 (databags) and 8
+can start; each adds its screen to the sidebar (`layout.html`), to
+`actions()` in `view/search.rs` and to the palette as phase 4 describes
+below.
 
-The rest of this file was written at the end of phase 4 and still
-applies.
+## What phase 6 changed (media library)
+
+`admin/media.rs`, `view/media.rs`, `templates/media.html`,
+`templates/attachment.html` (the macros `thumb`, `facts`, `copy`, shared
+with the edit page's attachments panel), `static/js/media.js`,
+`static/css/52-media.css`, `features/browser/media.feature`, and in
+`motabhai-build` `media.rs` (`attachment_users`, `preview`).
+
+- **Do not name a template macro like a context variable.** Importing a
+  macro `preview` into `edit.html` shadowed the page's `preview` URL and
+  silently removed the live-preview frame; nine scenarios caught it.
+- Uploads and deletions take `&back=media` to return to the library.
+- "Used by" only knows what the build recorded; the library says "Not
+  referenced by any built page", never "unused".
+
+## What phase 5 changed (drag and drop, rename, bulk)
+
+`js/moves.js` (post to `/admin/move` after a dialog with old and new URL,
+toasts kept across the reload), `js/dragdrop.js`, `js/rename.js`,
+`js/bulk.js`, `POST /admin/bulk` in `admin/tree.rs`, and
+`features/browser/pages.feature` (16). Its code went in with the phase 6
+commit (6e8c922); the docs and plan note followed in 86be945.
+
+## Checks at handover
+
+On the host (Google Chrome via `MOTABHAI_CHROMIUM`,
+`MOTABHAI_REQUIRE_BROWSER=1`, `MOTABHAI_BROWSER_SERIAL=1`): `cargo fmt`,
+clippy with `-D warnings` and `cargo test --workspace --locked`: 1,014 of
+1,014 scenarios and the unit tests (48 core, 2 deploy). `scripts/check`
+passed in full, and CircleCI was green on `main` at 925e1aa. Everything is
+merged into `main`.
+
+## Podman and `scripts/check`
+
+- `scripts/check` now sets `MOTABHAI_BROWSER_SERIAL=1` in the container.
+  With the scenarios of phases 4 to 6 the parallel run hung (no output,
+  no failure) in the Podman VM.
+- Killing a running `podman run` (`kill -9`) left the VM's SSH socket dead
+  ("ssh: handshake failed: EOF"). `podman machine stop` was not enough:
+  `pkill krunkit`, then `podman machine start`. Let a check finish or
+  stop it with Ctrl-C instead.
 
 ---
 
@@ -67,10 +129,7 @@ plus 62 new) and the unit tests (48 core, 2 deploy). `scripts/check` (the
 Podman container) passed in full too (fmt, clippy for Linux and
 Windows, unit tests, `cargo doc`, all scenarios with Debian's chromium).
 
-Branch `admin-search`, **not committed**. It was made from
-`admin-editor-preview` (phases 2 and 3, commit 8f9bf7a), which is **not
-merged into `main`** (the phase 3 handover said it was; `main` is still
-at 1cea7ba). Merge `admin-editor-preview` before `admin-search`.
+(Everything, including phases 2 and 3, was later merged into `main`.)
 
 ## Pitfalls met
 

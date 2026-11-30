@@ -720,23 +720,49 @@ refused as today; `@browser` ones for filtering and copying a link.
 
 Goal: edit `databags/*.toml` without leaving the admin. Needs phase 2.
 
-- [ ] **Core:** list, read, write, create and delete databags by name,
+- [x] **Core:** list, read, write, create and delete databags by name,
   refusing names that are not plain file names and text that is not valid
   TOML, with the parse error's line, column and message as a problem
   (`motabhai::admin::invalid_databag`).
-- [ ] **`/admin/databags`** lists them with their top-level keys;
+- [x] **`/admin/databags`** lists them with their top-level keys;
   **`/admin/databags/edit?name=`** is one CodeMirror editor in TOML mode
   with Save. A refused save shows the text again with the error marked on
   its line. What is written is exactly what was typed, with line endings
   normalised and a final newline. Saving marks the site dirty, so pages
   that use the bag rebuild.
-- [ ] **Create and delete**, the latter after a confirmation that names
+- [x] **Create and delete**, the latter after a confirmation that names
   the templates that call `bag("<name>")` (a text search of `templates/`
   and the theme's).
 
 Scenarios: HTTP ones for each operation and refusal, comments surviving a
 save, and a page that uses the bag rebuilding; one `@browser` scenario for
 the error being marked in the editor.
+
+### Decisions (phase 7, 2026-11-30)
+
+- **Core:** `motabhai_core::databags` (`list`, `read`, `write`, `create`,
+  `delete`, `users`, `normalise`). A name is letters, digits, `-` and `_`
+  (no `.`, since `bag("a.b")` is a key lookup); anything else is a refused
+  `Problem` on create and a 404 on read, save and delete. `write` validates
+  with `toml::Table` and gives line and column (from 1) and the line's
+  text. Saving needs the file to exist; creating writes an empty file.
+- **Endpoints:** `GET`/`POST /admin/databags` (list; create from `name`,
+  a trailing `.toml` is dropped), `GET`/`POST /admin/databags/edit?name=`
+  (field `text`), `GET`/`POST /admin/databags/delete?name=` (the GET is the
+  confirmation page, so deleting works without scripts). All answer as
+  the other screens do: 303 on success, 422 with the form shown again.
+- **Error marking** needed no new vendored export: the editor's
+  `data-error-line`/`-column` put the cursor there and `.has-error` tints
+  CodeMirror's active line until the text changes. `data-editor="toml"` uses
+  the bundled `StreamLanguage` TOML mode, with no toolbar.
+- **Used by** is a text search for `bag(` followed by the quoted name
+  ending at the quote or a `.`, in `templates/` and the theme in use's
+  templates; a `bag(name_variable)` call is not found.
+- **Scenarios:** a rule of 20 HTTP scenarios in `admin.feature` and
+  `features/browser/databags.feature` (4); new step `the editor "<name>"
+  soon marks line <n> as the error`. Not covered: CRLF input (a Gherkin
+  table cannot hold `\r`); `normalise` is a plain replace.
+- **New dependencies:** none.
 
 ## Phase 8: dashboard, build status and deploy
 

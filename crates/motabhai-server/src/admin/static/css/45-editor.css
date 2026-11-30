@@ -70,3 +70,11 @@ textarea.editor-source {
 .code-editor .cm-panels label { font-size: var(--text-sm); }
 .code-editor .cm-searchMatch { background: color-mix(in srgb, var(--accent) 25%, transparent); }
 .code-editor .cm-searchMatch-selected { background: color-mix(in srgb, var(--accent) 50%, transparent); }
+
+/* A TOML text the server refused: the line with the error is marked until
+   the text changes (js/editor.js). */
+.code-editor .cm-activeLine { background: transparent; }
+.code-editor.has-error .cm-activeLine {
+  background: var(--problem-bg);
+  box-shadow: inset 3px 0 0 var(--danger);
+}

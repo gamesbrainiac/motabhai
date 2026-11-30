@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- The admin has a databag editor at `/admin/databags`: every file of
+  `databags/` with its top-level keys, a TOML code editor that writes what
+  was typed (line endings normalised, final newline), refuses text that is
+  not valid TOML with the error's line and column marked in the editor, and
+  rebuilds the pages that use the bag. Create a databag by name, and delete
+  one after a confirmation naming the templates that call `bag("name")`.
+  New endpoints: `GET`/`POST /admin/databags`, `GET`/`POST
+  /admin/databags/edit?name=` and `GET`/`POST /admin/databags/delete?name=`.
+  `motabhai-core` gains the `databags` module.
 - The admin reorganises pages from the tree. Dragging a page onto another
   (sidebar or Pages screen) moves it there after a dialog showing the old
   and new URL; F2 or the rename button on the Pages screen edits a page's

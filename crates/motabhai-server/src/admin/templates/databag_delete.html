@@ -1,0 +1,24 @@
+{% extends "layout.html" %}
+{% from "fields.html" import general %}
+{% block title %}Delete {{ name }}{% endblock %}
+{% block crumbs %}<nav class="crumbs" aria-label="Breadcrumbs"><a href="/admin/databags">Databags</a><span class="sep" aria-hidden="true">/</span><span aria-current="page">Delete {{ name }}</span></nav>{% endblock %}
+{% block main %}
+<div class="card narrow danger-card">
+  <h1>Delete the databag {{ name }}?</h1>
+  <p><code>databags/{{ name }}.toml</code> will be removed from disk. This cannot be undone here.</p>
+  {%- if users %}
+  <p>These templates call <code>bag("{{ name }}")</code> and will fail to build without it:</p>
+  <ul class="own-files">
+    {%- for user in users %}
+    <li><code>{{ user }}</code></li>
+    {%- endfor %}
+  </ul>
+  {%- else %}
+  <p>No template calls <code>bag("{{ name }}")</code>.</p>
+  {%- endif %}
+  {{ general(problems) }}
+  <form method="post" action="{{ action }}">
+    <div class="form-actions"><a class="button" href="{{ back }}">Cancel</a> <button type="submit" class="danger primary">Delete</button></div>
+  </form>
+</div>
+{% endblock %}
