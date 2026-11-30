@@ -22,9 +22,18 @@
   {%- endif %}
 </div>
 {{ general(problems) }}
-<div class="split">
+{%- if preview %}
+<div class="view-bar">
+  <div class="view-toggle" role="group" aria-label="View">
+    <button type="button" data-view-choice="split" aria-label="Split view" aria-pressed="false">Split</button>
+    <button type="button" data-view-choice="editor" aria-label="Editor only" aria-pressed="false">Editor</button>
+    <button type="button" data-view-choice="preview" aria-label="Preview only" aria-pressed="false">Preview</button>
+  </div>
+</div>
+{%- endif %}
+<div class="split"{% if preview %} data-view{% endif %}>
   <div class="left">
-    <form method="post" action="{{ action }}" class="editor card">
+    <form method="post" action="{{ action }}" class="editor card"{% if preview %} data-preview="{{ preview_action }}"{% endif %}>
       <button type="submit" name="_action" value="save" class="default-submit" tabindex="-1" aria-hidden="true">Save</button>
       <div id="fields">
         {%- if translation %}<p class="help">Fields left empty show the primary language's value, shown greyed out.</p>{% endif %}
@@ -86,7 +95,10 @@
   </div>
   <aside class="preview" aria-label="Preview">
     {%- if preview %}
-    <iframe src="{{ preview }}" title="Preview of {{ title }}" name="preview"></iframe>
+    <div class="preview-frames" data-preview-frames>
+      <iframe src="{{ preview }}" title="Preview of {{ title }}" name="preview"></iframe>
+      <p class="preview-badge" role="status" data-preview-badge hidden></p>
+    </div>
     {%- else %}
     <p class="help">Hidden records are not built, so there is no preview.</p>
     {%- endif %}

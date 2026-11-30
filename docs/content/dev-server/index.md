@@ -90,15 +90,33 @@ every browser has on by default.
 - **The flow block editor** adds, removes and reorders the blocks of a
   `flow` field. Its buttons change the form; nothing is written until you
   save.
-- **A live preview** of the page sits beside the form on wide screens
-  (below it on narrower ones) and reloads after each save. **View** opens the page in a new tab. A hidden
-  page is not built, so it has neither.
+- **A live preview** of the page sits beside the form and follows what
+  you type: a moment after you pause, it shows the page as it would be if
+  you saved now, with the site's own styles, without writing anything. It
+  keeps its scroll position. While the form holds something a save would
+  refuse, such as an emptied required field, the last good preview stays
+  and a small badge over it names the problem. After a save it is the
+  built page again. **Split**, **Editor** and **Preview** above the form
+  choose both sides, the form alone or the preview alone, and the choice
+  is remembered; screens narrower than 1200 pixels show one or the other.
+  **View** opens the built page in a new tab. A hidden page is not built,
+  so it has neither.
 - **Save** with the button at the bottom of the form, which stays in view
   as you scroll, or with Ctrl+S (Cmd+S on a Mac). "Saved." appears in a
   corner for a few seconds. Invalid input is shown again with each problem
   and its error code, and nothing is written. When something the page
   does in the background is refused, such as adding a flow block to a page
   whose file has gone, the reason appears in the same corner.
+- **The code editor.** `markdown` and `html` fields are edited in a code
+  editor with syntax highlighting, soft wrap, undo, find and replace
+  (Ctrl/Cmd+F) and a line and word count. Enter continues a list or
+  quote, and Tab indents; press Escape, then Tab, to move on to the next
+  field instead. Markdown fields have a toolbar and shortcuts: bold
+  (Ctrl/Cmd+B), italic (Ctrl/Cmd+I), link (Ctrl/Cmd+Shift+K), heading,
+  quote, inline code, code block, bulleted and numbered lists and a
+  horizontal rule; each wraps the selection or toggles the line's prefix.
+  Ctrl/Cmd+S saves from inside it. The file keeps exactly the text typed.
+  `text` and `strings` fields are plain textareas that grow as you type.
 - **Page settings** and **Attachments** are panels under the fields that
   open and close. Attachments is open when the page has any.
 - **New** in the sidebar creates a page. It has a shortcut for each page
@@ -165,5 +183,9 @@ The admin can write to your files, so it only answers this machine:
 - `/admin/` shadows a page at `/admin/` when the base path is `/`.
 - Moving a page does not update links to its old URL or add a
   `_redirect_from`.
+- The live preview draws one page: the page of the record being edited,
+  as its first page if it is paginated. A thumbnail the draft asks for
+  that no build has made yet is a broken image until you save, and other
+  pages that show the record (a list, a tag page) change only when you do.
 - `_model` cannot be changed in the admin, and date-times are plain text
   inputs.

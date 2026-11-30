@@ -2058,9 +2058,11 @@ dependencies = [
  "minijinja",
  "motabhai-build",
  "motabhai-core",
+ "motabhai-render",
  "notify",
  "percent-encoding",
  "serde",
+ "serde_json",
  "tokio",
  "tokio-stream",
 ]

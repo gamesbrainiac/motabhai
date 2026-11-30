@@ -21,6 +21,9 @@ jobs:
       # The `@browser` scenarios fail rather than skip without Chromium.
       MOTABHAI_CHROMIUM: /usr/bin/chromium
       MOTABHAI_REQUIRE_BROWSER: "1"
+      # One Chromium at a time: a dozen at once, with their servers, need
+      # over 2,000 processes and threads, and hang where that is capped.
+      MOTABHAI_BROWSER_SERIAL: "1"
     steps:
       # git and ssh are for the checkout, git and rsync for the deploy
       # scenarios, and Chromium for the `@browser` scenarios; the MinGW-w64

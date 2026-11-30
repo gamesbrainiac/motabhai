@@ -30,7 +30,12 @@ if [ -t 0 ] && [ -t 1 ]; then
     tty=--tty
 fi
 
+# Podman allows a container 2048 processes and threads by default. The
+# `@browser` scenarios keep a dozen or more Chromiums and dev servers open
+# at once, each with many threads, and at the limit nothing can start a
+# thread any more: the run does not fail, it hangs.
 exec podman run --rm --interactive $tty \
+    --pids-limit 16384 \
     --security-opt label=disable \
     --volume "$root:/work:ro" \
     --volume motabhai-target:/target \

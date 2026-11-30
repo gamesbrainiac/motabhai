@@ -59,6 +59,15 @@ pub fn required() -> bool {
     std::env::var("MOTABHAI_REQUIRE_BROWSER").is_ok_and(|v| v == "1")
 }
 
+/// Whether `@browser` scenarios run one at a time, after the others, so
+/// that only one Chromium is ever open: `MOTABHAI_BROWSER_SERIAL=1`, for
+/// machines that cap processes and threads or are short of memory, such
+/// as those of CI. Otherwise each scenario in flight has its own, a dozen
+/// or more at once.
+pub fn serial() -> bool {
+    std::env::var("MOTABHAI_BROWSER_SERIAL").is_ok_and(|v| v == "1")
+}
+
 /// A Chromium with one tab, closed when the scenario ends.
 pub struct Browser {
     /// Kept so the browser lives as long as the tab.
@@ -335,7 +344,8 @@ fn type_into(world: &mut SiteWorld, text: String, name: String) {
           const el = {find};
           if (!el) return false;
           el.focus();
-          if (typeof el.select === 'function') el.select();
+          // A code editor takes the focus over from its textarea.
+          if (typeof el.select === 'function' && document.activeElement === el) el.select();
           else document.execCommand('selectAll');
           return true;
         }})()",
@@ -346,6 +356,32 @@ fn type_into(world: &mut SiteWorld, text: String, name: String) {
         .tab
         .type_str(&text)
         .unwrap_or_else(|e| panic!("could not type into {name:?}: {e:#}"));
+}
+
+/// Types into whatever has the focus, without selecting anything first.
+#[when(expr = "I type {string}")]
+fn type_focused(world: &mut SiteWorld, text: String) {
+    browser(world)
+        .tab
+        .type_str(&text)
+        .unwrap_or_else(|e| panic!("could not type {text:?}: {e:#}"));
+}
+
+/// Focuses the control and selects everything in it.
+#[when(expr = "I select all the text of {string}")]
+fn select_all(world: &mut SiteWorld, name: String) {
+    let done = browser(world).eval(&format!(
+        "(() => {{
+          const el = {find};
+          if (!el) return false;
+          el.focus();
+          if (typeof el.select === 'function' && document.activeElement === el) el.select();
+          else document.execCommand('selectAll');
+          return true;
+        }})()",
+        find = labelled(&name)
+    ));
+    assert_eq!(done, true, "no input labelled {name:?}");
 }
 
 #[when(expr = "I choose {string} in {string}")]
@@ -496,6 +532,67 @@ fn frame_soon_shows(world: &mut SiteWorld, name: String, text: String) {
     });
 }
 
+/// Whether the frame named `name` takes up room on the page: `null`
+/// without such a frame.
+fn frame_visible(name: &str) -> String {
+    format!(
+        "(() => {{
+          const name = {name};
+          const frame = [...document.querySelectorAll('iframe')]
+            .find((f) => f.name === name || f.title === name);
+          if (!frame) return null;
+          return frame.getClientRects().length > 0
+            && getComputedStyle(frame).visibility === 'visible';
+        }})()",
+        name = js(name)
+    )
+}
+
+/// Script running `body` with `frame` set to the frame named `name`;
+/// `null` without such a frame.
+fn in_frame(name: &str, body: &str) -> String {
+    format!(
+        "(() => {{
+          const name = {name};
+          const frame = [...document.querySelectorAll('iframe')]
+            .find((f) => f.name === name || f.title === name);
+          if (!frame || !frame.contentWindow) return null;
+          {body}
+        }})()",
+        name = js(name)
+    )
+}
+
+#[when(expr = "I scroll the frame {string} down by {int} pixels")]
+fn scroll_frame(world: &mut SiteWorld, name: String, pixels: u32) {
+    let done = browser(world).eval(&in_frame(
+        &name,
+        &format!("frame.contentWindow.scrollTo(0, {pixels}); return true;"),
+    ));
+    assert_eq!(done, true, "there is no frame {name:?}");
+}
+
+#[then(expr = "the frame {string} is scrolled down by {int} pixels")]
+fn frame_scrolled(world: &mut SiteWorld, name: String, pixels: u32) {
+    let at = browser(world).eval(&in_frame(
+        &name,
+        "return Math.round(frame.contentWindow.scrollY);",
+    ));
+    assert_eq!(at, pixels, "the frame {name:?} is scrolled to {at}");
+}
+
+#[then(expr = "the frame {string} is visible")]
+fn frame_is_visible(world: &mut SiteWorld, name: String) {
+    let visible = browser(world).eval(&frame_visible(&name));
+    assert_eq!(visible, true, "the frame {name:?} is not visible");
+}
+
+#[then(expr = "the frame {string} is not visible")]
+fn frame_is_not_visible(world: &mut SiteWorld, name: String) {
+    let visible = browser(world).eval(&frame_visible(&name));
+    assert_eq!(visible, false, "the frame {name:?} is visible, or missing");
+}
+
 #[then(expr = "the input {string} holds {string}")]
 fn input_holds(world: &mut SiteWorld, name: String, value: String) {
     let held = browser(world).eval(&format!(
@@ -551,4 +648,101 @@ fn page_dark(world: &mut SiteWorld) {
 #[then("the page is light")]
 fn page_light(world: &mut SiteWorld) {
     assert_eq!(browser(world).eval(DARK), false, "the page is dark");
+}
+
+/// Script finding the code editor that replaced the field labelled `name`
+/// (the `.code-editor` right after its textarea), or null.
+fn editor_of(name: &str) -> String {
+    format!(
+        "(() => {{
+          const field = {find};
+          const next = field && field.nextElementSibling;
+          return next && next.classList.contains('code-editor') ? next : null;
+        }})()",
+        find = labelled(name)
+    )
+}
+
+#[then(expr = "the editor {string} soon shows {string}")]
+fn editor_soon_shows(world: &mut SiteWorld, name: String, text: String) {
+    let browser = browser(world);
+    wait_for(&format!("the editor {name:?} to show {text:?}"), || {
+        browser
+            .try_eval(&format!(
+                "(() => {{ const e = {find}; const c = e && e.querySelector('.cm-content');
+                  return c ? c.innerText : null; }})()",
+                find = editor_of(&name)
+            ))
+            .is_some_and(|shown| shown.as_str().is_some_and(|s| s.contains(&text)))
+    });
+}
+
+#[then(expr = "the page has an editor {string}")]
+fn has_editor(world: &mut SiteWorld, name: String) {
+    let browser = browser(world);
+    wait_for(&format!("an editor {name:?}"), || {
+        browser
+            .try_eval(&format!("!!{}", editor_of(&name)))
+            .is_some_and(|v| v == true)
+    });
+}
+
+#[then(expr = "the page has no editor {string}")]
+fn has_no_editor(world: &mut SiteWorld, name: String) {
+    let b = browser(world);
+    // Give the scripts time to (wrongly) make one before concluding.
+    b.settle();
+    assert_eq!(
+        b.eval(&format!("!!{}", editor_of(&name))),
+        false,
+        "the field {name:?} has an editor"
+    );
+}
+
+#[then(expr = "the editor {string} has a toolbar")]
+fn editor_toolbar(world: &mut SiteWorld, name: String) {
+    let b = browser(world);
+    wait_for(&format!("the editor {name:?} to have a toolbar"), || {
+        b.try_eval(&format!(
+            "(() => {{ const e = {}; return !!(e && e.querySelector('.editor-toolbar')); }})()",
+            editor_of(&name)
+        ))
+        .is_some_and(|v| v == true)
+    });
+}
+
+#[then(expr = "the editor {string} has no toolbar")]
+fn editor_no_toolbar(world: &mut SiteWorld, name: String) {
+    let b = browser(world);
+    wait_for(&format!("an editor {name:?}"), || {
+        b.try_eval(&format!("!!{}", editor_of(&name)))
+            .is_some_and(|v| v == true)
+    });
+    assert_eq!(
+        b.eval(&format!(
+            "(() => {{ const e = {}; return !!e.querySelector('.editor-toolbar'); }})()",
+            editor_of(&name)
+        )),
+        false,
+        "the editor {name:?} has a toolbar"
+    );
+}
+
+#[then(expr = "the editor {string} is dark")]
+fn editor_dark(world: &mut SiteWorld, name: String) {
+    let b = browser(world);
+    wait_for(&format!("an editor {name:?}"), || {
+        b.try_eval(&format!("!!{}", editor_of(&name)))
+            .is_some_and(|v| v == true)
+    });
+    let dark = b.eval(&format!(
+        "(() => {{
+          const e = {find}.querySelector('.cm-editor');
+          const [r, g, b] = getComputedStyle(e).backgroundColor
+            .match(/[\\d.]+/g).slice(0, 3).map(Number);
+          return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.5;
+        }})()",
+        find = editor_of(&name)
+    ));
+    assert_eq!(dark, true, "the editor {name:?} is light");
 }

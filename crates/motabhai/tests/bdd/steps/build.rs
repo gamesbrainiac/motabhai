@@ -388,6 +388,13 @@ fn file_contains(world: &mut SiteWorld, path: String, text: String) {
     assert!(actual.contains(&text), "{text:?} not in {path}:\n{actual}");
 }
 
+#[then(expr = "the file {string} does not contain {string}")]
+fn file_lacks(world: &mut SiteWorld, path: String, text: String) {
+    let actual = std::fs::read_to_string(world.root().join(&path))
+        .unwrap_or_else(|e| panic!("cannot read {path:?}: {e}"));
+    assert!(!actual.contains(&text), "{text:?} is in {path}:\n{actual}");
+}
+
 #[then(expr = "the file {string} contains this motabhai's version")]
 fn file_contains_version(world: &mut SiteWorld, path: String) {
     file_contains(world, path, env!("CARGO_PKG_VERSION").to_owned());

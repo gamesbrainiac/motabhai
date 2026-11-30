@@ -463,6 +463,64 @@ Feature: The admin UI
         | checkboxes | choices = ["a", "b"] | input type="checkbox" name="value" value="b" |
         | strings |  | textarea id="in-value" name="value" rows="3" |
 
+    Scenario Outline: Markdown and HTML fields are marked for the code editor, other text fields grow
+      Given the file "models/page.toml":
+        """
+        [fields.title]
+        type = "string"
+
+        [fields.value]
+        type = "<type>"
+        """
+      When the server is started in the site
+      And I request "/admin/edit?key=/"
+      Then the response status is 200
+      And the response contains '<marker>'
+
+      Examples:
+        | type     | marker                |
+        | markdown | data-editor="markdown" |
+        | html     | data-editor="html"     |
+        | text     | data-autogrow          |
+        | strings  | data-autogrow          |
+
+    Scenario: A string field is neither an editor nor a growing textarea
+      Given the file "models/page.toml":
+        """
+        [fields.title]
+        type = "string"
+        """
+      When the server is started in the site
+      And I request "/admin/edit?key=/"
+      Then the response does not contain "data-editor"
+      And the response does not contain "data-autogrow"
+
+    Scenario: The editor is loaded from a vendored file served by the admin
+      Given the file "models/page.toml":
+        """
+        [fields.title]
+        type = "string"
+        """
+      When the server is started in the site
+      And I request "/admin/static/vendor/codemirror.js"
+      Then the response status is 200
+      And the response header "content-type" is "text/javascript; charset=utf-8"
+
+    Scenario: The editor markup is also on the new form
+      Given the file "models/page.toml":
+        """
+        [fields.title]
+        type = "string"
+
+        [fields.body]
+        type = "markdown"
+        body = true
+        """
+      When the server is started in the site
+      And I request "/admin/new?parent=/&model=page"
+      Then the response status is 200
+      And the response contains 'data-editor="markdown"'
+
     Scenario: The form shows the file's values and the model's defaults
       Given the file "models/page.toml":
         """
@@ -1196,6 +1254,299 @@ Feature: The admin UI
       Then a reload event arrives
       When I request "/about/"
       Then the response contains "<h1>Changed</h1>"
+
+  Rule: The form previews the draft while it is typed
+
+    Scenario: The edit form says where its drafts are previewed
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response contains 'data-preview="/admin/preview?key=/about"'
+      And the response contains 'data-view-choice="split"'
+      And the response contains 'data-view-choice="editor"'
+      And the response contains 'data-view-choice="preview"'
+
+    Scenario: A hidden record's form previews nothing
+      Given the file "content/about/index.md":
+        """
+        +++
+        title = "About"
+        _hidden = true
+        +++
+        """
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response does not contain "data-preview"
+      And the response does not contain "data-view-choice"
+
+    Scenario: The new record form previews nothing
+      When the server is started in the site
+      And I request "/admin/new?parent=/"
+      Then the response does not contain "data-preview"
+      And the response does not contain "<iframe"
+
+    Scenario: A draft is rendered as its page without being saved
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name  | value          |
+        | title | Drafted        |
+        | body  | Some *words*.  |
+      Then the response status is 200
+      And the response header "content-type" is "text/html; charset=utf-8"
+      And the response header "cache-control" is "no-store"
+      And the response contains "<h1>Drafted</h1>"
+      And the response contains "<em>words</em>"
+      And the file "content/about/index.md" contains 'title = "About"'
+      And the file "content/about/index.md" does not contain "words"
+      When I request "/about/"
+      Then the response contains "<h1>About</h1>"
+
+    Scenario: A draft that changes nothing is the page as it is
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name  | value |
+        | title | About |
+      Then the response status is 200
+      And the response contains "<h1>About</h1>"
+
+    Scenario: A preview does not rebuild the site
+      When the server is started in the site
+      And I request "/about/"
+      And I listen for reload events
+      And I post to "/admin/preview?key=/about" with:
+        | name  | value   |
+        | title | Drafted |
+      Then the response status is 200
+      And no reload event arrives within 1 second
+
+    Scenario: A preview has no reload script and no edit button
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name  | value   |
+        | title | Drafted |
+      Then the response does not contain "EventSource"
+      And the response does not contain "motabhai-edit"
+
+    Scenario: Links in a preview are based on the page's URL
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name  | value   |
+        | title | Drafted |
+      Then the response contains '<base href="/about/"><body>'
+
+    Scenario: The base of a preview goes into the page's head
+      Given the file "templates/page.html":
+        """
+        <!doctype html>
+        <html lang="en">
+        <head>
+        <title>{{ this.title }}</title>
+        </head>
+        <body><h1>{{ this.title }}</h1></body>
+        </html>
+        """
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name  | value   |
+        | title | Drafted |
+      Then the response contains '<head><base href="/about/">'
+      And the response contains "<title>Drafted</title>"
+
+    Scenario: The base of a preview is under the site's base path
+      Given the file "motabhai.toml":
+        """
+        [project]
+        name = "Test Site"
+        url = "https://example.com/repo/"
+        """
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name  | value   |
+        | title | Drafted |
+      Then the response contains '<base href="/repo/about/">'
+
+    Scenario: The base of a preview follows a drafted slug
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name  | value    |
+        | title | About    |
+        | _slug | about-us |
+      Then the response contains '<base href="/about-us/">'
+
+    Scenario: A preview links to the stylesheet the last build made
+      Given the file "assets/css/main.css":
+        """
+        body { color: teal; }
+        """
+      And the file "templates/page.html":
+        """
+        <head><link rel="stylesheet" href="{{ 'css/main.css' | asseturl }}"></head>
+        <body><h1>{{ this.title }}</h1></body>
+        """
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name  | value   |
+        | title | Drafted |
+      Then the response status is 200
+      And the response contains "<h1>Drafted</h1>"
+      And the response links to the stylesheet that "/about/" links to
+
+    Scenario: A drafted flow block is rendered with its template
+      Given the file "flowblocks/quote.toml":
+        """
+        [fields.quote]
+        type = "string"
+        """
+      And the file "templates/blocks/quote.html":
+        """
+        <blockquote>{{ this.quote }}</blockquote>
+        """
+      And the file "models/page.toml":
+        """
+        [fields.title]
+        type = "string"
+
+        [fields.content]
+        type = "flow"
+        """
+      And the file "templates/page.html":
+        """
+        <body><h1>{{ this.title }}</h1>{{ this.content }}</body>
+        """
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name             | value        |
+        | title            | About        |
+        | content          |              |
+        | content.0._block | quote        |
+        | content.0.quote  | Stay curious |
+      Then the response status is 200
+      And the response contains "<blockquote>Stay curious</blockquote>"
+      And the file "content/about/index.md" does not contain "curious"
+
+    Scenario: Other records are seen as the draft has them
+      Given the file "templates/page.html":
+        """
+        <body><h1>{{ this.title }}</h1>{% for child in site.root.children %}<a href="{{ child | url }}">{{ child.title }}</a>{% endfor %}</body>
+        """
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name  | value    |
+        | title | Drafted  |
+        | _slug | about-us |
+      Then the response contains '<a href="/about-us/">Drafted</a>'
+
+    Scenario: A translation's draft falls back to the primary language
+      Given the file "motabhai.toml":
+        """
+        [project]
+        name = "Test Site"
+
+        [alternatives.de]
+        name = "Deutsch"
+        """
+      When the server is started in the site
+      And I post to "/admin/preview?key=de:/about" with:
+        | name  | value        |
+        | title |              |
+        | body  | Auf Deutsch. |
+      Then the response status is 200
+      And the response contains "<h1>About</h1>"
+      And the response contains "Auf Deutsch."
+      And the response contains '<base href="/de/about/">'
+      And there is no file "content/about/index.de.md"
+
+    Scenario: A translation's preview shows the primary language's draft fields
+      Given the file "motabhai.toml":
+        """
+        [project]
+        name = "Test Site"
+
+        [alternatives.de]
+        name = "Deutsch"
+        """
+      And the file "templates/page.html":
+        """
+        <body><h1>{{ this.title }}</h1>{% for a in this.alternatives %}<i>{{ site.get("/about", a.alt).title }}</i>{% endfor %}</body>
+        """
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name  | value   |
+        | title | Drafted |
+      Then the response contains "<i>Drafted</i><i>Drafted</i>"
+
+    Scenario: Input a save would refuse has no preview, and says why
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name  | value |
+        | title |       |
+      Then the response status is 422
+      And the response header "content-type" is "application/json"
+      And the response contains '"field":"title"'
+      And the response contains '"code":"motabhai::content::missing_field"'
+      And the response contains "required field `title` is missing"
+
+    Scenario: A draft the site could not be built with has no preview
+      Given the file "content/team/index.md":
+        """
+        +++
+        title = "Team"
+        +++
+        """
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name  | value |
+        | title | About |
+        | _slug | team  |
+      Then the response status is 422
+      And the response contains "motabhai::content::duplicate_url"
+
+    Scenario: A draft its template cannot render has no preview
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name      | value        |
+        | title     | About        |
+        | _template | missing.html |
+      Then the response status is 422
+      And the response contains "motabhai::template::not_found"
+
+    Scenario: A draft that hides the record has no preview
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name    | value |
+        | title   | About |
+        | _hidden | true  |
+      Then the response status is 422
+      And the response contains "motabhai::admin::no_preview"
+
+    Scenario: A hidden record has no draft preview either
+      Given the file "content/about/index.md":
+        """
+        +++
+        title = "About"
+        _hidden = true
+        +++
+        """
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" with:
+        | name  | value   |
+        | title | Drafted |
+      Then the response status is 404
+      And the response contains "motabhai::admin::no_preview"
+
+    Scenario: There is no preview of a record that does not exist
+      When the server is started in the site
+      And I post to "/admin/preview?key=/nothing" with:
+        | name  | value   |
+        | title | Drafted |
+      Then the response status is 404
+      And the response contains "motabhai::admin::not_found"
+
+    Scenario: A preview is refused from another site
+      When the server is started in the site
+      And I post to "/admin/preview?key=/about" from the origin "http://evil.example" with:
+        | name  | value   |
+        | title | Drafted |
+      Then the response status is 403
 
   Rule: A whole cycle needs no file editing
 

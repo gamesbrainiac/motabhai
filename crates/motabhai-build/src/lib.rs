@@ -261,6 +261,24 @@ impl Build {
         self.artifacts.iter().filter(|b| b.rebuilt)
     }
 
+    /// Where each file of `assets/` was built to, by its path there, such
+    /// as `css/main.css` → `css/main.3f2a9c1b.css`: what `asseturl` linked
+    /// to in this build, in the form
+    /// [`Renderer::set_asset_urls`](motabhai_render::Renderer::set_asset_urls)
+    /// takes, for rendering a page outside a build as this build would.
+    #[must_use]
+    pub fn asset_urls(&self) -> HashMap<String, String> {
+        self.artifacts
+            .iter()
+            .filter_map(|built| match &built.artifact.source {
+                Source::Asset(path) | Source::Stylesheet(path) | Source::Tailwind(path) => {
+                    Some((path.clone(), built.artifact.outputs.first()?.clone()))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
     /// How many artifacts there are of each kind.
     #[must_use]
     pub fn counts(&self) -> Counts {

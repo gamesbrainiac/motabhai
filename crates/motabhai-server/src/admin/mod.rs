@@ -17,6 +17,7 @@
 //!
 //! - `tree`: the Pages screen, and the sidebar tree's branches and filter
 //! - `pages`: editing, creating, moving and deleting records
+//! - `preview`: the page a record would have if its form were saved now
 //! - `attachments`: uploading and deleting a record's files
 //! - `themes`: choosing the theme
 //! - `assets`: the embedded scripts, styles and vendored files
@@ -29,6 +30,7 @@ mod attachments;
 mod form;
 mod guard;
 mod pages;
+mod preview;
 mod respond;
 mod themes;
 mod tree;
@@ -81,6 +83,7 @@ pub(crate) fn router(site: Arc<Site>) -> Router<Arc<Site>> {
     Router::new()
         .merge(tree::routes())
         .merge(pages::routes())
+        .merge(preview::routes())
         .merge(attachments::routes())
         .merge(themes::routes())
         .merge(assets::routes())

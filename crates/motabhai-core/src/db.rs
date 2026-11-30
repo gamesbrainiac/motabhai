@@ -288,6 +288,21 @@ impl Database {
     /// Loads every model and content file of `project`, validating all of
     /// them and reporting every problem found.
     pub fn load(project: &Project) -> Result<Self> {
+        Self::load_inner(project, None)
+    }
+
+    /// Loads `project` as [`load`](Self::load) does, but with the content
+    /// file `path` (a record's `index.md` or `index.<lang>.md`, as
+    /// [`record_file`](crate::edit::record_file) names it) holding `text`
+    /// instead of what is on disk. Everything that reads the record sees
+    /// the draft: its own page, its children's URLs, and the translations
+    /// that fall back to it. A translation's file need not exist yet.
+    /// Nothing is written.
+    pub fn load_with(project: &Project, path: &Path, text: &str) -> Result<Self> {
+        Self::load_inner(project, Some((path, text)))
+    }
+
+    fn load_inner(project: &Project, draft: Option<(&Path, &str)>) -> Result<Self> {
         let config = project.config();
         let (models, mut errors) = Models::load_project(project.root());
         check_feeds(&models, config, &mut errors);
@@ -298,6 +313,7 @@ impl Database {
             primary: Vec::new(),
             slug_spans: Vec::new(),
             errors,
+            draft,
         };
         loader.load_dir(&project.root().join(CONTENT_DIR), None, String::new());
         loader.load_alternatives();
@@ -564,6 +580,8 @@ struct Loader<'m> {
     /// The `_slug` span of each record, for duplicate URL errors.
     slug_spans: Vec<std::ops::Range<usize>>,
     errors: Vec<Error>,
+    /// A content file to read as this text rather than from disk.
+    draft: Option<(&'m Path, &'m str)>,
 }
 
 /// What a primary record set itself, which its alternatives fall back to.
@@ -578,6 +596,15 @@ struct Own {
 }
 
 impl Loader<'_> {
+    /// The content file `path`: the draft's text if it is the drafted
+    /// file, else what is on disk.
+    fn read(&self, path: &Path) -> Result<SourceFile> {
+        match self.draft {
+            Some((drafted, text)) if drafted == path => Ok(SourceFile::new(path, text.to_owned())),
+            _ => SourceFile::read(path),
+        }
+    }
+
     /// A record directory's listing and `index.md`, or `None` after
     /// reporting why there are none.
     fn read_dir(&mut self, dir: &Path) -> Option<(Listing, SourceFile)> {
@@ -588,8 +615,32 @@ impl Loader<'_> {
             });
             return None;
         }
-        let read = list_dir(dir).and_then(|listing| Ok((listing, SourceFile::read(&index)?)));
+        let read = list_dir(dir).and_then(|mut listing| {
+            self.list_draft(dir, &mut listing);
+            Ok((listing, self.read(&index)?))
+        });
         read.map_err(|e| self.errors.push(e)).ok()
+    }
+
+    /// Adds the drafted file to the listing of its directory if it is a
+    /// translation that has no file yet.
+    fn list_draft(&self, dir: &Path, listing: &mut Listing) {
+        let Some((drafted, _)) = self.draft else {
+            return;
+        };
+        if drafted.parent() != Some(dir) {
+            return;
+        }
+        let name = drafted.file_name().map(|n| n.to_string_lossy());
+        let Some(lang) = name.as_deref().and_then(alternative_of) else {
+            return;
+        };
+        if !listing.alternatives.iter().any(|(l, _)| l == lang) {
+            listing
+                .alternatives
+                .push((lang.to_owned(), drafted.to_path_buf()));
+            listing.alternatives.sort();
+        }
     }
 
     fn load_dir(&mut self, dir: &Path, parent: Option<usize>, id: String) {
@@ -765,7 +816,7 @@ impl Loader<'_> {
                 if config.alternative(lang).is_some_and(|a| !a.primary) {
                     continue;
                 }
-                let text = SourceFile::read(file);
+                let text = self.read(file);
                 match text {
                     Ok(source) => {
                         let help = if *lang == primary {
@@ -811,7 +862,7 @@ impl Loader<'_> {
             .alternatives
             .iter()
             .find(|(lang, _)| *lang == alternative.code)?;
-        let source = match SourceFile::read(path) {
+        let source = match self.read(path) {
             Ok(source) => source,
             Err(e) => {
                 self.errors.push(e);

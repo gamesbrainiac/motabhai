@@ -19,5 +19,8 @@ import "./js/theme.js";
 import "./js/tree.js";
 import "./js/drawer.js";
 import "./js/panels.js";
+import "./js/editor.js";
+import "./js/preview.js";
+import "./js/view.js";
 
 start();

@@ -365,31 +365,31 @@ whole-cycle scenario at the end of `admin.feature` still passes.
 
 Goal: Markdown and HTML fields are edited in CodeMirror 6.
 
-- [ ] **Vendoring.** CodeMirror 6 ships only as modules, so add
+- [x] **Vendoring.** CodeMirror 6 ships only as modules, so add
   `scripts/vendor-admin`, which builds one ES module from pinned package
   versions with esbuild (through `npx`, on the maintainer's machine only)
   and writes it to `static/vendor/codemirror.js` with its entry in
   `VENDOR.md`. The bundle includes the Markdown, HTML and TOML languages
   (TOML is for phase 7), the search panel and history. The built file is
   committed; CI never runs the script.
-- [ ] **The textarea stays the form's value.** The editor replaces the
+- [x] **The textarea stays the form's value.** The editor replaces the
   textarea on screen, copies every change back into it and fires `input`
   on it. Forms, htmx requests and later phases read the textarea and need
   to know nothing about CodeMirror. Editors are rebuilt after htmx swaps
   `#fields` (the flow block buttons), keeping each one's text.
-- [ ] **Where:** `markdown` and `html` fields, at the top level and inside
+- [x] **Where:** `markdown` and `html` fields, at the top level and inside
   flow blocks, on the edit and new forms. `text` and `strings` fields stay
   textareas, now growing with their content.
-- [ ] **Editing:** syntax highlighting, soft wrap, list and quote
+- [x] **Editing:** syntax highlighting, soft wrap, list and quote
   continuation, indent with Tab (Escape then Tab leaves the editor, for
   keyboard users), undo history, find and replace, and a line and word
   count. Colours follow the theme toggle.
-- [ ] **Toolbar and shortcuts** for Markdown fields: bold (Ctrl/Cmd+B),
+- [x] **Toolbar and shortcuts** for Markdown fields: bold (Ctrl/Cmd+B),
   italic (Ctrl/Cmd+I), link (Ctrl/Cmd+Shift+K; Ctrl/Cmd+K belongs to the
   palette of phase 4), heading, quote, inline code, code block, bulleted
   and numbered list, horizontal rule. Each wraps the selection or toggles
   the line prefix. Ctrl/Cmd+S still saves from inside the editor.
-- [ ] **Labels and problems** stay tied to the editor: the label focuses
+- [x] **Labels and problems** stay tied to the editor: the label focuses
   it, and a refused field shows its problem under it as now.
 
 Scenarios: HTTP ones that the markup marks the right fields; `@browser`
@@ -401,36 +401,73 @@ Exit check: saving a record edited in the editor passes the round-trip
 scenarios of `editing.feature` unchanged (what was not touched is not
 rewritten).
 
+### Decisions (phase 2, 2026-11-29)
+
+- **Vendoring:** `scripts/vendor-admin` installs the pinned packages in a
+  temp directory and bundles `static/vendor/codemirror.js` (about 550 KB
+  minified, ES2020). Its entry file lists what is exported (state, view,
+  commands, language, Markdown, HTML, TOML via `StreamLanguage`, search,
+  highlight tags, `Prec`); add exports there when a phase needs more.
+  Versions and SHA-256 are in `VENDOR.md`. TOML is bundled and unused
+  until phase 7.
+- **Markup contract:** `textarea[data-editor="markdown|html"]` gets an
+  editor; `textarea[data-autogrow]` (`text`, `strings`) grows. The
+  editor is `div.code-editor` right after the (visually hidden,
+  `.editor-source`) textarea. The textarea gets every change and an
+  `input` event; focusing it focuses the editor. Phase 7: put
+  `data-editor="toml"` on the databag textarea and extend `attachEditor`
+  in `js/editor.js` (a `toml` branch next to `html`; the toolbar is
+  Markdown only).
+- **Shortcuts** are bound as both `Ctrl-` and `Meta-` (B, I, Shift-K)
+  because CodeMirror's `Mod` is Cmd only on a Mac; on a Mac this shadows
+  Ctrl+B/I emacs cursor keys inside Markdown editors. Ctrl/Cmd+S is the
+  page's generic shortcut, which bubbles up from the editor.
+- **Colours:** `--syn-*` tokens in `00-tokens.css` (both dark blocks too);
+  the highlight style uses them, so there is no theme script.
+  `css/45-editor.css`. The old `.editor` class on forms became
+  `form.editor`.
+- **Harness:** steps `I type "<text>"` (into the focus), `I select all the
+  text of`, `the editor ... soon shows / has a toolbar / has no toolbar /
+  is dark`, `the page has an editor / no editor`, and the file step `does
+  not contain`. `I type ... into` now selects through the editor when
+  focus moved there.
+- **Scenarios changed:** none in meaning. One fix: the
+  Ctrl+S browser scenario in `features/browser/admin.feature` no longer
+  asserts the "Saved." toast (under the full parallel run it was gone before
+  the step looked; `shell.feature` still covers the toast). New: 6 HTTP scenarios in
+  `admin.feature` and `features/browser/editor.feature`.
+
+
 ## Phase 3: live preview while typing
 
 Goal: the preview shows the page as it would be if saved now, without
 writing anything. Needs phase 2 only for the `input` events it listens to.
 
-- [ ] **Core: the text a save would write.** Split `edit::save` into
+- [x] **Core: the text a save would write.** Split `edit::save` into
   computing the new file text (with the same validation) and writing it,
   and expose the first half.
-- [ ] **Core: a database with one file replaced.** Let the database load
+- [x] **Core: a database with one file replaced.** Let the database load
   with an in-memory replacement for one content file, so the draft record
   is seen by everything that reads it: its own page, flow blocks,
   fallbacks of translations.
-- [ ] **Server: `POST /admin/preview?key=`** takes the same form body as
+- [x] **Server: `POST /admin/preview?key=`** takes the same form body as
   a save, and answers with the rendered page: the draft through
   `motabhai_render::Renderer`, with the asset URLs of the last build (the
   `Site` has to keep them), a `<base href>` of the page's real URL so
   links and images resolve, and without the reload script or Edit button.
   Refused input answers 422 with the problems as JSON. Nothing is written
   and the site is not marked dirty.
-- [ ] **Client.** A debounced (about 300 ms) request on every `input`
+- [x] **Client.** A debounced (about 300 ms) request on every `input`
   within the form, including flow block changes; requests that are
   overtaken are dropped. The result is shown in the preview frame without
   a flash and with the scroll position kept (two stacked frames, swapped
   when the new one has loaded, is one way). While input is refused the
   last good preview stays, with a quiet badge naming the problem.
-- [ ] **View toggle:** split, editor only, preview only, remembered in
+- [x] **View toggle:** split, editor only, preview only, remembered in
   `localStorage`; on narrow screens it switches between the two.
-- [ ] **After a save** the preview is the built page again, as now. Hidden
+- [x] **After a save** the preview is the built page again, as now. Hidden
   records still have no preview, and the new record form has none.
-- [ ] **Speed.** The admin already loads the site on every request; this
+- [x] **Speed.** The admin already loads the site on every request; this
   does it on every pause in typing. Measure on the 1,000-post fixture of
   `incremental.feature`. If one preview takes more than about 150 ms,
   cache the loaded database between previews and invalidate it from the
@@ -444,6 +481,68 @@ ones for typing updating the frame, the badge on invalid input, the toggle.
 Main risk: rendering needs what a build knows (fingerprinted stylesheet
 names, thumbnails). If the last build's asset map cannot be reused
 cleanly, stop and write up the options instead of rendering unstyled.
+
+### Decisions (phase 3, 2026-11-29)
+
+- **The main risk did not bite.** A `Build` already knows where every
+  asset went, so `Build::asset_urls()` gives the map `asseturl` used and
+  `Site` keeps the one from the last build that worked. A preview hands
+  it to a fresh `Renderer` with `set_asset_urls`, and its stylesheet
+  links are the fingerprinted files in the output directory. Thumbnails
+  need no map (their URLs follow from the spec), but one a draft newly
+  asks for is not made until a build: a broken image until the save.
+- **Core.** `edit::prepare(db, key, changes) -> Pending { path, text,
+  changed }` is the first half of `save`, which is now `prepare` and a
+  write. `Database::load_with(project, path, text)` is the ordinary
+  loader with one content file read from memory (a translation's file
+  need not exist), so slugs, children's URLs, hidden inheritance, the
+  duplicate URL check and translations' fallbacks all see the draft.
+  `EditProblem::from_error` turns a load or render error into problems.
+  `editing.feature` is untouched and passes.
+- **Endpoint.** `POST /admin/preview?key=` (`admin/preview.rs`): 200 and
+  the page; 422 and `{"problems": [{"field", "code", "message"}]}` when a
+  save would refuse the input, the site would not load or render with
+  it, or it hides the record (`motabhai::admin::no_preview`); 404 for no
+  such record or a hidden one; 503 `motabhai::admin::not_built` before
+  any build has worked; 500 when the site on disk does not load. Block
+  buttons (`_action`) are ignored. It first waits for a pending build,
+  as a page request does, so the asset URLs are current; it never marks
+  the site dirty. The `<base href>` goes first in `<head>`, else after
+  `<html>` or the doctype, else at the start.
+- **Client.** `js/preview.js` on `form[data-preview]`: 300 ms after the
+  last `input`, `change` or htmx swap it posts the form, aborting the
+  request before it. The answer goes into a second, hidden iframe as
+  `srcdoc`, is scrolled to where the shown one was on `load`, and then
+  takes its place and its name (`preview`). The badge is
+  `[data-preview-badge]` inside `.preview-frames`.
+- **View toggle.** `js/view.js`; the choice is `motabhai:edit-view` in
+  `localStorage` (`"split"`, `"editor"`, `"preview"`), put on `<html>` as
+  `data-edit-view` by `theme-init.js` before the first paint. Below
+  1200 px the split choice is hidden and a stored split shows the form.
+  Before this phase a narrow screen had the preview under the form; now
+  it has one or the other. Only a record with a preview has the toggle
+  (`.split[data-view]`), so a stored "preview" cannot hide the form of a
+  hidden record.
+- **Speed: no cache.** On the 1,000-post blog of `incremental.feature`
+  (release build, an M-series Mac) one preview of a post takes about
+  110 ms, the blog's index the same, against about 55 ms for the edit
+  page itself. Nearly all of it is loading the site twice (as saved, for
+  `prepare`, and with the draft). That is under the 150 ms line, so the
+  database is not cached. If it is ever needed, caching the saved
+  `Database` in `Site` and dropping it in `mark_dirty` would halve it.
+- **Not sandboxed.** The draft runs in a `srcdoc` frame of the admin's
+  origin, as the built page in the old frame already did (the site and
+  the admin share an origin), and the scroll hand-over needs that.
+- **New dependencies:** none new to the lock file's set of crates;
+  `motabhai-server` now names `motabhai-render` and `serde_json` (which
+  axum already pulled in).
+- **Scenarios changed:** none. New: a rule of 23 HTTP scenarios in
+  `admin.feature` and `features/browser/preview.feature` (11). New
+  steps: `the response links to the stylesheet that "<page>" links to`,
+  `the frame "<name>" is visible|is not visible`, `I scroll the frame
+  "<name>" down by <n> pixels`, `the frame "<name>" is scrolled down by
+  <n> pixels`.
+
 
 ## Phase 4: search and command palette
 

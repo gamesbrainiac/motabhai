@@ -19,7 +19,9 @@
 //!   block of the input names the block of the file it started from.
 //!
 //! Nothing is written unless the new file is valid: every problem is
-//! returned as an [`EditProblem`] instead.
+//! returned as an [`EditProblem`] instead. [`prepare`] is the first half of
+//! a save on its own: the text it would write, checked the same way, for
+//! showing a draft (see [`Database::load_with`]) without writing it.
 //!
 //! The other functions create, move and delete records and their
 //! attachments, checking first that the result is still a valid site.
@@ -105,6 +107,14 @@ impl EditProblem {
             code: code.to_owned(),
             message: message.into(),
         }
+    }
+
+    /// The problems an error stands for, one for each error in it: what
+    /// loading or rendering said about a draft, in the form a refused edit
+    /// is reported in. They are about no one field.
+    #[must_use]
+    pub fn from_error(error: &Error) -> Vec<Self> {
+        from_error(error)
     }
 
     fn io(path: &Path, error: &std::io::Error) -> Self {
@@ -271,8 +281,23 @@ fn form_text(raw: &toml::Value) -> Vec<String> {
 
 // Saving.
 
-/// Writes `changes` to the record `key`'s file, if the result is valid.
-pub fn save(db: &Database, key: &str, changes: &Changes) -> Result<(), Rejected> {
+/// A save that has been worked out and checked, but not written: what
+/// [`save`] would do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pending {
+    /// The content file the save writes: the record's `index.md`, or its
+    /// `index.<lang>.md`, which may not exist yet.
+    pub path: PathBuf,
+    /// The whole text of that file after the save.
+    pub text: String,
+    /// Whether that differs from what the file holds now. A save that
+    /// changes nothing writes nothing.
+    pub changed: bool,
+}
+
+/// Works out what saving `changes` to the record `key` would write, with
+/// every check a save makes, and writes nothing.
+pub fn prepare(db: &Database, key: &str, changes: &Changes) -> Result<Pending, Rejected> {
     let record = find(db, key)?;
     let model = model_of(db, record)?;
     let primary = is_primary(db, record);
@@ -281,7 +306,11 @@ pub fn save(db: &Database, key: &str, changes: &Changes) -> Result<(), Rejected>
     let shown = |name: &str| record.get(name).map(std::borrow::Cow::into_owned);
     let new = apply(&old, model, db.models(), changes, primary, &shown)?;
     if new == old {
-        return Ok(());
+        return Ok(Pending {
+            path,
+            text: new,
+            changed: false,
+        });
     }
     let parent_model = db.parent(record).and_then(|p| db.model(p.model()));
     let kind = if primary {
@@ -298,7 +327,21 @@ pub fn save(db: &Database, key: &str, changes: &Changes) -> Result<(), Rejected>
         record.id(),
         kind,
     )?;
-    std::fs::write(&path, new).map_err(|e| vec![EditProblem::io(&path, &e)])
+    Ok(Pending {
+        path,
+        text: new,
+        changed: true,
+    })
+}
+
+/// Writes `changes` to the record `key`'s file, if the result is valid.
+pub fn save(db: &Database, key: &str, changes: &Changes) -> Result<(), Rejected> {
+    let pending = prepare(db, key, changes)?;
+    if !pending.changed {
+        return Ok(());
+    }
+    std::fs::write(&pending.path, pending.text)
+        .map_err(|e| vec![EditProblem::io(&pending.path, &e)])
 }
 
 /// Parses `text` as the content file at `path` would be, turning every

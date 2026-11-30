@@ -80,6 +80,7 @@ pub(crate) fn edit(
         has_translation => record.alt_source().is_some(),
         hidden => record.is_hidden(),
         preview => preview,
+        preview_action => crate::admin::preview::preview_url(key),
         breadcrumbs => Context::from(Serde(breadcrumbs(db, record))),
         languages => Context::from(Serde(languages(db, record))),
         fields => Context::from(Serde(fields)),
