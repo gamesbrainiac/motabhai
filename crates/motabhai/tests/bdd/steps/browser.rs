@@ -703,6 +703,23 @@ fn editor_soon_shows(world: &mut SiteWorld, name: String, text: String) {
     });
 }
 
+#[then(expr = "the editor {string} soon marks line {int} as the error")]
+fn editor_marks_error(world: &mut SiteWorld, name: String, line: u32) {
+    let browser = browser(world);
+    wait_for(&format!("the editor {name:?} to mark line {line}"), || {
+        browser
+            .try_eval(&format!(
+                "(() => {{ const e = {find};
+                  if (!e || !e.classList.contains('has-error')) return false;
+                  const active = e.querySelector('.cm-activeLine');
+                  const all = [...e.querySelectorAll('.cm-line')];
+                  return !!active && all.indexOf(active) + 1 === {line}; }})()",
+                find = editor_of(&name)
+            ))
+            .is_some_and(|v| v == true)
+    });
+}
+
 #[then(expr = "the page has an editor {string}")]
 fn has_editor(world: &mut SiteWorld, name: String) {
     let browser = browser(world);

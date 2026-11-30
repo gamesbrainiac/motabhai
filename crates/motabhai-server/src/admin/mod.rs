@@ -21,6 +21,7 @@
 //! - `search`: the command palette's search of pages and actions
 //! - `preview`: the page a record would have if its form were saved now
 //! - `attachments`: uploading and deleting a record's files
+//! - `databags`: listing, editing, creating and deleting databags
 //! - `themes`: choosing the theme
 //! - `assets`: the embedded scripts, styles and vendored files
 //!
@@ -29,6 +30,7 @@
 
 mod assets;
 mod attachments;
+mod databags;
 mod form;
 mod guard;
 mod media;
@@ -94,6 +96,7 @@ pub(crate) fn router(site: Arc<Site>) -> Router<Arc<Site>> {
         .merge(search::routes())
         .merge(media::routes())
         .merge(attachments::routes())
+        .merge(databags::routes())
         .merge(themes::routes())
         .merge(assets::routes())
         .layer(middleware::from_fn(guard::guard))

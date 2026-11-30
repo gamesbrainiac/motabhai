@@ -8,6 +8,7 @@
 //! does.
 
 pub mod config;
+pub mod databags;
 pub mod db;
 mod de;
 pub mod edit;

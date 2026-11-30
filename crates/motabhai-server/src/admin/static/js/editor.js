@@ -14,6 +14,7 @@ import {
   EditorState, EditorSelection, EditorView, keymap, placeholder, history, historyKeymap,
   defaultKeymap, indentWithTab, markdown, html, search, searchKeymap,
   syntaxHighlighting, HighlightStyle, tags, indentOnInput, Prec,
+  StreamLanguage, toml, highlightActiveLine,
 } from "../vendor/codemirror.js";
 
 const highlight = HighlightStyle.define([
@@ -29,6 +30,9 @@ const highlight = HighlightStyle.define([
   { tag: tags.attributeName, color: "var(--syn-attr)" },
   { tag: [tags.attributeValue, tags.string], color: "var(--syn-code)" },
   { tag: [tags.comment, tags.meta], color: "var(--syn-comment)" },
+  { tag: [tags.number, tags.bool, tags.atom], color: "var(--syn-link)" },
+  { tag: tags.propertyName, color: "var(--syn-attr)" },
+  { tag: tags.keyword, color: "var(--syn-tag)" },
 ]);
 
 // Toolbar actions. Each takes the view and returns true.
@@ -229,7 +233,8 @@ function attachEditor(textarea) {
         indentOnInput(),
         search({ top: true }),
         keymap.of([...searchKeymap, ...historyKeymap, ...defaultKeymap]),
-        kind === "html" ? html() : markdown(),
+        kind === "html" ? html() : kind === "toml" ? StreamLanguage.define(toml) : markdown(),
+        kind === "toml" ? highlightActiveLine() : [],
         syntaxHighlighting(highlight),
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({
@@ -243,6 +248,7 @@ function attachEditor(textarea) {
           textarea.value = text;
           textarea.dispatchEvent(new Event("input", { bubbles: true }));
           count.textContent = counts(text);
+          wrap.classList.remove("has-error");
         }),
         EditorView.domEventHandlers({
           keydown: (event) => {
@@ -255,6 +261,19 @@ function attachEditor(textarea) {
   });
 
   if (kind === "markdown") wrap.prepend(toolbar(view));
+  // A refused TOML text comes back with the position of its error: mark
+  // that line (the active line, tinted) and put the cursor there.
+  const errorLine = Number(textarea.dataset.errorLine);
+  if (kind === "toml" && errorLine >= 1 && errorLine <= view.state.doc.lines) {
+    const line = view.state.doc.line(errorLine);
+    const column = Math.max(1, Number(textarea.dataset.errorColumn) || 1);
+    wrap.classList.add("has-error");
+    wrap.dataset.errorLine = String(errorLine);
+    view.dispatch({
+      selection: { anchor: Math.min(line.to, line.from + column - 1) },
+      effects: EditorView.scrollIntoView(line.from, { y: "center" }),
+    });
+  }
   wrap.append(count);
   textarea.classList.add("editor-source");
   textarea.tabIndex = -1;

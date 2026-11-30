@@ -1,0 +1,26 @@
+{% extends "layout.html" %}
+{% from "fields.html" import general %}
+{% block title %}Databag {{ name }}{% endblock %}
+{% block crumbs %}<nav class="crumbs" aria-label="Breadcrumbs"><a href="/admin/databags">Databags</a><span class="sep" aria-hidden="true">/</span><span aria-current="page">{{ name }}</span></nav>{% endblock %}
+{% block main %}
+<div class="page-head">
+  <h1>{{ name }}</h1>
+  <p class="meta"><code>databags/{{ name }}.toml</code>, read in templates as <code>bag("{{ name }}")</code>.</p>
+</div>
+{%- if problems %}
+<div class="problem" role="alert" data-databag-problem>
+  {%- for p in problems %}
+  <p>{% if error_at %}Line {{ error_line }}, column {{ error_column }}: {% endif %}{{ p.message }} <code>{{ p.code }}</code></p>
+  {%- endfor %}
+  {%- if error_line %}<pre class="error-line"><code>{{ error_source }}</code></pre>{% endif %}
+  <p class="help">Nothing was saved.</p>
+</div>
+{%- endif %}
+<form method="post" action="{{ action }}" class="editor databag-editor">
+  <div class="field">
+    <label for="databag-text">TOML</label>
+    <textarea id="databag-text" name="text" rows="24" class="code" spellcheck="false" data-editor="toml"{% if error_line %} data-error-line="{{ error_line }}" data-error-column="{{ error_column }}"{% endif %}>{{ text }}</textarea>
+  </div>
+  <div class="save-bar"><a class="button danger" href="{{ delete }}">Delete</a> <button type="submit" class="primary" data-shortcut="mod+s">Save</button></div>
+</form>
+{% endblock %}

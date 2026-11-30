@@ -2258,6 +2258,250 @@ Feature: The admin UI
         | hide   |       |
         |        | /blog |
 
+  Rule: Databags are listed, edited, created and deleted
+
+    Background:
+      Given the file "databags/menu.toml":
+        """
+        # The main menu.
+        title = "Main"
+
+        [[items]]
+        label = "About"
+        """
+      And the file "databags/social.toml":
+        """
+        twitter = "motabhai"
+        """
+      And the file "templates/page.html":
+        """
+        <body><h1>{{ this.title }}</h1><nav>{{ bag("menu.title") }}</nav></body>
+        """
+
+    Scenario: The databags are listed with their top-level keys
+      When the server is started in the site
+      And I request "/admin/databags"
+      Then the response status is 200
+      And the response contains 'href="/admin/databags/edit?name=menu"'
+      And the response contains "<code>title</code> <code>items</code>"
+      And the response contains "<code>twitter</code>"
+      And the response lists "menu" before "social"
+
+    Scenario: The navigation and the palette lead to the databags
+      When the server is started in the site
+      And I request "/admin/"
+      Then the response contains '<a href="/admin/databags"'
+      When I request "/admin/search?q=databags"
+      Then the response contains "/admin/databags"
+      When I request "/admin/databags"
+      Then the response contains '<a href="/admin/databags" aria-current="page"'
+
+    Scenario: A site without databags says so
+      When the file "databags/menu.toml" is removed
+      And the file "databags/social.toml" is removed
+      And the server is started in the site
+      And I request "/admin/databags"
+      Then the response status is 200
+      And the response contains "This site has no databags yet."
+
+    Scenario: A databag that is not valid TOML is listed with its error
+      Given the file "databags/broken.toml":
+        """
+        title = 
+        """
+      When the server is started in the site
+      And I request "/admin/databags"
+      Then the response contains "Not valid TOML"
+
+    Scenario: The editor shows the file as it is on disk
+      When the server is started in the site
+      And I request "/admin/databags/edit?name=menu"
+      Then the response status is 200
+      And the response contains 'data-editor="toml"'
+      And the response contains "# The main menu."
+      And the response contains "label = "
+      And the response contains "About"
+      And the response contains 'bag("menu")'
+
+    Scenario: Saving writes exactly what was typed and the pages that use the bag rebuild
+      When the server is started in the site
+      And I request "/"
+      Then the response contains "<nav>Main</nav>"
+      When I post to "/admin/databags/edit?name=menu" with:
+        | name | value                                  |
+        | text | # Kept.\ntitle = 'Primary'          |
+      Then the response status is 303
+      And the response header "location" is "/admin/databags/edit?name=menu&saved"
+      And the file "databags/menu.toml" contains "# Kept."
+      And the file "databags/menu.toml" contains "title = 'Primary'"
+      When I request "/"
+      Then the response contains "<nav>Primary</nav>"
+
+    Scenario: A save keeps comments and the order of what was not touched
+      When the server is started in the site
+      And I post to "/admin/databags/edit?name=menu" with:
+        | name | value                                                                  |
+        | text | # The main menu.\ntitle = 'Main'\n\n[[items]]\nlabel = 'About us'\n  |
+      Then the response status is 303
+      And the file "databags/menu.toml" contains "# The main menu."
+      And the file "databags/menu.toml" contains "label = 'About us'"
+
+    Scenario: Text that is not valid TOML is refused and shown again with the error's line
+      When the server is started in the site
+      And I post to "/admin/databags/edit?name=menu" with:
+        | name | value                          |
+        | text | title = 'Main'\nbad line here |
+      Then the response status is 422
+      And the response contains "motabhai::admin::invalid_databag"
+      And the response contains "Line 2, column"
+      And the response contains 'data-error-line="2"'
+      And the response contains "bad line here"
+      And the response contains "Nothing was saved."
+      And the file "databags/menu.toml" contains "# The main menu."
+      And the file "databags/menu.toml" does not contain "bad line"
+
+    Scenario: A databag that does not exist cannot be edited or saved
+      When the server is started in the site
+      And I request "/admin/databags/edit?name=nope"
+      Then the response status is 404
+      When I post to "/admin/databags/edit?name=nope" with:
+        | name | value       |
+        | text | a = 'b'    |
+      Then the response status is 404
+      And there is no file "databags/nope.toml"
+
+    Scenario Outline: Names that are not plain file names are refused
+      When the server is started in the site
+      And I post to "/admin/databags" with:
+        | name | value  |
+        | name | <name> |
+      Then the response status is 422
+      And the response contains "motabhai::admin::invalid_databag"
+      And there is no file "databags/<name>.toml"
+
+      Examples:
+        | name       |
+        | ../config  |
+        | a/b        |
+        | .hidden    |
+        | a.b        |
+        | with space |
+
+    Scenario Outline: Reading, saving and deleting refuse a name that leaves databags/
+      When the server is started in the site
+      And I request "/admin/databags/edit?name=<name>"
+      Then the response status is 404
+      When I post to "/admin/databags/edit?name=<name>" with:
+        | name | value |
+        | text | a = 1 |
+      Then the response status is 404
+      When I post to "/admin/databags/delete?name=<name>"
+      Then the response status is 404
+      And the file "motabhai.toml" exists
+
+      Examples:
+        | name           |
+        | ../motabhai    |
+        | ..%2Fmotabhai  |
+        | %2E%2E         |
+
+    Scenario: A new databag is created empty and opens in the editor
+      When the server is started in the site
+      And I post to "/admin/databags" with:
+        | name | value |
+        | name | links |
+      Then the response status is 303
+      And the response header "location" is "/admin/databags/edit?name=links&created"
+      And the file "databags/links.toml" exists
+      When I request "/admin/databags/edit?name=links&created"
+      Then the response contains "Created the databag links."
+
+    Scenario: A new databag may be typed with its extension
+      When the server is started in the site
+      And I post to "/admin/databags" with:
+        | name | value      |
+        | name | links.toml |
+      Then the response status is 303
+      And the file "databags/links.toml" exists
+
+    Scenario: A name that is taken is refused and nothing is overwritten
+      When the server is started in the site
+      And I post to "/admin/databags" with:
+        | name | value |
+        | name | menu  |
+      Then the response status is 422
+      And the response contains "There is already a databag"
+      And the file "databags/menu.toml" contains "# The main menu."
+
+    Scenario: The first databag creates the directory
+      When the file "databags/menu.toml" is removed
+      And the file "databags/social.toml" is removed
+      And the directory "databags" is removed
+      And the server is started in the site
+      And I post to "/admin/databags" with:
+        | name | value |
+        | name | menu  |
+      Then the response status is 303
+      And the file "databags/menu.toml" exists
+
+    Scenario: Deleting asks first and names the templates that call the bag
+      Given the file "templates/footer.html":
+        """
+        {{ bag('menu').items }}
+        """
+      When the server is started in the site
+      And I request "/admin/databags/delete?name=menu"
+      Then the response status is 200
+      And the response contains "templates/page.html"
+      And the response contains "templates/footer.html"
+      And the file "databags/menu.toml" exists
+
+    Scenario: A databag no template calls says so
+      When the server is started in the site
+      And I request "/admin/databags/delete?name=social"
+      Then the response contains 'No template calls <code>bag("social")</code>'
+
+    Scenario: A databag whose name only starts like another's is not counted as used
+      Given the file "databags/men.toml":
+        """
+        a = 1
+        """
+      When the server is started in the site
+      And I request "/admin/databags/delete?name=men"
+      Then the response contains "No template calls"
+
+    Scenario: The theme's templates are searched too
+      When the file "motabhai.toml" now contains:
+        """
+        [project]
+        name = "Test"
+        theme = "plain"
+        """
+      And the file "themes/plain/templates/page.html" now contains:
+        """
+        <body>{{ bag("social.twitter") }}</body>
+        """
+      And the server is started in the site
+      And I request "/admin/databags/delete?name=social"
+      Then the response contains "themes/plain/templates/page.html"
+
+    Scenario: Confirming deletes the file and lists the rest
+      When the server is started in the site
+      And I post to "/admin/databags/delete?name=social"
+      Then the response status is 303
+      And the response header "location" is "/admin/databags?deleted=social"
+      And there is no file "databags/social.toml"
+      When I request "/admin/databags?deleted=social"
+      Then the response contains "Deleted the databag social."
+      And the response does not contain 'name=social"'
+
+    Scenario: The databag screens refuse another site's forms
+      When the server is started in the site
+      And I post to "/admin/databags/delete?name=menu" from the origin "https://evil.example" with:
+        | name | value |
+      Then the response status is 403
+      And the file "databags/menu.toml" exists
+
   Rule: A whole cycle needs no file editing
 
     Scenario: Create, edit, upload, preview and delete a page through the admin

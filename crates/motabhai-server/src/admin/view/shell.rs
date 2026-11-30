@@ -32,6 +32,7 @@ pub(crate) enum Section {
     New,
     Themes,
     Media,
+    Databags,
     /// None: pages such as "not found".
     None,
 }
@@ -43,6 +44,7 @@ impl Section {
             Self::New => "new",
             Self::Themes => "themes",
             Self::Media => "media",
+            Self::Databags => "databags",
             Self::None => "",
         }
     }

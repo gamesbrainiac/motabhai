@@ -107,6 +107,7 @@ fn actions(site: &Site, db: &Database) -> Vec<Item> {
     }
     list.push(Item::link("Pages", ADMIN_PATH.to_owned()));
     list.push(Item::link("Media", format!("{ADMIN_PATH}media")));
+    list.push(Item::link("Databags", format!("{ADMIN_PATH}databags")));
     list.push(Item::link("Themes", format!("{ADMIN_PATH}themes")));
     list.push(Item::link("View site", site.base_path()));
     list.push(Item::command("Switch theme", "toggle-theme"));

@@ -22,7 +22,8 @@
       <a href="/admin/new"{% if shell.section == "new" %} aria-current="page"{% endif %}>{{ icon("new") }}<span>New</span></a>
       <a href="/admin/themes"{% if shell.section == "themes" %} aria-current="page"{% endif %}>{{ icon("themes") }}<span>Themes</span></a>
       <a href="/admin/media"{% if shell.section == "media" %} aria-current="page"{% endif %}>{{ icon("media") }}<span>Media</span></a>
-      {#- Later screens (Databags, Dashboard) add their links here. #}
+      <a href="/admin/databags"{% if shell.section == "databags" %} aria-current="page"{% endif %}>{{ icon("databags") }}<span>Databags</span></a>
+      {#- Later screens (Dashboard) add their links here. #}
     </nav>
     {%- if shell.tree %}
     <div class="tree-box" data-tree data-site="{{ shell.site_id }}">

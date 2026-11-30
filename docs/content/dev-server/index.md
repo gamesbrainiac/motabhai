@@ -185,6 +185,17 @@ every browser has on by default.
   thumbnails, sizes and copy button. Thumbnails are made on demand (240
   pixels at most) and kept in `.motabhai/previews/`; an SVG is shown as it
   is.
+- **Databags** at `/admin/databags` lists the files of `databags/` with the
+  top-level keys of each. A databag opens in a code editor with TOML
+  highlighting. Save writes exactly what was typed, with line endings
+  made `\n` and a final newline, so comments and order stay as they were,
+  and the pages that call `bag()` rebuild. Text that is not valid TOML is
+  refused (`motabhai::admin::invalid_databag`): nothing is written, the text
+  comes back in the editor, and the error's line, column and message are
+  shown with the line marked. **New databag** takes a name of letters,
+  digits, `-` and `_` (a `.` is out because `bag("a.b")` reads the key `b`
+  of `a`). Delete asks first and names the templates of `templates/` and of
+  the theme in use that call `bag("name")`, found by a text search.
 - **Translations** are edited in their own form, which shows the primary
   language's values as placeholders, and saved to `index.<code>.md`.
   Deleting a translation removes only that file.
