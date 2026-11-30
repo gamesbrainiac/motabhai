@@ -5,22 +5,40 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 use miette::{Diagnostic, GraphicalReportHandler, GraphicalTheme};
 use motabhai_build::{Options, Tailwind, Watch};
 use motabhai_core::{CONFIG_FILE, Project};
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
+
+use crate::deploy::Deploys;
 
 /// How the last build went.
 #[derive(Debug, Clone)]
-pub(crate) enum Status {
+pub(crate) enum Outcome {
     /// No build has finished yet.
     Pending,
     /// The last build succeeded.
-    Built,
+    Built {
+        rebuilt: usize,
+        unchanged: usize,
+        removed: usize,
+    },
     /// The last build failed with this report, as plain text.
     Failed(String),
+}
+
+/// The build status: how the last build went, and whether one runs now.
+#[derive(Debug, Clone)]
+pub(crate) struct Status {
+    pub outcome: Outcome,
+    /// Whether a build is running.
+    pub building: bool,
+    /// When the last build ended.
+    pub finished: Option<SystemTime>,
+    /// How long the last build took, in milliseconds.
+    pub millis: u128,
 }
 
 #[derive(Debug)]
@@ -33,14 +51,17 @@ pub(crate) struct Site {
     /// The running `tailwindcss --watch`, for a site that uses Tailwind.
     tailwind: Mutex<Option<Watch>>,
     base_path: RwLock<String>,
-    status: RwLock<Status>,
+    /// The build status, sent to every listener when it changes.
+    status: watch::Sender<Status>,
     /// Where the last build that worked put each file of `assets/`, which
     /// the admin's live preview links to. `None` until a build has worked.
     asset_urls: RwLock<Option<Arc<HashMap<String, String>>>>,
     /// Set by every relevant file event, cleared when a build starts.
     dirty: AtomicBool,
-    /// Held while a build runs, so builds never overlap.
+    /// Held while a build or a deploy runs, so they never overlap.
     building: Mutex<()>,
+    /// The deploy started from the admin that runs now, or the last one.
+    deploys: Deploys,
     /// Sent to after every build that changed what is served.
     reloads: broadcast::Sender<()>,
     /// Whether the admin UI is served.
@@ -62,11 +83,18 @@ impl Site {
             tailwind_output,
             tailwind: Mutex::new(None),
             base_path: RwLock::new(project.config().project.base_path().to_owned()),
-            status: RwLock::new(Status::Pending),
+            status: watch::channel(Status {
+                outcome: Outcome::Pending,
+                building: false,
+                finished: None,
+                millis: 0,
+            })
+            .0,
             asset_urls: RwLock::new(None),
             // The first build is still to come.
             dirty: AtomicBool::new(true),
             building: Mutex::new(()),
+            deploys: Deploys::default(),
             reloads: broadcast::channel(16).0,
             admin,
         }
@@ -94,10 +122,23 @@ impl Site {
     }
 
     pub fn status(&self) -> Status {
-        self.status
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        self.status.borrow().clone()
+    }
+
+    /// The build status now and after every change.
+    pub fn watch_status(&self) -> watch::Receiver<Status> {
+        self.status.subscribe()
+    }
+
+    pub fn deploys(&self) -> &Deploys {
+        &self.deploys
+    }
+
+    /// Runs `work` while no build runs, and with builds waiting for it.
+    /// Blocks.
+    pub fn exclusive<T>(&self, work: impl FnOnce() -> T) -> T {
+        let _building = self.building.lock().unwrap_or_else(PoisonError::into_inner);
+        work()
     }
 
     /// Where the last build that worked put each file of `assets/`, by its
@@ -141,6 +182,7 @@ impl Site {
         if !self.dirty.swap(false, Ordering::SeqCst) {
             return;
         }
+        self.status.send_modify(|status| status.building = true);
         let started = Instant::now();
         // The project is opened again so that config changes apply.
         let result = Project::open(&self.root).and_then(|project| {
@@ -156,36 +198,45 @@ impl Site {
             }
             motabhai_build::build_with(&project, &self.output_dir, &options)
         });
-        let elapsed = started.elapsed().as_millis();
-        let mut status = self.status.write().unwrap_or_else(PoisonError::into_inner);
-        let changed = match result {
+        let millis = started.elapsed().as_millis();
+        let (outcome, changed) = match result {
             Ok(build) => {
                 let rebuilt = build.rebuilt().count();
                 let unchanged = build.artifacts.len() - rebuilt;
+                let removed = build.removed.len();
                 let mut line =
-                    format!("built in {elapsed} ms: {rebuilt} rebuilt, {unchanged} unchanged");
-                if !build.removed.is_empty() {
-                    let _ = write!(line, ", {} removed", build.removed.len());
+                    format!("built in {millis} ms: {rebuilt} rebuilt, {unchanged} unchanged");
+                if removed > 0 {
+                    let _ = write!(line, ", {removed} removed");
                 }
                 println!("{line}");
-                let changed =
-                    !matches!(*status, Status::Built) || rebuilt > 0 || !build.removed.is_empty();
-                *status = Status::Built;
+                let changed = !matches!(self.status.borrow().outcome, Outcome::Built { .. })
+                    || rebuilt > 0
+                    || removed > 0;
                 *self
                     .asset_urls
                     .write()
                     .unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(build.asset_urls()));
-                changed
+                let outcome = Outcome::Built {
+                    rebuilt,
+                    unchanged,
+                    removed,
+                };
+                (outcome, changed)
             }
             Err(error) => {
                 let text = plain_report(&error);
                 eprintln!("{:?}", miette::Report::new(error));
-                eprintln!("build failed in {elapsed} ms; the previous output is still served");
-                *status = Status::Failed(text);
-                true
+                eprintln!("build failed in {millis} ms; the previous output is still served");
+                (Outcome::Failed(text), true)
             }
         };
-        drop(status);
+        self.status.send_replace(Status {
+            outcome,
+            building: false,
+            finished: Some(SystemTime::now()),
+            millis,
+        });
         if changed {
             // No receivers is fine: no browser is open.
             let _ = self.reloads.send(());

@@ -18,12 +18,12 @@
       <a class="brand" href="/admin/">{{ shell.site_name or "motabhai" }}</a>
     </div>
     <nav class="nav" aria-label="Admin">
-      <a href="/admin/"{% if shell.section == "pages" %} aria-current="page"{% endif %}>{{ icon("pages") }}<span>Pages</span></a>
+      <a href="/admin/"{% if shell.section == "dashboard" %} aria-current="page"{% endif %}>{{ icon("dashboard") }}<span>Dashboard</span></a>
+      <a href="/admin/pages"{% if shell.section == "pages" %} aria-current="page"{% endif %}>{{ icon("pages") }}<span>Pages</span></a>
       <a href="/admin/new"{% if shell.section == "new" %} aria-current="page"{% endif %}>{{ icon("new") }}<span>New</span></a>
       <a href="/admin/themes"{% if shell.section == "themes" %} aria-current="page"{% endif %}>{{ icon("themes") }}<span>Themes</span></a>
       <a href="/admin/media"{% if shell.section == "media" %} aria-current="page"{% endif %}>{{ icon("media") }}<span>Media</span></a>
       <a href="/admin/databags"{% if shell.section == "databags" %} aria-current="page"{% endif %}>{{ icon("databags") }}<span>Databags</span></a>
-      {#- Later screens (Dashboard) add their links here. #}
     </nav>
     {%- if shell.tree %}
     <div class="tree-box" data-tree data-site="{{ shell.site_id }}">
@@ -39,6 +39,8 @@
       <button type="button" class="icon-button menu" aria-label="Menu" aria-controls="sidebar" aria-expanded="false" data-drawer-toggle>{{ icon("menu") }}</button>
       <div class="where">{% block crumbs %}{% endblock %}</div>
       <div class="topbar-actions">
+        {#- The build status, kept up to date by js/build-status.js. #}
+        <a class="build-status" href="/admin/#build" data-build-status data-state="{{ shell.build.state }}" title="{{ shell.build.summary }}"><span class="build-dot" aria-hidden="true"></span><span data-build-label>{{ shell.build.label }}</span></a>
         <button type="button" class="ghost search-button" data-palette-open aria-label="Search" title="Search pages and actions (Ctrl+K)">{{ icon("search") }}<span class="search-label">Search</span><kbd class="search-keys" aria-hidden="true">Ctrl K</kbd></button>
         {%- block actions %}{% endblock %}
         {%- if shell.view_url %}
@@ -79,6 +81,7 @@
     <dl class="shortcut-list">
       <div><dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Search pages and actions</dd></div>
       <div><dt><kbd>/</kbd></dt><dd>Filter the page tree</dd></div>
+      <div><dt><kbd>g</kbd> then <kbd>d</kbd></dt><dd>Go to the dashboard</dd></div>
       <div><dt><kbd>g</kbd> then <kbd>p</kbd></dt><dd>Go to Pages</dd></div>
       <div><dt><kbd>n</kbd></dt><dd>New page</dd></div>
       <div><dt><kbd>Ctrl</kbd> <kbd>S</kbd></dt><dd>Save the page</dd></div>

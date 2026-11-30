@@ -1,12 +1,14 @@
 //! What the admin templates show, and rendering them.
 //!
 //! The templates are every file in `templates/`, embedded by `build.rs`.
-//! Each area builds its pages' contexts in its own module: `shell` (the
+//! Each area builds its pages' contexts in its own module: `dashboard`
+//! (the dashboard, the build status and the deploy page), `shell` (the
 //! sidebar, its page tree and the top bar, around every page), `tree` (the
 //! Pages screen), `pages` (edit, new, choose, move, delete), `fields` (the
 //! inputs of a form) and `themes`. Every page's context has the shell's
 //! under `shell`.
 
+mod dashboard;
 mod databags;
 mod fields;
 mod media;
@@ -23,6 +25,7 @@ use motabhai_core::edit::EditProblem;
 use motabhai_core::{Database, Record, Value, record_key};
 use serde::Serialize;
 
+pub(crate) use dashboard::{build_status, dashboard, deploy, deploy_progress, destination};
 pub(crate) use databags::{databag_delete, databag_edit, databags};
 pub(super) use media::of_record;
 pub(crate) use media::{Params as MediaParams, media};

@@ -116,7 +116,7 @@ motabhai serve [--port PORT] [--host ADDRESS] [-o DIR]
 Builds the site, serves it, rebuilds when files change and reloads the
 browser, and serves the admin UI at `/admin/`. Hooks are not run. The
 site is served under its base path, the path of `url` in `motabhai.toml`.
-See [Dev server and admin UI](/dev-server).
+See [Dev server](/dev-server) and [The admin UI](/admin).
 
 It prints where it listens:
 

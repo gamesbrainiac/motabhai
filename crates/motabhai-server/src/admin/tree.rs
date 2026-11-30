@@ -17,7 +17,7 @@ use crate::site::Site;
 
 pub(super) fn routes() -> Router<Arc<Site>> {
     Router::new()
-        .route("/admin/", get(pages))
+        .route("/admin/pages", get(pages))
         .route("/admin/tree/children", get(children))
         .route("/admin/tree/filter", get(filter))
         .route("/admin/bulk", post(bulk))

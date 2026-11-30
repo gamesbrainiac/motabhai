@@ -59,6 +59,17 @@ fn file_changed(world: &mut SiteWorld, step: &Step, path: String) {
     write(world, &path, &docstring(step));
 }
 
+/// Sets the file's modification time, for what lists pages by it.
+#[given(regex = r#"^the file "([^"]*)" was last changed (\d+) minutes? ago$"#)]
+fn file_changed_ago(world: &mut SiteWorld, path: String, minutes: u64) {
+    let file = std::fs::File::options()
+        .write(true)
+        .open(world.root().join(&path))
+        .unwrap_or_else(|e| panic!("cannot open {path}: {e}"));
+    let at = std::time::SystemTime::now() - std::time::Duration::from_secs(minutes * 60);
+    file.set_modified(at).unwrap();
+}
+
 #[when(expr = "the file {string} is removed")]
 fn file_removed(world: &mut SiteWorld, path: String) {
     std::fs::remove_file(world.root().join(path)).unwrap();

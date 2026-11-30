@@ -1,0 +1,21 @@
+{% extends "layout.html" %}
+{% block title %}Deploy{% endblock %}
+{% block crumbs %}<nav class="crumbs" aria-label="Breadcrumbs"><a href="/admin/#deploy">Dashboard</a><span class="sep" aria-hidden="true">/</span><span aria-current="page">Deploy</span></nav>{% endblock %}
+{% block main %}
+{%- if run %}
+<div class="deploy-run" data-deploy data-deploy-state="{{ run.state }}" data-events="{{ run.events }}">
+  <div class="page-head">
+    <h1 data-deploy-title>{{ run.title }}</h1>
+    <p class="meta"><code>{{ run.destination }}</code>{% if run.started %}, started at <time datetime="{{ run.started }}" data-local-time>{{ run.started }}</time>{% endif %}.</p>
+  </div>
+  <pre class="report deploy-log" aria-label="Output" aria-live="polite" data-deploy-log>{{ run.output }}</pre>
+  <p><a href="/admin/#deploy">Back to the dashboard</a></p>
+</div>
+{%- else %}
+<div class="card narrow">
+  <h1>Deploy</h1>
+  <p class="message">No deploy has run since the server started.</p>
+  <p><a href="/admin/#deploy">Deploy from the dashboard</a></p>
+</div>
+{%- endif %}
+{% endblock %}

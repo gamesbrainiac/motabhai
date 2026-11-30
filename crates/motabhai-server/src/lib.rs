@@ -15,11 +15,16 @@
 //! - **The admin UI** is served under [`ADMIN_PATH`], and every page gets
 //!   an edit button leading to its form. It writes files, so it is served
 //!   only on a loopback address such as the default `127.0.0.1`.
+//! - **Build status**: the admin shows how the last build went and streams
+//!   changes to it, so nothing needs the terminal.
+//! - **Deploys** started from the admin run `motabhai deploy` while builds
+//!   wait (see the `deploy` module).
 //! - **Errors** are printed to the terminal and shown over every page as an
 //!   overlay until a build succeeds. The previous output stays served
 //!   underneath.
 
 mod admin;
+mod deploy;
 mod http;
 mod site;
 mod watch;

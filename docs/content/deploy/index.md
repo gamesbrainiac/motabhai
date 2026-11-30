@@ -57,6 +57,15 @@ Problems while deploying, such as a remote that is not a repository or a
 request the server refuses, are `motabhai::deploy::failed`, with the
 underlying error.
 
+## Deploying from the admin
+
+While `motabhai serve` runs, the dashboard of the [admin](/admin) at
+`/admin/` lists these targets with a **Deploy** button each. It asks first,
+then runs `motabhai deploy <name>` in the project, so the hooks, checks and
+build are the same as on the command line, and shows its output as it
+runs. Credentials still come from the environment `motabhai serve` was
+started in; the admin never shows them.
+
 ## GitHub Pages
 
 ```toml

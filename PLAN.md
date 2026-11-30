@@ -219,7 +219,7 @@ Goal: manage content in the browser instead of editing files by hand.
 - [x] Add an edit button on served pages that jumps to that page's admin form.
 - [x] Embed all admin templates and static files in the binary.
 
-- [x] **Exit check:** a full create, edit, upload, preview and delete cycle works in the browser with no manual file editing. Covered over HTTP by the last scenario of `features/admin.feature`, with the rest of that file and `editing.feature` for the details. The admin plan's phase 0 added `@browser` scenarios (`features/browser/`) that drive headless Chromium, and they check Ctrl+S and a block button updating the form in place; the ID suggestion is still checked as markup only.
+- [x] **Exit check:** a full create, edit, upload, preview and delete cycle works in the browser with no manual file editing. Covered over HTTP by the last scenario of `features/admin.feature`, with the rest of that file and `editing.feature` for the details; `features/browser/cycle.feature` walks the same cycle in a browser (palette, editor, preview, upload, drag, deploy, delete). The admin plan's phase 0 added `@browser` scenarios (`features/browser/`) that drive headless Chromium, and they check Ctrl+S and a block button updating the form in place; the ID suggestion is still checked as markup only.
 
 Front matter round-tripping is the main risk in this phase. Use `toml_edit` rather than `toml` for writes, so comments and ordering survive.
 

@@ -46,7 +46,7 @@ Feature: The admin UI
     Scenario: The tree lists every record with a link to its form
       When the server is started in the site
       Then the server output says "admin at http://"
-      When I request "/admin/"
+      When I request "/admin/pages"
       Then the response status is 200
       And the response contains "Home"
       And the response contains '<a href="/admin/edit?key=/about" class="label">About</a>'
@@ -408,7 +408,7 @@ Feature: The admin UI
 
     Scenario: The Pages screen lists the whole tree as a table
       When the server is started in the site
-      And I request "/admin/"
+      And I request "/admin/pages"
       Then the response contains '<table class="pages" data-pages-table>'
       And the response contains '<th scope="col">Model</th>'
       And the response contains '<td><code>/blog/first</code></td>'
@@ -1945,7 +1945,7 @@ Feature: The admin UI
         | theme  | Switch theme | data-command="toggle-theme"      |
         | view   | View site    | href="/"                         |
         | new    | New page     | href="/admin/new"                |
-        | pages  | Pages        | href="/admin/"                   |
+        | pages  | Pages        | href="/admin/pages"              |
         | short  | Keyboard shortcuts | data-command="shortcuts"   |
 
     Scenario: A model that names its children's model has a shortcut for new pages
@@ -2136,7 +2136,7 @@ Feature: The admin UI
 
     Scenario: The Pages screen has what dragging, renaming and selecting need
       When the server is started in the site
-      And I request "/admin/"
+      And I request "/admin/pages"
       Then the response contains 'data-drag-key="/about/team"'
       And the response contains 'data-drag-id="team"'
       And the response contains 'data-drop-key="/about"'
@@ -2539,5 +2539,5 @@ Feature: The admin UI
       And there is no file "content/summer-trip"
       When I request "/summer-trip/"
       Then the response status is 404
-      When I request "/admin/"
+      When I request "/admin/pages"
       Then the response does not contain "Summer trip"

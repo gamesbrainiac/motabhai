@@ -121,7 +121,7 @@ Feature: Reorganising pages from the tree in a browser
 
     Scenario: Dropping a page on the Pages screen moves it after a confirmation
       When the server is started in the site
-      And I open "/admin/" in the browser
+      And I open "/admin/pages" in the browser
       And I drag "Contact" onto "Blog"
       Then the page soon shows 'Move "Contact" under "Blog"? Its URL changes from /contact/ to /blog/contact/.'
       When I click "Move"
@@ -131,7 +131,7 @@ Feature: Reorganising pages from the tree in a browser
 
     Scenario: Cancelling the confirmation moves nothing
       When the server is started in the site
-      And I open "/admin/" in the browser
+      And I open "/admin/pages" in the browser
       And I drag "Contact" onto "Blog"
       Then the page soon shows "Its URL changes from /contact/ to /blog/contact/."
       When I click "Cancel"
@@ -149,7 +149,7 @@ Feature: Reorganising pages from the tree in a browser
 
     Scenario: A move the server refuses shows why and moves nothing
       When the server is started in the site
-      And I open "/admin/" in the browser
+      And I open "/admin/pages" in the browser
       And I drag "About" onto "Gallery"
       And I click "Move"
       Then the page soon shows "the `gallery` model does not allow children using `page`"
@@ -158,14 +158,14 @@ Feature: Reorganising pages from the tree in a browser
 
     Scenario: A page that takes no children is not a drop target
       When the server is started in the site
-      And I open "/admin/" in the browser
+      And I open "/admin/pages" in the browser
       And I drag "About" onto "Sunset"
       Then the page does not show "Its URL changes"
       And the file "content/about/index.md" exists
 
     Scenario: A page cannot be dropped where it already is, or under itself
       When the server is started in the site
-      And I open "/admin/" in the browser
+      And I open "/admin/pages" in the browser
       And I drag "Hello" onto "Blog"
       Then the page does not show "Its URL changes"
       When I drag "Blog" onto "Hello"
@@ -175,7 +175,7 @@ Feature: Reorganising pages from the tree in a browser
 
     Scenario: The rename button edits the ID
       When the server is started in the site
-      And I open "/admin/" in the browser
+      And I open "/admin/pages" in the browser
       And I click "Rename Contact"
       And I type "get-in-touch" into "ID of Contact"
       And I press "Enter"
@@ -187,7 +187,7 @@ Feature: Reorganising pages from the tree in a browser
 
     Scenario: F2 starts a rename and Escape gives it up
       When the server is started in the site
-      And I open "/admin/" in the browser
+      And I open "/admin/pages" in the browser
       And I click "Select Contact"
       And I press "F2"
       And I type "other" into "ID of Contact"
@@ -197,7 +197,7 @@ Feature: Reorganising pages from the tree in a browser
 
     Scenario: A name that is taken is refused with the reason
       When the server is started in the site
-      And I open "/admin/" in the browser
+      And I open "/admin/pages" in the browser
       And I click "Rename Contact"
       And I type "about" into "ID of Contact"
       And I press "Enter"
@@ -209,7 +209,7 @@ Feature: Reorganising pages from the tree in a browser
 
     Scenario: Ticking pages shows how many are selected
       When the server is started in the site
-      And I open "/admin/" in the browser
+      And I open "/admin/pages" in the browser
       Then the page does not show "selected"
       When I click "Select About"
       And I click "Select Contact"
@@ -219,13 +219,13 @@ Feature: Reorganising pages from the tree in a browser
 
     Scenario: Select all ticks every page but the home page
       When the server is started in the site
-      And I open "/admin/" in the browser
+      And I open "/admin/pages" in the browser
       And I click "Select all pages"
       Then the page shows "6 selected"
 
     Scenario: Select branch ticks what is under the ticked pages
       When the server is started in the site
-      And I open "/admin/" in the browser
+      And I open "/admin/pages" in the browser
       And I click "Select Blog"
       Then the page shows "1 selected"
       When I click "Select branch"
@@ -233,7 +233,7 @@ Feature: Reorganising pages from the tree in a browser
 
     Scenario: Hiding the ticked pages
       When the server is started in the site
-      And I open "/admin/" in the browser
+      And I open "/admin/pages" in the browser
       And I click "Select About"
       And I click "Select Contact"
       And I click "Hide"
@@ -251,7 +251,7 @@ Feature: Reorganising pages from the tree in a browser
         +++
         """
       When the server is started in the site
-      And I open "/admin/" in the browser
+      And I open "/admin/pages" in the browser
       And I click "Select About"
       And I click "Unhide"
       Then the page soon shows "Unhid 1 page."
@@ -259,7 +259,7 @@ Feature: Reorganising pages from the tree in a browser
 
     Scenario: Deleting asks with the count of pages and attachments
       When the server is started in the site
-      And I open "/admin/" in the browser
+      And I open "/admin/pages" in the browser
       And I click "Select Blog"
       And I click "Delete"
       Then the page soon shows "Delete 1 page and 1 page under it, with 1 attachment? This cannot be undone here."
@@ -270,7 +270,7 @@ Feature: Reorganising pages from the tree in a browser
 
     Scenario: Cancelling the delete changes nothing
       When the server is started in the site
-      And I open "/admin/" in the browser
+      And I open "/admin/pages" in the browser
       And I click "Select Blog"
       And I click "Delete"
       And I click "Cancel"

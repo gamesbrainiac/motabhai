@@ -15,6 +15,7 @@
 //! The code is split by area. Each area module exposes its `routes()`,
 //! which [`router`] merges behind the [`guard`](guard::guard):
 //!
+//! - `dashboard`: the dashboard, the build status stream, and deploying
 //! - `tree`: the Pages screen, and the sidebar tree's branches and filter
 //! - `pages`: editing, creating, moving and deleting records
 //! - `media`: every attachment of the site, and their thumbnails
@@ -25,11 +26,13 @@
 //! - `themes`: choosing the theme
 //! - `assets`: the embedded scripts, styles and vendored files
 //!
-//! `respond` builds responses shared by all of them, `form` reads submitted
+//! `changes` asks git what changed, `respond` builds responses shared by all of them, `form` reads submitted
 //! forms, and `view` builds what the templates show.
 
 mod assets;
 mod attachments;
+mod changes;
+mod dashboard;
 mod databags;
 mod form;
 mod guard;
@@ -90,6 +93,7 @@ struct KeyQuery {
 
 pub(crate) fn router(site: Arc<Site>) -> Router<Arc<Site>> {
     Router::new()
+        .merge(dashboard::routes())
         .merge(tree::routes())
         .merge(pages::routes())
         .merge(preview::routes())

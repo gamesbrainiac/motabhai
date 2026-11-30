@@ -44,10 +44,11 @@ Podman.
 | `virtual_pages.feature` | tag pages, Atom feeds, `sitemap.xml` and `404.html` |
 | `editing.feature` | saving records as the admin does: form text to TOML, what is kept, what is refused, translations |
 | `admin.feature` | the admin UI over HTTP: the shell and its page tree (branches, filter), the Pages table, forms, flow block editor, create/move/delete, attachments, edit button, preview, the live preview's endpoint (drafts), the search behind the command palette, the media library, databags, safety |
+| `dashboard.feature` | the admin's dashboard at `/admin/` (build status, counts, recent and hidden pages), the build status stream, the git changes panel (in a repository, outside one, without git), the deploy panel and deploying from the admin (rsync, GitHub Pages, S3, failures, one at a time, cross-site) |
 | `themes.feature` | themes: `theme` in the config, a theme's templates and assets, the site's own files replacing them, rebuilds, the admin's themes page |
 | `hooks.feature` | `[hooks]`: commands before and after `build` and `deploy`, not `serve` |
 | `incremental.feature` | what a second build redoes, pruning, build state, the 1,000-post exit check |
-| `browser/*.feature` | `@browser` scenarios: what the admin's scripts and htmx do, in a headless Chromium (`admin.feature`: saving and flow blocks; `shell.feature`: the tree, filter, theme toggle, toasts, dialogs, drawer; `editor.feature`: the code editor, its toolbar and shortcuts; `preview.feature`: the live preview, its badge and the view toggle; `palette.feature`: the command palette and the single-key shortcuts; `media.feature`: filtering and copying links in the media library; `databags.feature`: the TOML editor, saving, and a refused save marking its line) |
+| `browser/*.feature` | `@browser` scenarios: what the admin's scripts and htmx do, in a headless Chromium (`admin.feature`: saving and flow blocks; `shell.feature`: the tree, filter, theme toggle, toasts, dialogs, drawer; `editor.feature`: the code editor, its toolbar and shortcuts; `preview.feature`: the live preview, its badge and the view toggle; `palette.feature`: the command palette and the single-key shortcuts; `media.feature`: filtering and copying links in the media library; `databags.feature`: the TOML editor, saving, and a refused save marking its line; `dashboard.feature`: the build status indicator and the dashboard following builds, and a deploy's confirmation and streamed output; `cycle.feature`: the whole admin cycle in one scenario) |
 | `cli/*.feature` | the `motabhai` binary, one file per command (`serve.feature` runs the dev server over HTTP; `deploy.feature` deploys to git repositories, rsync and a stand-in S3 server; `build.feature` also builds the docs site) |
 | `snapshots/` | expected build output, compared by `matches the snapshot` |
 
@@ -85,7 +86,8 @@ page does with it.
   such as `Enter`, `Escape`, `Tab`), `I drag "<text>" onto "<text>"`
   (HTML drag and drop events), `the page shows "<text>"`, `the frame
   "<name or title>" shows "<text>"`, `the input "<label>" holds "<value>"`,
-  `the browser is soon at "<path?query>"`, `the page has not reloaded`,
+  `the browser is soon at "<path?query>"`, `the page has not reloaded`
+  (since it was opened, or since `the browser is soon at` saw it arrive),
   `I reload the page`, `the browser window is made <n> pixels wide` and
   `the page is dark` / `light` (from the page's background), and for code
   editors `the editor "<label>" soon shows|has a toolbar|has no toolbar|is dark`
@@ -95,7 +97,10 @@ page does with it.
   <n> pixels`. For the command palette `the palette soon shows results for
   "<query>"` (the search for what was typed has been answered, so a key
   pressed next acts on the final results). Over HTTP, `the response lists
-  "<a>" before "<b>"` checks order.
+  "<a>" before "<b>"` checks order, `requesting "<path>" soon gives
+  "<text>"` polls for what the server does in the background (a build, a
+  deploy), and `I listen for build status events` with `a build status
+  event soon says "<text>"` follows `/admin/events`.
   `soon` versions (`the page soon shows`, `the page soon stops showing`,
   `the frame "<name>" soon shows`) wait for scripts and requests to finish.
 - **Clicking is what a person can reach:** `I click` skips elements that

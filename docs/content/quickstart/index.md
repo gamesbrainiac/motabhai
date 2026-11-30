@@ -34,10 +34,11 @@ page, a blog with one post and a projects page with one project. Every page the 
 
 ## 3. Open the admin
 
-Open <http://127.0.0.1:5000/admin/>. It lists every page of the site as a
-tree, with each page's path and model.
+Open <http://127.0.0.1:5000/admin/>, the dashboard (see [The admin UI](/admin)), and choose **Pages**
+(<http://127.0.0.1:5000/admin/pages>). It lists every page of the site as
+a tree, with each page's path and model.
 
-![The admin's page tree: Welcome, About, Blog with the post Hello, world, and Projects with An example project](quickstart-admin-tree.png)
+![The admin's Pages screen, beside the tree: Welcome, About, Blog with the post Hello, world, and Projects with An example project](quickstart-admin-tree.png)
 
 ## 4. Edit a page
 
