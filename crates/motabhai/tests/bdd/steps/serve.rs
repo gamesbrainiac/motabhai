@@ -145,6 +145,29 @@ fn request(world: &mut SiteWorld, path: String) {
     world.response = Some(get(&address, &path));
 }
 
+/// Requests `path` until the response contains `text`, for what the server
+/// does in the background, such as a build or a deploy. The last response
+/// is kept for the steps after.
+#[then(expr = "requesting {string} soon gives {string}")]
+fn soon_gives(world: &mut SiteWorld, path: String, text: String) {
+    let address = server(world).address.clone();
+    let start = Instant::now();
+    loop {
+        let response = get(&address, &path);
+        let found = response.body.contains(&text);
+        if found || start.elapsed() >= PATIENCE {
+            assert!(
+                found,
+                "timed out waiting for {text:?} in {path}:\n{}",
+                response.body
+            );
+            world.response = Some(response);
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 /// Polls the page at `page` until the stylesheet it links to contains
 /// `text`: Tailwind in watch mode writes it a moment after a change.
 #[then(expr = "the stylesheet linked from {string} soon contains {string}")]
@@ -466,4 +489,50 @@ fn reload_arrives(world: &mut SiteWorld) {
 fn no_reload(world: &mut SiteWorld, seconds: u64) {
     std::thread::sleep(Duration::from_secs(seconds));
     assert_eq!(reloads(world), world.reloads_seen, "a reload event arrived");
+}
+
+// Build status events.
+
+/// Opens the admin's build status stream, and waits until it is connected.
+#[when("I listen for build status events")]
+fn listen_status(world: &mut SiteWorld) {
+    let address = server(world).address.clone();
+    let mut stream = TcpStream::connect(&address).expect("cannot connect to the server");
+    write!(
+        stream,
+        "GET /admin/events HTTP/1.1\r\nHost: {address}\r\nAccept: text/event-stream\r\n\r\n"
+    )
+    .unwrap();
+    let events = collect(stream);
+    wait_for("the status stream to open", || {
+        read(&events).contains("text/event-stream")
+    });
+    world.statuses = Some(events);
+    world.statuses_seen = 0;
+}
+
+fn statuses(world: &SiteWorld) -> String {
+    read(
+        world
+            .statuses
+            .as_ref()
+            .expect("no step listens for build status events"),
+    )
+}
+
+/// Waits for `text` in the events after those earlier steps matched.
+#[then(expr = "a build status event soon says {string}")]
+fn status_says(world: &mut SiteWorld, text: String) {
+    let seen = world.statuses_seen;
+    wait_for(&format!("a build status event saying {text:?}"), || {
+        statuses(world)[seen..].contains(&text)
+    });
+    let all = statuses(world);
+    world.statuses_seen = seen + all[seen..].find(&text).unwrap() + text.len();
+}
+
+#[then(expr = "the build status events say {string}")]
+fn statuses_say(world: &mut SiteWorld, text: String) {
+    let all = statuses(world);
+    assert!(all.contains(&text), "{text:?} not in:\n{all}");
 }

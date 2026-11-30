@@ -1,5 +1,6 @@
-// Single-key shortcuts: "/" focuses the sidebar's filter, "g" then "p"
-// goes to Pages, "n" to New and "?" lists them. None fires while a person
+// Single-key shortcuts: "/" focuses the sidebar's filter, "g" then "d"
+// goes to the dashboard and "g" then "p" to Pages, "n" to New and "?"
+// lists them. None fires while a person
 // types (in a field or the code editor), with a dialog open, or with Ctrl,
 // Cmd or Alt held; Ctrl+K and Ctrl+S are handled where they belong
 // (js/palette.js, js/shortcuts.js).
@@ -46,9 +47,10 @@ document.addEventListener("keydown", (event) => {
 
   if (pending) {
     forget();
-    if (event.key === "p") {
+    const to = { d: "/admin/", p: "/admin/pages" }[event.key];
+    if (to) {
       event.preventDefault();
-      location.assign("/admin/");
+      location.assign(to);
       return;
     }
   }

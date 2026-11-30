@@ -61,12 +61,14 @@ browser-based admin UI.
   site's own templates and assets replace the theme's file by file. New
   sites come with two, `plain` and `engineering-fantasy`, and the admin
   changes between the installed ones.
-- **Admin UI.** `motabhai serve` also serves `/admin/`: a tree of every
-  page, forms generated from the models (with a flow block editor), pages
-  to create, move, rename and delete pages and upload attachments, and a
-  live preview beside each form. Every served page gets an edit button.
-  Saving rewrites only what changed, so comments and formatting in the
-  front matter survive.
+- **Admin UI.** `motabhai serve` also serves `/admin/`: a dashboard with
+  the build status, a tree of every page, forms generated from the models
+  with a code editor (Markdown, HTML, TOML) and a live preview that follows
+  what you type, a flow block editor, a media library, a databag editor,
+  search and a command palette (Ctrl/Cmd+K), drag and drop to move pages,
+  and deploying to a configured target. Every served page gets an edit
+  button. Saving rewrites only what changed, so comments and formatting in
+  the front matter survive. See [the admin docs](docs/content/admin/index.md).
 - **Deploying.** `motabhai deploy` builds the site and publishes it to a
   target in `motabhai.toml`: the `gh-pages` branch for GitHub Pages (with
   a `.nojekyll` file, never force-pushed), a directory over rsync, or an
@@ -98,7 +100,7 @@ do not run on it unchanged.
 | URL formats and redirects | ✅ `_slug` and `slug_format` | ✅ `_slug`, `slug_format` and `_redirect_from` |
 | Image thumbnails and EXIF | ✅ | ✅ Fit, crop or stretch; EXIF orientation applied |
 | CSS pipeline | Through the webpack plugin | ✅ Lightning CSS built in, fingerprinted names, Tailwind optional |
-| Browser admin UI | ✅ | ✅ Forms from the models, flow block editor, live preview, edit button on every page |
+| Browser admin UI | ✅ | ✅ Dashboard, forms from the models, code editor, live preview, media library, databags, search, deploy from the browser |
 | Deploy command | ✅ rsync, FTP, GitHub Pages | ✅ GitHub Pages, rsync and S3-compatible storage |
 | Plugins | ✅ Python packages | Build hooks that run shell commands; no plugin API yet |
 
@@ -149,10 +151,11 @@ Every page the dev server serves has an Edit button in the corner.
 
 ![The starter site's first blog post, with the Edit button in the bottom right corner](docs/images/quickstart-site.png)
 
-**3. Open the admin at <http://127.0.0.1:5000/admin/>.** It lists every
-page of the site as a tree, with each page's path and model.
+**3. Open the admin at <http://127.0.0.1:5000/admin/>** and choose
+**Pages**. It lists every page of the site, with its path and model, beside
+the page tree.
 
-![The admin's page tree: Welcome, About, Blog with the post Hello, world, and Projects with An example project](docs/images/quickstart-admin-tree.png)
+![The admin's Pages screen, beside the tree: Welcome, About, Blog with the post Hello, world, and Projects with An example project](docs/images/quickstart-admin-tree.png)
 
 **4. Edit a page.** Click a page in the tree, or the Edit button on the
 page itself. The form comes from the page's model, and the preview beside

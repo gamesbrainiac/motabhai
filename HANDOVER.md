@@ -1,3 +1,43 @@
+# Handover: admin plan phase 9 done (docs, screenshots, exit check)
+
+Written 2026-11-30. All nine phases of `PLAN-admin.md` are done; its
+"Decisions (phase 9)" note is the record. Nothing is committed yet: phases 8
+and 9 are both in the tree on `admin-dashboard`.
+
+- Docs: the admin has its own page, `docs/content/admin/index.md`; the dev
+  server page keeps `motabhai serve`. Screenshots (quickstart, README, a new
+  dashboard picture) were retaken.
+- `features/browser/cycle.feature` runs the whole cycle in one scenario, and
+  adds the step `I choose the file "x" in "label"`.
+- Remaining: run `scripts/check`, commit, merge `admin-dashboard`.
+
+---
+
+# Handover: admin plan phase 8 done (dashboard, build status, deploy)
+
+Written 2026-11-30 at the end of phase 8 of `PLAN-admin.md` (its "Decisions"
+note is the detailed record). Phase 9 (docs, screenshots, the whole-cycle
+browser scenario) is the last; every other phase is done and merged.
+
+## What phase 8 changed
+
+`motabhai-server`: `deploy.rs` (deploys as child processes), `site.rs` (the
+status is a watch channel; `exclusive` holds the build lock),
+`admin/dashboard.rs`, `admin/changes.rs` (read-only git),
+`view/dashboard.rs`, templates `dashboard.html` and `deploy.html`, scripts
+`js/build-status.js`, `js/deploy.js`, `js/local-time.js`, and
+`css/65-dashboard.css`. Pages moved from `/admin/` to `/admin/pages`.
+
+- Phase 7 was committed on `admin-databags` and merged; phase 8 is on
+  `admin-dashboard`.
+- The quickstart text and README now send readers to Pages, but the
+  screenshots are the old ones: phase 9 retakes them.
+- On the host, running every `@browser` scenario at once (without
+  `MOTABHAI_BROWSER_SERIAL=1`) times out on some toasts; one at a time, as
+  CI runs them, they pass.
+
+---
+
 # Handover: admin plan phase 7 done (databag editor)
 
 Written 2026-11-30 at the end of phase 7 of `PLAN-admin.md` (its "Decisions"

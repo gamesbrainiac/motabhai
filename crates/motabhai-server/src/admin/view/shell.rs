@@ -28,6 +28,7 @@ const MATCHES: usize = 200;
 /// The screen of the navigation a page belongs to, marked as current.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Section {
+    Dashboard,
     Pages,
     New,
     Themes,
@@ -40,6 +41,7 @@ pub(crate) enum Section {
 impl Section {
     fn name(self) -> &'static str {
         match self {
+            Self::Dashboard => "dashboard",
             Self::Pages => "pages",
             Self::New => "new",
             Self::Themes => "themes",
@@ -73,6 +75,7 @@ pub(crate) fn shell(
         view_url => site.base_path(),
         section => section.name(),
         tree => tree,
+        build => Context::from(Serde(super::build_status(&site.status()))),
     }
 }
 

@@ -16,7 +16,7 @@ use tokio_stream::StreamExt;
 use tokio_stream::wrappers::BroadcastStream;
 
 use crate::EVENTS_PATH;
-use crate::site::{Site, Status};
+use crate::site::{Outcome, Site};
 
 pub(crate) fn router(site: Arc<Site>) -> Router {
     let mut router = Router::new().route(EVENTS_PATH, get(events));
@@ -141,7 +141,7 @@ fn inject(site: &Site, html: &str, url: Option<&str>) -> String {
     if let Some(url) = url.filter(|_| site.admin()) {
         snippet.push_str(&edit_button(url));
     }
-    if let Status::Failed(report) = site.status() {
+    if let Outcome::Failed(report) = site.status().outcome {
         snippet.push_str(&overlay(&report));
     }
     let at = html

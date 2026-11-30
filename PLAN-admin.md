@@ -3,7 +3,7 @@
 Written 2026-11-29. This plans the next version of the admin UI and the
 editing experience. `PLAN.md` is the plan of the project as a whole, and its
 phase 6 built the admin this one replaces. Read `HANDOVER.md`,
-`features/README.md` and `docs/content/dev-server/index.md` before starting
+`features/README.md` and `docs/content/admin/index.md` before starting
 any phase.
 
 Each phase below is written to be carried out by one agent that has read
@@ -768,20 +768,20 @@ the error being marked in the editor.
 
 Goal: the admin shows what the terminal shows, and can publish the site.
 
-- [ ] **Build status everywhere.** The `Site` keeps the last build's
+- [x] **Build status everywhere.** The `Site` keeps the last build's
   outcome: when, how long, rebuilt/unchanged/removed counts, or the error
   report. `GET /admin/events` streams status changes; an indicator in the
   top bar shows building, built or failed, and opens the report.
-- [ ] **Dashboard at `/admin/`**; the Pages screen moves to
+- [x] **Dashboard at `/admin/`**; the Pages screen moves to
   `/admin/pages`. It shows the build status and any error, counts (pages,
   hidden pages, translations missing per language), recently changed
   pages (by file time), hidden pages, and the two panels below.
-- [ ] **Changes panel (git, read-only).** In a repository with git
+- [x] **Changes panel (git, read-only).** In a repository with git
   installed: the branch, the last commit, and the content, model,
   template and config files with uncommitted changes, each linked to its
   form where it has one. Otherwise the panel is absent, with no error.
   The admin never runs a git command that writes.
-- [ ] **Deploy panel.** One row per `[deploy.*]` target: name, type,
+- [x] **Deploy panel.** One row per `[deploy.*]` target: name, type,
   destination, and a Deploy button. The button opens a dialog naming the
   target and destination; confirming posts `POST /admin/deploy?target=`.
   The server runs `motabhai deploy <name>` (its own executable, in the
@@ -790,7 +790,7 @@ Goal: the admin shows what the terminal shows, and can publish the site.
   One deploy at a time; dev-server rebuilds wait for it, and the site is
   marked dirty afterwards. With no targets, the panel explains how to add
   one and links to the docs.
-- [ ] **Do not read secrets into the page**: show a target's destination,
+- [x] **Do not read secrets into the page**: show a target's destination,
   never credentials or environment values. A missing credential is
   reported by the deploy's own error.
 
@@ -802,15 +802,84 @@ stand-in): success, a failing target, an unknown target, a second deploy
 while one runs, a cross-site POST. One `@browser` scenario for confirm,
 stream, done.
 
+### Decisions (phase 8, 2026-11-30)
+
+- **Status:** `Site`'s status is a `tokio::sync::watch` channel of
+  `Status { outcome: Outcome, building, finished, millis }`, `Outcome` being
+  `Pending`, `Built { rebuilt, unchanged, removed }` or `Failed(report)`.
+  `GET /admin/events` sends a `status` event (JSON from
+  `view::build_status`: `state` = pending/building/built/failed, `label`,
+  `summary`, `finished` in RFC 3339 UTC, `report`) on connect and on every
+  change. The indicator (`[data-build-status]` in `layout.html`) and the
+  dashboard's build card follow it (`js/build-status.js`); times are shown
+  in local time by `js/local-time.js` (`time[data-local-time]`). The
+  dashboard does not wait for a build, so HTTP scenarios poll with
+  `requesting "<path>" soon gives "<text>"`.
+- **Routes:** `/admin/` is the dashboard (`admin/dashboard.rs`,
+  `view/dashboard.rs`, `dashboard.html`), Pages is `/admin/pages`,
+  `Section::Dashboard` is new. `jump` to a URL that is no page still goes
+  to `/admin/`, now the dashboard. The palette has Dashboard, Pages
+  (`/admin/pages`) and Deploy (`/admin/#deploy`); `g d` goes to the
+  dashboard.
+- **Changes panel:** `admin/changes.rs` runs `git --no-optional-locks`
+  (and `GIT_OPTIONAL_LOCKS=0`) `rev-parse --show-prefix`, `symbolic-ref`,
+  `log -1` and `status --porcelain=v1 -z --untracked-files=all -- .`;
+  any failure (no git, not a repository) means no panel. Listed: `content/`,
+  `models/`, `templates/`, `databags/` and `motabhai.toml`, paths relative
+  to the project root (the site may be a subdirectory of the repository).
+  Links come from the loaded records' files and attachments, and from
+  databags that still exist.
+- **Deploys:** `crate::deploy` (`Deploys` in the `Site`). `POST
+  /admin/deploy?target=` validates the name against the config (404),
+  refuses while one runs (409, `message.html`), else answers 303 to
+  `/admin/deploy`. A thread runs `current_exe() deploy <name> --output
+  <served dir>` in the project root with `NO_COLOR=1`, inside
+  `Site::exclusive` (the build lock), then marks the site dirty and
+  rebuilds. Output lines (stdout and stderr, `\r` made `\n`) go into a
+  watch channel; `GET /admin/deploy/events?from=<bytes>` sends `progress`
+  events (JSON `state`, `title`, `output` since the last one), and
+  `js/deploy.js` appends them and closes the stream when it ends. Only the
+  last deploy is kept, in memory.
+- **Secrets:** the destination shown is built from the config only, with
+  any `user:password@` dropped from a URL (`without_credentials`); the
+  child inherits the environment, and nothing reads it.
+- **Changed scenarios:** in `admin.feature` the scenarios about the Pages
+  table request `/admin/pages` (the tree's labels, the table, drag data,
+  the whole cycle's last check) and the palette's `pages` row expects
+  `href="/admin/pages"`; `browser/pages.feature` opens `/admin/pages`. `the
+  browser is soon at` now sets the "has not reloaded" mark on arrival.
+- **Scenarios:** `features/dashboard.feature` (24 HTTP) and
+  `features/browser/dashboard.feature` (3), plus `g then d` in
+  `browser/palette.feature`. A deploy is held open with a `before_build`
+  hook that waits for a file `go`. Not covered: a dev-server rebuild
+  waiting for a deploy (it holds the same lock as builds), a repository
+  without commits, and the site in a subdirectory of a repository.
+- **New dependencies:** none (`jiff` through `motabhai_core::jiff`).
+
 ## Phase 9: docs, screenshots and exit check
 
-- [ ] Rewrite the admin documentation around the new screens, split from
+- [x] Rewrite the admin documentation around the new screens, split from
   the dev server page: the shell and navigation, editing and preview,
   media, databags, the dashboard and deploying, shortcuts. Retake every
   screenshot, including the quickstart's.
-- [ ] A final `@browser` scenario for the whole cycle: create a page from
+- [x] A final `@browser` scenario for the whole cycle: create a page from
   the palette, write its body in the editor, watch the preview follow,
   upload an image, save, move it by dragging, deploy to a local target,
   delete it.
-- [ ] Update `PLAN.md`, `HANDOVER.md`, `README.md` and the changelog, and
+- [x] Update `PLAN.md`, `HANDOVER.md`, `README.md` and the changelog, and
   review the binary's size (the vendored editor is the main addition).
+
+### Decisions (phase 9, 2026-11-30)
+
+- The admin text moved from `docs/content/dev-server/` to
+  `docs/content/admin/` (one page with a heading per area, rather than six
+  pages, so the search and the "Limits" stay in one place); links to
+  `/dev-server` that meant the admin now point at `/admin`.
+- Screenshots were taken with Chrome's `--headless=new --screenshot` against
+  a fresh `motabhai new` site, in the system's dark theme: Pages, the edit
+  form, the post, and a new dashboard picture. `--virtual-time-budget`
+  hangs on the dev server's event stream; do not use it.
+- The cycle scenario needed one new step, `I choose the file {string} in
+  {string}`, which sets a file input from a file of the site. Uploading
+  reloads the form, so the scenario uploads before typing the body.
+

@@ -233,6 +233,13 @@ Feature: The command palette and keyboard shortcuts in a browser
       And I open "/admin/themes" in the browser
       And I press "g"
       And I press "p"
+      Then the browser is soon at "/admin/pages"
+
+    Scenario: g then d goes to the dashboard
+      When the server is started in the site
+      And I open "/admin/themes" in the browser
+      And I press "g"
+      And I press "d"
       Then the browser is soon at "/admin/"
 
     Scenario: n goes to New

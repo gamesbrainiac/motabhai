@@ -28,5 +28,8 @@ import "./js/dragdrop.js";
 import "./js/rename.js";
 import "./js/bulk.js";
 import "./js/media.js";
+import "./js/local-time.js";
+import "./js/build-status.js";
+import "./js/deploy.js";
 
 start();

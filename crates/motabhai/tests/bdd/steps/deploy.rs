@@ -81,6 +81,16 @@ fn dir_repository(world: &mut SiteWorld, dir: String, remote: String, url: Strin
     make_repository(world, &dir, &remote, &url);
 }
 
+/// Makes the site a repository on the branch `main` with every file in
+/// one commit.
+#[given(expr = "the site is a git repository with everything committed as {string}")]
+fn site_committed(world: &mut SiteWorld, message: String) {
+    let root = world.root();
+    git(world, &root, &["init", "--quiet", "--initial-branch=main"]);
+    git(world, &root, &["add", "--all"]);
+    git(world, &root, &["commit", "--quiet", "-m", &message]);
+}
+
 #[when(expr = "someone else pushes the file {string} to the branch {string} of {string}")]
 fn push_elsewhere(world: &mut SiteWorld, file: String, branch: String, repository: String) {
     let clone = tempfile::tempdir().unwrap();
@@ -136,6 +146,12 @@ fn no_branch(world: &mut SiteWorld, branch: String, repository: String) {
 
 #[given("rsync is not on the PATH")]
 fn no_rsync(world: &mut SiteWorld) {
+    world.tools().bare_path = true;
+}
+
+/// Leaves the server only the scenario's own tools, without git.
+#[given("git is not on the PATH")]
+fn no_git(world: &mut SiteWorld) {
     world.tools().bare_path = true;
 }
 

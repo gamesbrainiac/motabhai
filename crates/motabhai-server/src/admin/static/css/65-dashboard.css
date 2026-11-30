@@ -1,0 +1,97 @@
+/* The build status indicator in the top bar, the dashboard's cards and
+   the deploy page. A state's colour is on the dot; the words say it too. */
+
+.build-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 1.875rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 550;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.build-status:hover { border-color: var(--line-strong); }
+.build-status[data-state="failed"] { border-color: var(--problem-line); background: var(--problem-bg); }
+
+.build-dot {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+[data-state="built"] .build-dot, [data-build-state="built"] .build-dot { background: var(--success); }
+[data-state="failed"] .build-dot, [data-build-state="failed"] .build-dot { background: var(--danger); }
+[data-state="building"] .build-dot, [data-build-state="building"] .build-dot {
+  background: var(--accent);
+  animation: build-pulse 1s ease-in-out infinite alternate;
+}
+@keyframes build-pulse { from { opacity: 1; } to { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) {
+  [data-state="building"] .build-dot, [data-build-state="building"] .build-dot { animation: none; }
+}
+
+.dashboard {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+.dashboard > .card { margin: 0; }
+.dashboard h2 { margin: 0 0 var(--space-3); font-size: var(--text-lg); }
+.dashboard .meta { margin: var(--space-1) 0; font-size: var(--text-sm); }
+/* The build and the deploy panels can hold long text: full width. */
+.dashboard .build-card, .dashboard .deploy-card { grid-column: 1 / -1; }
+.build-line { display: flex; align-items: center; gap: var(--space-2); margin: 0; }
+.build-card .report { margin: var(--space-3) 0 0; max-height: 28rem; }
+
+.stats { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: 0 0 var(--space-2); }
+.stat {
+  min-width: 7rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--sunken);
+}
+.stat dt { color: var(--muted); font-size: var(--text-xs); }
+.stat dd { margin: 0; font-size: var(--text-xl); font-weight: 650; font-variant-numeric: tabular-nums; }
+
+.link-list { margin: 0; padding: 0; list-style: none; }
+.link-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--line);
+}
+.link-list li:last-child { border-bottom: 0; }
+.link-list time { margin-left: auto; }
+.changes .tag { min-width: 5.5em; text-align: center; }
+.changes code, .changes a { overflow-wrap: anywhere; }
+
+.targets { width: 100%; border-collapse: collapse; }
+.targets th, .targets td { padding: var(--space-2) var(--space-3); text-align: left; vertical-align: middle; border-bottom: 1px solid var(--line); }
+.targets td code { overflow-wrap: anywhere; }
+.targets .row-actions { width: 1%; text-align: right; white-space: nowrap; }
+.targets .row-actions form { margin: 0; }
+.targets button { display: inline-flex; align-items: center; gap: var(--space-1); }
+@media (max-width: 600px) {
+  .targets thead { display: none; }
+  .targets tr { display: grid; grid-template-columns: 1fr auto; padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
+  .targets th, .targets td { padding: var(--space-1) 0; border: 0; }
+  .targets td:nth-child(2) { display: none; }
+  .targets td:nth-child(3) { grid-column: 1 / -1; grid-row: 2; }
+  .targets .row-actions { grid-column: 2; grid-row: 1; }
+}
+
+.deploy-log { min-height: 8rem; max-height: calc(100vh - 16rem); margin: 0 0 var(--space-4); font-family: var(--mono); font-size: var(--text-sm); }
+[data-deploy-state="failed"] .deploy-log { border-color: var(--problem-line); }
+[data-deploy-state="succeeded"] [data-deploy-title] { color: var(--success); }
+[data-deploy-state="failed"] [data-deploy-title] { color: var(--danger); }

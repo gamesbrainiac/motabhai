@@ -367,6 +367,21 @@ fn type_focused(world: &mut SiteWorld, text: String) {
         .unwrap_or_else(|e| panic!("could not type {text:?}: {e:#}"));
 }
 
+/// Chooses a file of the site, named relative to its root, in the file
+/// input labelled `name`, as the file picker would.
+#[when(expr = "I choose the file {string} in {string}")]
+fn choose_file(world: &mut SiteWorld, file: String, name: String) {
+    let path = world.root().join(&file);
+    assert!(path.is_file(), "no file {file:?} in the site");
+    let path = path.to_string_lossy().into_owned();
+    let selector = format!("input[type=file][aria-label={}]", js(&name));
+    let tab = &browser(world).tab;
+    tab.wait_for_element(&selector)
+        .unwrap_or_else(|e| panic!("no file input labelled {name:?}: {e:#}"))
+        .set_input_files(&[path.as_str()])
+        .unwrap_or_else(|e| panic!("could not choose {file:?}: {e:#}"));
+}
+
 /// Focuses the control and selects everything in it.
 #[when(expr = "I select all the text of {string}")]
 fn select_all(world: &mut SiteWorld, name: String) {
@@ -639,6 +654,8 @@ fn soon_at(world: &mut SiteWorld, path: String) {
     loop {
         if let Some(serde_json::Value::String(at)) = browser.try_eval(LOCATION) {
             if at == path && browser.try_eval("document.readyState") == Some("complete".into()) {
+                // "has not reloaded" from here on means since arriving.
+                browser.eval("window.__scenarioMark = true");
                 return;
             }
             last = at;

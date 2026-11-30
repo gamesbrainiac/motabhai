@@ -105,7 +105,9 @@ fn actions(site: &Site, db: &Database) -> Vec<Item> {
             );
         }
     }
-    list.push(Item::link("Pages", ADMIN_PATH.to_owned()));
+    list.push(Item::link("Dashboard", ADMIN_PATH.to_owned()));
+    list.push(Item::link("Pages", format!("{ADMIN_PATH}pages")));
+    list.push(Item::link("Deploy", format!("{ADMIN_PATH}#deploy")));
     list.push(Item::link("Media", format!("{ADMIN_PATH}media")));
     list.push(Item::link("Databags", format!("{ADMIN_PATH}databags")));
     list.push(Item::link("Themes", format!("{ADMIN_PATH}themes")));

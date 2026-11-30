@@ -1,0 +1,101 @@
+{% extends "layout.html" %}
+{% from "icons.html" import icon %}
+{% block title %}Dashboard{% endblock %}
+{% block crumbs %}<nav class="crumbs" aria-label="Breadcrumbs"><span aria-current="page">Dashboard</span></nav>{% endblock %}
+{% block actions %}<a class="button primary" href="/admin/new">New page</a>{% endblock %}
+{% block main %}
+<div class="page-head">
+  <h1>Dashboard</h1>
+</div>
+<div class="dashboard">
+  <section class="card build-card" id="build" aria-labelledby="build-title" data-build-card data-build-state="{{ shell.build.state }}">
+    <h2 id="build-title">Build</h2>
+    <p class="build-line"><span class="build-dot" aria-hidden="true"></span><strong data-build-label>{{ shell.build.label }}</strong></p>
+    <p class="meta" data-build-summary>{{ shell.build.summary }}</p>
+    <p class="meta"{% if not shell.build.finished %} hidden{% endif %} data-build-finished-line>Finished at <time datetime="{{ shell.build.finished or '' }}" data-local-time data-build-finished>{{ shell.build.finished or "" }}</time>.</p>
+    <pre class="report danger-card" data-build-report{% if not shell.build.report %} hidden{% endif %}>{{ shell.build.report or "" }}</pre>
+  </section>
+
+  <section class="card stats-card" aria-labelledby="stats-title">
+    <h2 id="stats-title">Site</h2>
+    <dl class="stats">
+      {%- for s in stats %}
+      <div class="stat"><dt>{{ s.label }}</dt><dd data-stat="{{ s.key }}">{{ s.count }}</dd></div>
+      {%- endfor %}
+    </dl>
+    <p class="meta"><a href="/admin/pages">All pages</a></p>
+  </section>
+
+  <section class="card" aria-labelledby="recent-title">
+    <h2 id="recent-title">Recently changed</h2>
+    {%- if recent %}
+    <ul class="link-list">
+      {%- for p in recent %}
+      <li><a href="{{ p.url }}" data-recent>{{ p.label }}</a>{% if p.language %} <span class="tag">{{ p.language }}</span>{% endif %}{% if p.changed %} <time class="meta" datetime="{{ p.changed }}" data-local-time>{{ p.changed }}</time>{% endif %}</li>
+      {%- endfor %}
+    </ul>
+    {%- else %}
+    <p class="help">No pages yet.</p>
+    {%- endif %}
+  </section>
+
+  <section class="card" aria-labelledby="hidden-title">
+    <h2 id="hidden-title">Hidden pages</h2>
+    {%- if hidden %}
+    <ul class="link-list">
+      {%- for p in hidden %}
+      <li><a href="{{ p.url }}" data-hidden-page>{{ p.label }}</a></li>
+      {%- endfor %}
+    </ul>
+    {%- if hidden_more %}<p class="help">and {{ hidden_more }} more.</p>{% endif %}
+    {%- else %}
+    <p class="help">Every page is public.</p>
+    {%- endif %}
+  </section>
+
+  {%- if changes %}
+  <section class="card" aria-labelledby="changes-title" data-changes>
+    <h2 id="changes-title">Changes</h2>
+    <p class="meta">On the branch <code>{{ changes.branch }}</code>{% if changes.commit %}; the last commit is <code>{{ changes.commit.hash }}</code> {{ changes.commit.subject }} ({{ changes.commit.when }}){% else %}, with no commits yet{% endif %}.</p>
+    {%- if changes.files %}
+    <ul class="link-list changes">
+      {%- for f in changes.files %}
+      <li><span class="tag change-{{ f.change }}">{{ f.change }}</span> {% if f.url %}<a href="{{ f.url }}">{{ f.path }}</a>{% else %}<code>{{ f.path }}</code>{% endif %}</li>
+      {%- endfor %}
+    </ul>
+    {%- else %}
+    <p class="help">No uncommitted changes to the site.</p>
+    {%- endif %}
+    <p class="help">Content, models, templates, databags and <code>motabhai.toml</code>, as git sees them. Commit with git itself; the admin only reads.</p>
+  </section>
+  {%- endif %}
+
+  <section class="card deploy-card" id="deploy" aria-labelledby="deploy-title">
+    <h2 id="deploy-title">Deploy</h2>
+    {%- if targets %}
+    <table class="targets">
+      <thead><tr><th scope="col">Target</th><th scope="col">Type</th><th scope="col">Destination</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+      <tbody>
+        {%- for t in targets %}
+        <tr data-deploy-target="{{ t.name }}">
+          <th scope="row">{{ t.name }}</th>
+          <td>{{ t.kind }}</td>
+          <td><code>{{ t.destination }}</code></td>
+          <td class="row-actions">
+            <form method="post" action="{{ t.action }}">
+              <button type="button" class="small" aria-label="Deploy to {{ t.name }}" data-confirm="{{ t.confirm }}" data-confirm-button="Deploy">{{ icon("deploy") }}<span>Deploy</span></button>
+            </form>
+          </td>
+        </tr>
+        {%- endfor %}
+      </tbody>
+    </table>
+    {%- if last_deploy %}<p class="meta">The last deploy, to {{ last_deploy.target }}, {% if last_deploy.state == "running" %}is running{% elif last_deploy.state == "succeeded" %}succeeded{% else %}failed{% endif %}: <a href="/admin/deploy">see its output</a>.</p>{% endif %}
+    <p class="help">A deploy runs <code>motabhai deploy</code>: the hooks, a full build into the served directory, then the upload. Pages wait while it runs.</p>
+    {%- else %}
+    <p>This site has no deploy targets. Add a <code>[deploy.&lt;name&gt;]</code> table to <code>motabhai.toml</code>, for GitHub Pages, rsync or S3, and it appears here.</p>
+    <p><a href="http://nafiulis.me/motabhai/deploy/">How to set up a deploy target</a></p>
+    {%- endif %}
+  </section>
+</div>
+{% endblock %}

@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+- The admin documentation moves to its own page, [The admin UI](docs/content/admin/index.md),
+  rewritten around the new screens (shell, dashboard and deploying, editing
+  and preview, media, databags, shortcuts); the dev server page keeps
+  `motabhai serve`. The quickstart's screenshots are retaken. A browser
+  scenario (`features/browser/cycle.feature`) walks the whole cycle: a page
+  made from the palette, written with the preview following, an image
+  uploaded, saved, moved by dragging, deployed to a local target and deleted.
+- The admin has a dashboard at `/admin/`, and the Pages screen moves to
+  `/admin/pages`. The dashboard shows how the last build went (when, how
+  long, rebuilt/unchanged/removed counts, or the error report), counts of
+  pages, hidden pages and missing translations per language, the pages
+  changed most recently and the hidden ones. A build status indicator in
+  the top bar of every admin page follows builds live through the new
+  `GET /admin/events` stream (server-sent `status` events, JSON). `g d`
+  goes to the dashboard.
+- In a git repository, the dashboard's Changes panel shows the branch, the
+  last commit and the content, model, template, databag and config files
+  with uncommitted changes, linked to their forms. Git is only read (with
+  optional locks off); without git, or outside a repository, the panel is
+  absent.
+- The dashboard's Deploy panel lists the `[deploy.*]` targets with their
+  type and destination (credentials in a URL left out), and deploys one
+  after a confirmation: `POST /admin/deploy?target=` runs `motabhai deploy
+  <name>` in the project, and `/admin/deploy` streams its output until it
+  succeeds or fails (`GET /admin/deploy/events`). One deploy runs at a time
+  (a second is refused with 409), dev-server rebuilds wait for it, and the
+  site is rebuilt afterwards.
 - The admin has a databag editor at `/admin/databags`: every file of
   `databags/` with its top-level keys, a TOML code editor that writes what
   was typed (line endings normalised, final newline), refuses text that is

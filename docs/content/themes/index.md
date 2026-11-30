@@ -130,7 +130,7 @@ names too, and the input stylesheet may be the theme's.
 ## Changing the theme
 
 Edit `theme` in `motabhai.toml`, or open **Themes** in the
-[admin](/dev-server): it lists the installed themes, marks the one in use,
+[admin](/admin): it lists the installed themes, marks the one in use,
 and changes to the one you choose. It rewrites only that setting, leaving
 the file's comments and formatting alone, and the site is rebuilt with
 the new theme. A site with no `theme` can be given one there.
