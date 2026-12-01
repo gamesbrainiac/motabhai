@@ -6,7 +6,7 @@
   <title>Flow blocks · motabhai docs</title>
   <meta name="description" content="A flow field holds an ordered list of typed blocks, each with its own block model and template, for pages built from sections rather than one body.">
   <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/motabhai/css/main.2bc88400.css">
+  <link rel="stylesheet" href="/motabhai/css/main.37865f02.css">
 </head>
 <body>
   <a class="skip" href="#content">Skip to the content</a>
@@ -32,8 +32,9 @@
 Each kind of block has a <strong>block model</strong> in <code>flowblocks/</code>, declaring its
 fields, and a template that renders one block.</p>
 <h2>Block models</h2>
-<p>A block model is <code>flowblocks/&lt;id&gt;.toml</code>. It has an optional <code>[block]</code>
-table and <code>[fields.*]</code> tables exactly like a page model's:</p>
+<p>A block model is <code>flowblocks/&lt;id&gt;.toml</code>. Its ID follows the rules for
+model IDs (<code>motabhai::flowblock::invalid_id</code>). It has an optional <code>[block]</code>
+table and <code>[fields.*]</code> tables like a page model's:</p>
 <pre><code class="language-toml"># flowblocks/text.toml
 [block]
 label = "Text"                 # defaults to the humanised ID
@@ -62,15 +63,16 @@ type = "string"
 </code></pre>
 <table><thead><tr><th>Key of <code>[block]</code></th><th>Default</th><th>Meaning</th></tr></thead><tbody>
 <tr><td><code>label</code></td><td>the humanised ID</td><td>The name shown in the admin's block editor.</td></tr>
-<tr><td><code>template</code></td><td><code>blocks/&lt;id&gt;.html</code></td><td>The template one block renders with.</td></tr>
+<tr><td><code>template</code></td><td><code>blocks/&lt;id&gt;.html</code></td><td>The template one block renders with. It must not be empty (<code>motabhai::model::empty_template</code>).</td></tr>
 </tbody></table>
 <p>A block has no body field (<code>motabhai::flowblock::body_field</code>) and no flow
 fields of its own, since blocks do not nest
-(<code>motabhai::flowblock::nested_flow</code>).</p>
+(<code>motabhai::flowblock::nested_flow</code>). The names reserved in page models,
+such as <code>children</code>, are free for a block's fields.</p>
 <h2>The flow field</h2>
 <p>A page model declares a field of type <code>flow</code>. <code>blocks</code> limits which block
 models it takes; without it, every block model is allowed. A flow field has
-no default.</p>
+no default (<code>motabhai::model::invalid_default</code>).</p>
 <pre><code class="language-toml"># models/page.toml
 [fields.title]
 type = "string"
@@ -113,9 +115,14 @@ style = "note"
 <li>a <code>_block</code> that is not a block model: <code>motabhai::content::unknown_block</code>;</li>
 <li>a block model the field does not allow:
 <code>motabhai::content::block_not_allowed</code>;</li>
+<li>a key starting with <code>_</code> other than <code>_block</code>:
+<code>motabhai::content::unknown_system_field</code>;</li>
+<li>a field that is not an array, a block that is not a table, or a <code>_block</code>
+that is not a string: <code>motabhai::field::wrong_type</code>;</li>
 <li>missing required fields, unknown fields and invalid values, with the same
 codes as for pages.</li>
 </ul>
+<p>A block gets the defaults of its block model for the fields it leaves out.</p>
 <p>In the admin UI, a flow field is edited with a block editor that adds,
 removes and reorders blocks.</p>
 <h2>Templates</h2>
@@ -125,7 +132,8 @@ one after another:</p>
 {{ this.content }}
 </code></pre>
 <p>In a block template, <code>this</code> is the block, with <code>_block</code> and its fields,
-and <code>record</code> is the page the block belongs to:</p>
+and <code>record</code> is the page the block belongs to. A field the block leaves
+out, with no default, is <code>none</code>:</p>
 <pre><code class="language-jinja">{# templates/blocks/text.html #}
 &lt;div class="{{ this.style }}"&gt;{{ this.text }}&lt;/div&gt;
 </code></pre>
@@ -144,7 +152,10 @@ prints as that block rendered, and its fields can be read too:</p>
 {% endfor %}
 </code></pre>
 <p><code>this.content.blocks</code> is the same list, <code>this.content|length</code> counts the
-blocks, and a field with no blocks is false.</p>
+blocks, and a field with no blocks is false. On a page that leaves the
+field out altogether it is <code>none</code>, which also prints as nothing and is
+false, but has no <code>blocks</code> or length; test it with
+<code>{% if this.content %}</code> first.</p>
 <p>A block template's errors point into that template. A page depends on the
 templates of the blocks it shows, so editing one rebuilds just those pages;
 editing a block model rebuilds the whole site.</p>
@@ -152,6 +163,9 @@ editing a block model rebuilds the whole site.</p>
 <ul>
 <li>Blocks cannot nest, and a block has no attachments of its own; an image
 block names one of its page's attachments, as above.</li>
+<li>A block template can print a flow field of <code>record</code>, but not without
+end: block templates nested more than 8 deep are
+<code>motabhai::template::block</code>.</li>
 <li>In a translation, a flow field is all or nothing: if <code>index.de.md</code> sets
 it, its blocks replace the primary language's blocks.</li>
 <li>Atom feeds cannot use a flow field as entry content.</li>
@@ -160,7 +174,7 @@ it, its blocks replace the primary language's blocks.</li>
 </article>
 
       <nav class="pager" aria-label="Previous and next page">
-        <a class="prev" href="/motabhai/templates/"><small>Previous</small>Templates</a>
+        <a class="prev" href="/motabhai/themes/"><small>Previous</small>Themes</a>
         <a class="next" href="/motabhai/translations/"><small>Next</small>Translations</a>
       </nav>
 
@@ -185,11 +199,13 @@ it, its blocks replace the primary language's blocks.</li>
         <li><a href="/motabhai/models/">Models and fields</a></li>
         <li><a href="/motabhai/content/">Content files</a></li>
         <li><a href="/motabhai/templates/">Templates</a></li>
+        <li><a href="/motabhai/themes/">Themes</a></li>
         <li><a href="/motabhai/flow-blocks/" aria-current="page">Flow blocks</a></li>
         <li><a href="/motabhai/translations/">Translations</a></li>
         <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
         <li><a href="/motabhai/assets/">Assets and images</a></li>
-        <li><a href="/motabhai/dev-server/">Dev server and admin</a></li>
+        <li><a href="/motabhai/dev-server/">Dev server</a></li>
+        <li><a href="/motabhai/admin/">Admin UI</a></li>
       </ul>
       <h2>Publishing</h2>
       <ul>

@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The admin UI · motabhai docs</title>
+  <meta name="description" content="The browser admin that motabhai serve provides: a dashboard, a page tree, forms, a document-like editor that shows Markdown formatted as you type with a slash menu, drafts, a live preview, a media library, databags, search, shortcuts and deploying.">
+  <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/motabhai/css/main.37865f02.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to the content</a>
+  <header class="site-header">
+    <a class="brand" href="/motabhai/">
+      <img src="/motabhai/images/mascot.svg" alt="" width="36" height="36">
+      <span>motabhai</span>
+    </a>
+    <nav class="top-links" aria-label="Project">
+      <a href="#pages" class="menu-link">Contents</a>
+      <a href="https://github.com/gamesbrainiac/motabhai">GitHub</a>
+      <a href="https://github.com/gamesbrainiac/motabhai/releases">Releases</a>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <main id="content" class="content">
+      
+<article class="prose">
+  <h1>The admin UI</h1>
+  <p class="lead">The browser admin that motabhai serve provides: a dashboard, a page tree, forms, a document-like editor that shows Markdown formatted as you type with a slash menu, drafts, a live preview, a media library, databags, search, shortcuts and deploying.</p>
+  <p><code>motabhai serve</code> also serves an admin UI at <code>/admin/</code>,
+<a href="http://127.0.0.1:5000/admin/">http://127.0.0.1:5000/admin/</a> by default. It is part of the binary, has
+no accounts, and is meant for one person editing their own site on their
+own machine. A build does not include it. It needs JavaScript, which
+every browser has on by default.</p>
+<p><img src="/motabhai/admin/admin-dashboard.png" alt="The dashboard: the last build, the size of the site, the pages changed most recently and the deploy targets" /></p>
+<h2>Getting around</h2>
+<ul>
+<li><strong>The shell.</strong> Every admin page has a sidebar and a top bar. The
+sidebar holds the site's name, the navigation (<strong>Dashboard</strong>, <strong>Pages</strong>,
+<strong>New</strong>, <strong>Themes</strong>, <strong>Media</strong>, <strong>Databags</strong>) and the page tree. The top
+bar shows where you are, the build status, the actions of the page you
+are on, <strong>View site</strong>, and the theme toggle.</li>
+<li><strong>The build status</strong> in the top bar says whether the dev server is
+building, has built, or failed to build, and changes as builds happen,
+without reloading the page. It leads to the dashboard, which shows the
+error report of a failed build: the same report the terminal prints.</li>
+<li><strong>The page tree</strong> in the sidebar shows the top-level pages and the
+branches leading to the page you are editing, which is highlighted.
+The arrow beside a page opens or closes the pages under it; they are
+fetched as the branch opens, a hundred at a time with a "Show more"
+button after them, so a large blog does not slow every page down. The
+admin remembers which branches you opened or closed, per site, in your
+browser. Hidden pages are marked, a site with
+<a href="/motabhai/translations/">translations</a> has a link per language on each row
+(struck through where the page is not translated yet), and the "+" on a
+row adds a page under it.</li>
+<li><strong>Filter pages</strong>, above the tree, narrows it as you type to the pages
+whose title (in any language), ID or path contains what you typed,
+shown inside their parents. Enter opens the first match and Escape
+clears the filter.</li>
+<li><strong>Search and the command palette.</strong> Ctrl+K (Cmd+K on a Mac), or the
+<strong>Search</strong> button in the top bar, opens a box that finds pages and
+actions as you type. Pages are found by title (in any language, a
+translation opening in its language), ID or path, with exact matches
+first and hidden pages marked; actions are the screens, <strong>New page</strong>,
+a <strong>New <model></strong> for each page whose model names its children's model,
+<strong>Deploy</strong>, <strong>View site</strong>, <strong>Switch theme</strong> and <strong>Keyboard shortcuts</strong>. The arrows
+move, Enter goes and Escape closes. With nothing typed it lists the
+pages you edited last, kept in your browser, and on an edit page the
+page's own actions: View page, Add child, Move or rename and Delete.</li>
+<li><strong>Keyboard shortcuts</strong>, when you are not typing in a field or the code
+editor: <code>/</code> moves to the sidebar's filter, <code>g</code> then <code>d</code> goes to the
+dashboard, <code>g</code> then <code>p</code> to Pages, <code>n</code> to New and <code>?</code> lists them all.</li>
+<li><strong>Pages</strong> at <code>/admin/pages</code> is a table of every page with its path, model, whether it is
+hidden and its languages, as on the <a href="/motabhai/quickstart/">quickstart</a> page.</li>
+<li><strong>The theme toggle</strong> in the top bar shows the admin light, dark, or
+following your system. The choice is kept in your browser.</li>
+<li><strong>On a narrow screen</strong>, below about 900 pixels, the sidebar hides behind
+the menu button at the top left. Escape, or a tap beside it, closes it.</li>
+</ul>
+<h2>The dashboard and deploying</h2>
+<ul>
+<li><strong>The dashboard</strong> at <code>/admin/</code> is the first screen. It shows how the
+last build went (when, how long, how many files were rebuilt, unchanged
+or removed, or the error), how many pages the site has and how many are
+hidden, and for a site with <a href="/motabhai/translations/">translations</a> how many
+pages each language is missing. It lists the pages changed most
+recently (by the time of their file) and the hidden pages, and the
+<strong>Changes</strong> and <strong>Deploy</strong> panels below.</li>
+<li><strong>Changes</strong> appears when the site is in a git repository and git is
+installed. It shows the branch, the last commit, and the files of
+<code>content/</code>, <code>models/</code>, <code>templates/</code>, <code>databags/</code> and <code>motabhai.toml</code> with
+uncommitted changes, each linked to the form that edits it where there
+is one. The admin only reads: it runs no git command that writes, not
+even one that refreshes the index. Commit with git as usual. Without git,
+or outside a repository, the panel is simply not there.</li>
+<li><strong>Deploy</strong> lists the site's <a href="/motabhai/deploy/">deploy targets</a> with their type
+and destination. <strong>Deploy</strong> asks first, naming the target and where it
+goes, then runs <code>motabhai deploy &lt;name&gt;</code> in the project, exactly as on
+the command line: the hooks, a full build into the directory the dev
+server serves, and the upload. Its output appears as it is printed on
+<code>/admin/deploy</code>, until it ends with success or the error. One deploy runs
+at a time; the dev server's rebuilds, and page requests waiting for them,
+wait until it ends, and the site is rebuilt after it. The page shows a
+destination but never a credential: a password or token written into a
+URL is left out, and environment variables such as
+<code>AWS_SECRET_ACCESS_KEY</code> are only seen by the deploy itself, which reports
+a missing one in its error. A site without targets says how to add one.</li>
+</ul>
+<h2>Editing pages</h2>
+<ul>
+<li><strong>Edit forms</strong> come from the page's model, with one input per field
+type: text inputs, text areas, number inputs, checkboxes, date inputs,
+select boxes and checkbox groups. <code>strings</code> fields take one item per
+line. Each field's <code>description</code> is shown as help text, and placeholders
+show the default value. "Page settings" holds the system fields <code>_slug</code>,
+<code>_template</code>, <code>_hidden</code>, <code>_discoverable</code> and <code>_redirect_from</code>. <code>_hidden</code>
+and <code>_discoverable</code> are Yes, No or Inherit, and <code>_redirect_from</code> takes
+one URL per line. The root page has no <code>_slug</code> or <code>_redirect_from</code>.</li>
+<li><strong>The flow block editor</strong> adds, removes and reorders the blocks of a
+<code>flow</code> field. Its buttons change the form; nothing is written until you
+save.</li>
+<li><strong>A live preview</strong> of the page can sit beside the form and follows what
+you type: a moment after you pause, it shows the page as it would be if
+you saved now, with the site's own styles, without writing anything. It
+keeps its scroll position. While the form holds something a save would
+refuse, such as an emptied required field, the last good preview stays
+and a small badge over it names the problem. In the <strong>Editor</strong> view the
+preview is hidden, so the badge is not seen: the problem shows at the
+field when you save. After a save the preview is the built page again.
+<strong>Split</strong>, <strong>Editor</strong> and <strong>Preview</strong> above the form choose both sides,
+the form alone or the preview alone, and the choice is remembered. A
+form opens in <strong>Split</strong> and a <a href="#writing-a-page">writing layout</a> page in
+<strong>Editor</strong>, until you choose. Screens narrower than 1200 pixels show one
+or the other. <strong>View</strong> opens the built page in a new tab. A hidden page
+is not built, so it has neither.</li>
+<li><strong>Save</strong> with the button at the bottom of the form, which stays in view
+as you scroll, or with Ctrl+S (Cmd+S on a Mac). "Saved." appears in a
+corner for a few seconds. Invalid input is shown again with each problem
+and its error code, and nothing is written. When something the page
+does in the background is refused, such as adding a flow block to a page
+whose file has gone, the reason appears in the same corner.</li>
+<li><strong>The code editor.</strong> <code>markdown</code> and <code>html</code> fields are edited in a code
+editor with soft wrap, undo, find and replace (Ctrl/Cmd+F) and a line
+and word count. <code>html</code> fields show highlighted source. <code>markdown</code> fields
+show their text <a href="#formatting-as-you-type">formatted as you type</a>, with
+a <a href="#inserting-blocks">slash menu</a> and a <strong>Source</strong> button for the raw
+text. Enter continues a list or quote, and Tab indents; press Escape,
+then Tab, to move on to the next field instead. Markdown fields have a
+toolbar and shortcuts: bold (Ctrl/Cmd+B), italic (Ctrl/Cmd+I), link
+(Ctrl/Cmd+Shift+K), heading, quote, inline code, code block, bulleted
+and numbered lists and a horizontal rule; each wraps the selection or
+toggles the line's prefix. Ctrl/Cmd+S saves from inside it. The file
+keeps exactly the text typed. <code>text</code> and <code>strings</code> fields are plain
+textareas that grow as you type.</li>
+<li><strong>Pages</strong> can be moved, renamed and deleted, from the actions in the
+top bar. Moving a page moves its
+directory, with its children, translations and attachments. Deleting
+asks first, and removes the page's directory with the pages and
+attachments in it. The root page can be neither moved nor deleted.</li>
+<li><strong>Page settings</strong> and <strong>Attachments</strong> are panels under the fields that
+open and close. Attachments is open when the page has any.</li>
+<li><strong>New</strong> in the sidebar creates a page. It has a shortcut for each page
+whose model sets <code>[children] model</code>, such as "New Blog post" for a blog,
+and a choice of parent for a page anywhere else. The "+" on a row of the
+tree and "Add child" on a form add a page under that one. Where the
+parent allows several models, the form has a choice of model. The ID is
+suggested from the title, and made from it if left empty.</li>
+<li><strong>Reorganising from the tree.</strong> Drag a page onto another, in the sidebar
+or on the Pages screen, to move it under that page (children have no
+manual order, so dragging never reorders). A dialog first shows the old
+and the new URL, because a move changes URLs; the server still decides,
+and a refused move shows its reason and moves nothing. Pages whose
+model takes no children are not drop targets. On the Pages screen, the
+rename button or F2 turns a title into an input for the page's <strong>ID</strong>
+(its directory and the end of its URL), with the same URL check; titles
+are changed in the form. "Move or rename" remains for the keyboard.</li>
+<li><strong>Bulk actions.</strong> Tick pages on the Pages screen (or "Select all", or
+"Select branch" for everything under the ticked pages), then Hide,
+Unhide or Delete. Hide and Unhide change only <code>_hidden</code>. Delete asks
+first, counting the pages and attachments that go; a page whose parent
+is deleted too is skipped, as it goes with it. Each page succeeds or
+fails on its own, and the toasts after the reload list what was done and
+each refusal. The home page is always refused.</li>
+<li><strong>Translations</strong> are edited in their own form, which shows the primary
+language's values as placeholders, and saved to <code>index.&lt;code&gt;.md</code>.
+Deleting a translation removes only that file.</li>
+<li><strong>The Edit button.</strong> Every page the dev server serves has an Edit button
+in the corner that opens that page's form. On tag pages and further
+pages of a list, it opens the page they belong to. The preview inside
+the admin does not show it.</li>
+</ul>
+<h2>Writing a page</h2>
+<ul>
+<li><strong>The writing layout.</strong> A page whose model has a <code>title</code> field of type
+<code>string</code> and a <code>markdown</code> field with <code>body = true</code> is edited as a
+document, not as a form. From the top: the title in large type, a
+<strong>Properties</strong> panel, the body, then any flow fields, <strong>Page settings</strong>
+and the Save button, then <strong>Attachments</strong>. The title has no card or
+label. Its placeholder is "Untitled" unless the model sets one. Enter in
+the title moves to the body and does not save.</li>
+<li><strong>Properties</strong> holds every other field of the model, with their count in
+its heading. It is closed when the page opens, and open when a field in
+it has a problem after a refused save. Fields in a closed panel are
+still saved. A model with only a title and a body has no Properties
+panel.</li>
+<li><strong>The body</strong> has no card or label, and grows with its text, so the page
+scrolls and not the editor. Its toolbar stays in view as you scroll.</li>
+<li><strong>The default view</strong> on this layout is <strong>Editor</strong>, the writing alone.
+<strong>Split</strong> and <strong>Preview</strong> are still above the page. Whatever you choose
+is remembered in this browser, and applies to every page.</li>
+<li><strong>Other models</strong> keep the form. So does the <strong>New page</strong> form, which
+is the same for every model. A model whose <code>title</code> is not a <code>string</code>,
+or that has no Markdown body, is edited as a form.</li>
+</ul>
+<h2>Formatting as you type</h2>
+<p>Markdown fields show their text formatted as you type, in place. This is
+the default. The text is still Markdown: the file holds exactly the
+characters typed, and nothing is rewritten when the page is shown or
+saved.</p>
+<ul>
+<li><strong>Inline.</strong> Bold, italic, strikethrough and inline code are shown
+styled. A link shows its text, styled as a link, without the address.</li>
+<li><strong>Blocks.</strong> Headings are shown at a size for their level. Lists have
+bullets or numbers, quotes have a bar, a horizontal rule is a line, and
+a fenced code block is a monospace block.</li>
+<li><strong>The marks show where the cursor is.</strong> The <code>**</code> around a word show
+while the cursor is in the word, the <code>##</code> before a heading while the
+cursor is on its line, and the fences of a code block while the cursor
+is anywhere in it. They hide again when the cursor leaves. The arrow
+keys move through hidden marks as through any text, and End goes to
+the end of the line, after any hidden marks.
+Hidden marks are hidden from assistive technology as well as from
+sight, so a screen reader reads the formatted text. <strong>Source</strong> shows the
+document's full structure as text.</li>
+<li><strong>To-do items.</strong> <code>- [ ]</code> and <code>- [x]</code> are shown as checkboxes. Click
+one to tick or untick the item, or press Ctrl+Enter (Cmd+Enter on a
+Mac) with the cursor on the item's line. Only the <code>[ ]</code> or <code>[x]</code>
+changes.</li>
+<li><strong>Source.</strong> The <strong>Source</strong> button on the toolbar shows the raw Markdown
+instead, with syntax colours and nothing rendered. It applies to every
+Markdown field on the page. Press it again to go back. Your text and
+cursor stay where they were, and the choice is remembered in this
+browser. <code>html</code> fields have no Source button: they always show source.</li>
+<li>The toolbar, its shortcuts, list continuation on Enter, Tab,
+find and replace (Ctrl+F, or Cmd+F on a Mac), undo, the line and word
+count and Ctrl/Cmd+S work the same in both modes. The count is of the
+Markdown as typed. Colours follow the light or dark theme.</li>
+</ul>
+<h3>Code blocks</h3>
+<p>A fenced code block gets syntax colours when the line that opens it names
+one of these languages. Colours show in both modes.</p>
+<table><thead><tr><th>Language</th><th>Names</th></tr></thead><tbody>
+<tr><td>JavaScript</td><td><code>javascript</code>, <code>js</code>, <code>jsx</code>, <code>mjs</code>, <code>cjs</code>, <code>node</code></td></tr>
+<tr><td>TypeScript</td><td><code>typescript</code>, <code>ts</code>, <code>tsx</code></td></tr>
+<tr><td>JSON</td><td><code>json</code>, <code>jsonc</code></td></tr>
+<tr><td>HTML</td><td><code>html</code>, <code>htm</code></td></tr>
+<tr><td>CSS</td><td><code>css</code></td></tr>
+<tr><td>Python</td><td><code>python</code>, <code>py</code></td></tr>
+<tr><td>Rust</td><td><code>rust</code>, <code>rs</code></td></tr>
+<tr><td>Shell</td><td><code>shell</code>, <code>sh</code>, <code>bash</code>, <code>zsh</code></td></tr>
+<tr><td>TOML</td><td><code>toml</code></td></tr>
+<tr><td>YAML</td><td><code>yaml</code>, <code>yml</code></td></tr>
+<tr><td>SQL</td><td><code>sql</code></td></tr>
+</tbody></table>
+<p>A block with no language, or any other, is shown in one colour. That is
+not an error.</p>
+<h3>Images and tables</h3>
+<ul>
+<li><strong>Images.</strong> A Markdown image whose address is on this site, relative to
+the page or starting with <code>/</code>, is shown under its line, scaled to fit.
+An image that does not load is shown as a placeholder with its
+description and address. So is an image from another site: the editor
+never asks another site for anything. A hidden page is not built, so
+its images are always placeholders.</li>
+<li><strong>Tables.</strong> A pipe table is shown as a grid with a header row, the
+formatting inside its cells and the column alignment. A table wider
+than the editor scrolls sideways by itself. Click a cell to see the
+table's Markdown with the cursor in that cell. Move the cursor out and
+the grid returns.</li>
+</ul>
+<h2>Inserting blocks</h2>
+<p>Type <code>/</code> on an empty line to open the slash menu. Indentation, a list mark
+or a quote mark before the <code>/</code> is fine. Text after the <code>/</code> narrows the
+list by name or alias. The arrow keys move, Enter or Tab inserts, a click
+inserts, and Escape closes the menu and keeps what you typed. If nothing
+matches, the menu closes. A <code>/</code> inside a sentence or inside code opens
+nothing.</p>
+<table><thead><tr><th>Item</th><th>Alias</th><th>Inserts</th></tr></thead><tbody>
+<tr><td>Text</td><td></td><td>an empty line</td></tr>
+<tr><td>Heading 1</td><td><code>h1</code></td><td><code># </code></td></tr>
+<tr><td>Heading 2</td><td><code>h2</code></td><td><code>## </code></td></tr>
+<tr><td>Heading 3</td><td><code>h3</code></td><td><code>### </code></td></tr>
+<tr><td>Bulleted list</td><td><code>ul</code></td><td><code>- </code></td></tr>
+<tr><td>Numbered list</td><td><code>ol</code></td><td><code>1. </code></td></tr>
+<tr><td>To-do list</td><td><code>todo</code></td><td><code>- [ ] </code></td></tr>
+<tr><td>Quote</td><td></td><td><code>&gt; </code></td></tr>
+<tr><td>Code block</td><td><code>code</code></td><td>a pair of fences, with the cursor between them</td></tr>
+<tr><td>Divider</td><td><code>hr</code></td><td><code>---</code> and a line break, with the cursor on the next line</td></tr>
+<tr><td>Table</td><td></td><td>a table of two columns, with "Column 1" selected</td></tr>
+<tr><td>Image</td><td><code>img</code></td><td><code>![description](address)</code>, with "address" selected</td></tr>
+</tbody></table>
+<p>The menu works in both modes. An empty Markdown field shows the hint
+"Type '/' for commands", or the model's own placeholder when it has one.
+The hint is not part of the text.</p>
+<p>Two typing shortcuts:</p>
+<ul>
+<li><code>[] </code> at the start of a line becomes <code>- [ ] </code>, a to-do item.</li>
+<li>Enter at the end of a line that opens a code fence, such as three
+backticks and <code>rust</code>, adds the closing fence on the line below and puts
+the cursor between them. This only happens when the fence has no closing
+one yet.</li>
+</ul>
+<p>Ctrl+Z (Cmd+Z on a Mac) undoes either in one step and gives back what
+you typed. On a Mac, Ctrl+Z works in the editor too.</p>
+<h2>Unsaved changes and drafts</h2>
+<p>Saving is always your choice. Nothing is saved on its own.</p>
+<ul>
+<li><strong>Unsaved changes</strong> appears beside <strong>Save</strong> when the form differs from
+the page as it was loaded, and goes away when you change it back. It
+also shows after a refused save.</li>
+<li><strong>A draft</strong> of the whole form (fields, page settings and flow blocks)
+is kept in this browser a moment after you stop typing. It is kept
+separately for each page and each language. It is never sent anywhere
+except back to this site when you restore it. When the form is back to
+how the page was loaded, the draft is removed.</li>
+<li><strong>Coming back.</strong> If you leave without saving and open the page again, a
+banner above the form reads "Unsaved changes from" and the date and
+time, with <strong>Restore</strong> and <strong>Discard</strong>. The form still shows the page
+as it is on disk. Nothing is put back until you click <strong>Restore</strong>.</li>
+<li><strong>Restore</strong> fills the form with the draft, including added, removed and
+moved flow blocks. It does not save and does not reload the page. The
+page shows "Unsaved changes", and <strong>Save</strong> writes the restored values.
+Fields the model no longer has are ignored.</li>
+<li><strong>Discard</strong> removes the draft and leaves the form as loaded.</li>
+<li><strong>Changed on disk.</strong> If the page's file changed since the draft was
+made, for example you edited it in another editor, the banner adds
+"This page has changed on disk since." Restoring then replaces those
+newer values with the draft's, so look before you save. Restore and
+Discard work as before.</li>
+<li><strong>Typing past the banner</strong> replaces the old draft with the new edits
+and removes the banner.</li>
+<li><strong>When drafts go.</strong> A successful save removes the page's draft for that
+language. A refused save keeps it. Drafts older than 30 days are removed
+when any edit page is opened. Drafts are for the edit form only, not
+for <strong>New page</strong> or databags.</li>
+<li><strong>Leaving a page</strong> with unsaved changes gives no warning, because the
+draft makes leaving safe. A browser that does not allow storage works as
+before, without drafts and without an error.</li>
+<li><strong>This browser only.</strong> Drafts do not follow you to another browser or
+another machine, and clearing the browser's site data removes them.</li>
+</ul>
+<h2>Themes</h2>
+<ul>
+<li><strong>Themes</strong> in the sidebar lists the installed <a href="/motabhai/themes/">themes</a>, marks
+the one in use, and changes the one the site uses, by rewriting <code>theme</code>
+in <code>motabhai.toml</code>. It also lists the site's own templates and assets,
+which replace the theme's.</li>
+</ul>
+<h2>Media</h2>
+<ul>
+<li><strong>Attachments</strong> can be uploaded, several at a time, and deleted after
+a confirmation.
+Uploading a file with the name of an existing attachment replaces it. An
+upload can be up to 256 MB. Only the file's own name is used, and a name
+that would make it a content file, such as <code>index.md</code>, or that starts
+with a dot is refused (<code>motabhai::admin::invalid_attachment</code>). A page
+whose model turns attachments off takes none.</li>
+<li><strong>The media library</strong> at <code>/admin/media</code> lists every attachment of the
+site as a grid or a list: a thumbnail (an icon for files that are not
+images), the file's name, its page, type, size and, for images, its
+dimensions. Filter by name or by kind (images, documents, other) and sort
+by name, size or page. "Used by" names the pages that read the file when
+they were last built, and says "Not referenced by any built page" rather
+than "unused", because a page can link to a file in ways the build does
+not see; before the first build it says "Not built yet". <strong>Copy link</strong>
+puts <code>![name](name)</code> (an image) or <code>[name](name)</code> on the clipboard, to
+paste into the page that owns the file. Upload to any page whose model
+takes attachments, and delete after a confirmation that names the pages
+using the file. The attachments panel of a page's form shows the same
+thumbnails, sizes and copy button. Thumbnails are made on demand (240
+pixels at most) and kept in <code>.motabhai/previews/</code>; an SVG is shown as it
+is.</li>
+</ul>
+<h2>Databags</h2>
+<ul>
+<li><strong>Databags</strong> at <code>/admin/databags</code> lists the files of <code>databags/</code> with the
+top-level keys of each. A databag opens in a code editor with TOML
+highlighting. Save writes exactly what was typed, with line endings
+made <code>\n</code> and a final newline, so comments and order stay as they were,
+and the pages that call <code>bag()</code> rebuild. Text that is not valid TOML is
+refused (<code>motabhai::admin::invalid_databag</code>): nothing is written, the text
+comes back in the editor, and the error's line, column and message are
+shown with the line marked. <strong>New databag</strong> takes a name of letters,
+digits, <code>-</code> and <code>_</code> (a <code>.</code> is out because <code>bag("a.b")</code> reads the key <code>b</code>
+of <code>a</code>). Delete asks first and names the templates of <code>templates/</code> and of
+the theme in use that call <code>bag("name")</code>, found by a text search.</li>
+</ul>
+<h3>How it writes files</h3>
+<p>Saving rewrites only what changed. A value you did not touch is left
+exactly as written, comments and formatting in the front matter survive,
+and the body is kept byte for byte unless you changed it. Fields you
+empty are removed from the file, so the default applies again. The admin
+reads the files afresh on every request, so edits made in your editor show
+up at once, and the reverse.</p>
+<p>There is no undo of a save, and two tabs saving the same page overwrite
+each other. Keep the site in version control. There is no autosave: the
+file changes only when you save, and <a href="#unsaved-changes-and-drafts">drafts</a>
+only protect what you have not saved yet.</p>
+<h3>Safety rules</h3>
+<p>The admin can write to your files, so it only answers this machine:</p>
+<ul>
+<li>It is <strong>only served on a loopback address</strong>. With the default
+<code>--host 127.0.0.1</code> it is on. With any other address, such as
+<code>--host 0.0.0.0</code> to try the site from a phone, the server says the admin
+is off, and <code>/admin/</code> is the site's 404.</li>
+<li>It answers only requests whose <code>Host</code> is <code>localhost</code> or a loopback IP,
+which defeats DNS rebinding.</li>
+<li>It refuses writes that a browser marks as coming from another site
+(through <code>Sec-Fetch-Site</code> or <code>Origin</code>), so a web page you visit cannot
+post to it, or start a deploy.</li>
+</ul>
+<h3>Limits</h3>
+<ul>
+<li>The admin needs a site that loads. If a content or model file is broken,
+every admin page shows the error report instead, and the file has to be
+fixed in an editor. Databags can still be edited, and the deploy page
+still shows the last deploy.</li>
+<li>A deploy started from the admin lasts as long as the server: stopping
+<code>motabhai serve</code> stops following it, and the admin keeps only the last
+deploy's output.</li>
+<li><code>/admin/</code> shadows a page at <code>/admin/</code> when the base path is <code>/</code>.</li>
+<li>Moving a page does not update links to its old URL or add a
+<code>_redirect_from</code>.</li>
+<li>The live preview draws one page: the page of the record being edited,
+as its first page if it is paginated. A thumbnail the draft asks for
+that no build has made yet is a broken image until you save, and other
+pages that show the record (a list, a tag page) change only when you do.</li>
+<li><code>_model</code> cannot be changed in the admin, and date-times are plain text
+inputs.</li>
+<li>The editor's formatting is an aid, and can differ from the built site at
+the edges. The <strong>Split</strong> or <strong>Preview</strong> view shows the real page.</li>
+<li>The editor loads images only from this site. Images from other sites,
+and all images of a hidden page, are shown as placeholders.</li>
+<li>A table inside a quote or inside an indented list item stays as
+Markdown. So do reference-style links and autolinks, which are not
+shown as links. An image inside a table cell is shown as its Markdown
+in the grid, not as a picture.</li>
+<li>To-do checkboxes are always drawn as checkboxes in the formatted view.
+To edit the raw <code>[ ]</code>, use <strong>Source</strong>.</li>
+<li>The <strong>New page</strong> form does not have the writing layout.</li>
+</ul>
+
+</article>
+
+      <nav class="pager" aria-label="Previous and next page">
+        <a class="prev" href="/motabhai/dev-server/"><small>Previous</small>Dev server</a>
+        <a class="next" href="/motabhai/deploy/"><small>Next</small>Deploying</a>
+      </nav>
+
+      <footer class="site-footer">
+        <p>
+          This site is built with motabhai itself.
+          <a href="https://github.com/gamesbrainiac/motabhai/blob/main/docs/content/admin/index.md">Edit this page on GitHub</a>.
+        </p>
+      </footer>
+    </main>
+
+    <nav id="pages" class="sidebar" aria-label="Documentation">
+      <h2>Getting started</h2>
+      <ul>
+        <li><a href="/motabhai/">Introduction</a></li>
+        <li><a href="/motabhai/installation/">Installation</a></li>
+        <li><a href="/motabhai/quickstart/">Quickstart</a></li>
+      </ul>
+      <h2>Guide</h2>
+      <ul>
+        <li><a href="/motabhai/configuration/">Project layout and config</a></li>
+        <li><a href="/motabhai/models/">Models and fields</a></li>
+        <li><a href="/motabhai/content/">Content files</a></li>
+        <li><a href="/motabhai/templates/">Templates</a></li>
+        <li><a href="/motabhai/themes/">Themes</a></li>
+        <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
+        <li><a href="/motabhai/translations/">Translations</a></li>
+        <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
+        <li><a href="/motabhai/assets/">Assets and images</a></li>
+        <li><a href="/motabhai/dev-server/">Dev server</a></li>
+        <li><a href="/motabhai/admin/" aria-current="page">Admin UI</a></li>
+      </ul>
+      <h2>Publishing</h2>
+      <ul>
+        <li><a href="/motabhai/deploy/">Deploying</a></li>
+        <li><a href="/motabhai/hooks/">Build hooks</a></li>
+      </ul>
+      <h2>Reference</h2>
+      <ul>
+        <li><a href="/motabhai/cli/">Command line</a></li>
+      </ul>
+    </nav>
+  </div>
+</body>
+</html>

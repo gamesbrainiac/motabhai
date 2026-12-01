@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 <url><loc>http://nafiulis.me/motabhai/</loc></url>
+<url><loc>http://nafiulis.me/motabhai/admin/</loc></url>
 <url><loc>http://nafiulis.me/motabhai/assets/</loc></url>
 <url><loc>http://nafiulis.me/motabhai/cli/</loc></url>
 <url><loc>http://nafiulis.me/motabhai/configuration/</loc></url>
@@ -14,5 +15,6 @@
 <url><loc>http://nafiulis.me/motabhai/models/</loc></url>
 <url><loc>http://nafiulis.me/motabhai/quickstart/</loc></url>
 <url><loc>http://nafiulis.me/motabhai/templates/</loc></url>
+<url><loc>http://nafiulis.me/motabhai/themes/</loc></url>
 <url><loc>http://nafiulis.me/motabhai/translations/</loc></url>
 </urlset>

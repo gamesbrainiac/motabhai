@@ -6,7 +6,7 @@
   <title>Templates · motabhai docs</title>
   <meta name="description" content="Templates are MiniJinja, with Jinja2 syntax. They see the page as this, the site as site, the config as config, and data files through bag().">
   <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/motabhai/css/main.2bc88400.css">
+  <link rel="stylesheet" href="/motabhai/css/main.37865f02.css">
 </head>
 <body>
   <a class="skip" href="#content">Skip to the content</a>
@@ -36,6 +36,8 @@ works: <code>{% extends %}</code>, <code>{% block %}</code>, <code>{% include %}
 <code>{% for %}</code> with <code>{% else %}</code>, <code>{% set %}</code>, and the built-in filters and
 tests such as <code>join</code>, <code>length</code>, <code>default</code>, <code>selectattr</code>, <code>first</code> and
 <code>is defined</code>.</p>
+<p>A site with a <a href="/motabhai/themes/">theme</a> also has the theme's templates, and a
+template of the site replaces the theme's of the same name.</p>
 <h2>Which template a page uses</h2>
 <p>Every page that is built is rendered to <code>&lt;URL&gt;index.html</code>: the page <code>/about</code>
 becomes <code>about/index.html</code>. Its template is, in order:</p>
@@ -82,8 +84,10 @@ extension, such as <code>page.txt</code>, is not escaped at all.</p>
 declared field that the page leaves out is <code>none</code>, which prints as
 nothing, so <code>{% if this.summary %}</code> is the way to test for one. Use
 <code>is defined</code> to test a name without failing.</p>
-<p>Template errors are reported once per template, however many pages use
-it, and errors in different templates are reported together.</p>
+<p>A syntax error is <code>motabhai::template::syntax</code>, and any other failure
+while rendering is <code>motabhai::template::render</code>. Both point into the
+template. Template errors are reported once per template, however many
+pages use it, and errors in different templates are reported together.</p>
 <h2>Globals</h2>
 <table><thead><tr><th>Name</th><th>What it is</th></tr></thead><tbody>
 <tr><td><code>this</code></td><td>The page being rendered.</td></tr>
@@ -109,6 +113,8 @@ also has:</p>
 <tr><td><code>tag_pages</code></td><td>The tag pages of a model with <code>[tags]</code>.</td></tr>
 <tr><td><code>tag_page(tag)</code></td><td>One tag page, as in <code>this.parent.tag_page("rust")</code>.</td></tr>
 </tbody></table>
+<p><code>pagination</code> and <code>tag_pages</code> are undefined on a page whose model has no
+<code>[pagination]</code> or <code>[tags]</code> table.</p>
 <p>A page prints as its content path, and two pages compare equal when they
 are the same page, so <code>{% if page == this %}</code> marks the current page in a
 menu.</p>
@@ -127,7 +133,8 @@ menu.</p>
 <tr><td><code>width</code>, <code>height</code>, <code>format</code>, <code>exif</code></td><td>For images; <code>none</code> otherwise.</td></tr>
 <tr><td><code>thumbnail(width, height, mode)</code></td><td>A resized copy of an image.</td></tr>
 </tbody></table>
-<p>Images are described in <a href="/motabhai/assets/">Assets and images</a>.</p>
+<p>An attachment prints as its content path, and <code>url</code> links to it. Images
+are described in <a href="/motabhai/assets/">Assets and images</a>.</p>
 <h3><code>site</code></h3>
 <table><thead><tr><th>Use</th><th>Result</th></tr></thead><tbody>
 <tr><td><code>site.root</code></td><td>The root page.</td></tr>
@@ -135,7 +142,9 @@ menu.</p>
 <tr><td><code>site.get("/about", "de")</code></td><td>The page in another language.</td></tr>
 <tr><td><code>site.query("/blog")</code></td><td>A query of that page's children, like <code>site.get("/blog").children</code>.</td></tr>
 </tbody></table>
-<p>All of them work in the language of the page being rendered.</p>
+<p>All of them work in the language of the page being rendered. A language
+the site does not have, or anything but a content path, is
+<code>motabhai::template::invalid_query</code>.</p>
 <h3><code>config</code></h3>
 <table><thead><tr><th>Attribute</th><th>Value</th></tr></thead><tbody>
 <tr><td><code>config.name</code></td><td><code>project.name</code>.</td></tr>
@@ -165,8 +174,11 @@ lists, and a key that is not there is <code>none</code> rather than an error:</p
 <pre><code class="language-jinja">{{ bag("menu.items.0.label") }}       {# Home #}
 {{ bag("menu", "items", 1, "path") }}  {# /blog #}
 </code></pre>
-<p>An unknown databag is <code>motabhai::template::unknown_databag</code>. A page that
-reads any part of a databag is rebuilt when the file changes.</p>
+<p>Dates in a databag are text in ISO 8601, which <code>dateformat</code> accepts.</p>
+<p>An unknown databag is <code>motabhai::template::unknown_databag</code>, and a databag
+that is not valid TOML fails the build (<code>motabhai::toml</code>) even if no page
+reads it. A page that reads any part of a databag is rebuilt when the file
+changes. Databags are the site's own: a <a href="/motabhai/themes/">theme</a> has none.</p>
 <h2>Filters</h2>
 <table><thead><tr><th>Filter</th><th>What it does</th></tr></thead><tbody>
 <tr><td><code>url</code></td><td>Makes a link that works under the base path.</td></tr>
@@ -188,6 +200,7 @@ a link under the base path. On a site whose <code>url</code> is
 <tr><td><code>"/blog/feed.xml"|url</code></td><td><code>/repo/blog/feed.xml</code></td></tr>
 <tr><td><code>"photo.jpg"|url</code></td><td><code>/repo/about-us/photo.jpg</code>: relative to the page</td></tr>
 <tr><td><code>"../"|url</code></td><td><code>/repo/</code></td></tr>
+<tr><td><code>site.get("/notes and ideas")|url</code></td><td><code>/repo/notes%20and%20ideas/</code>: names are percent-encoded</td></tr>
 <tr><td><code>"https://example.com/x"|url</code></td><td>unchanged, as are <code>//host/...</code>, <code>#top</code> and <code>mailto:</code> links</td></tr>
 </tbody></table>
 <p>Anything else, such as a number, is <code>motabhai::template::invalid_url</code>.</p>
@@ -195,12 +208,14 @@ a link under the base path. On a site whose <code>url</code> is
 <pre><code class="language-jinja">&lt;link rel="stylesheet" href="{{ '/css/main.css'|asseturl }}"&gt;
 {# /repo/css/main.3f2a9c1b.css #}
 </code></pre>
-<p>The path is relative to <code>assets/</code>, with or without a leading <code>/</code>. A file
-that does not exist, or a stylesheet partial whose name starts with <code>_</code>, is
-<code>motabhai::template::missing_asset</code>.</p>
+<p>The path is relative to <code>assets/</code>, with or without a leading <code>/</code>. With a
+<a href="/motabhai/themes/">theme</a>, it is the site's file if there is one, else the
+theme's. A file that does not exist, or a stylesheet partial whose name
+starts with <code>_</code>, is <code>motabhai::template::missing_asset</code>.</p>
 <h3><code>markdown</code></h3>
 <pre><code class="language-jinja">{{ this.summary|markdown }}
 </code></pre>
+<p>The result is HTML, so it is not escaped. See Markdown below.</p>
 <h3><code>dateformat</code></h3>
 <p>Dates print as ISO 8601 text, such as <code>2026-11-29</code> or
 <code>2026-11-29T08:30:00+01:00</code>. <code>dateformat</code> formats them, and also accepts
@@ -213,6 +228,32 @@ ISO 8601 strings:</p>
 <code>%z</code> for a date-time without an offset), is
 <code>motabhai::template::invalid_date</code>. There is no time zone database, so
 date-times print in the offset they were written with.</p>
+<h2>Markdown</h2>
+<p><code>markdown</code> fields and the <code>markdown</code> filter render
+<a href="https://commonmark.org">CommonMark</a> with tables, strikethrough
+(<code>~~gone~~</code>), task lists (<code>- [x] done</code>) and footnotes (<code>[^1]</code>). Raw HTML
+in the Markdown passes through as it is.</p>
+<p>A fenced code block that names a language is highlighted. The colours are
+inline styles, so highlighted code needs no stylesheet. Each token has a
+light colour and a dark one, written as CSS <code>light-dark()</code>, and the page's
+<code>color-scheme</code> picks between them. With <code>color-scheme: light dark</code> on
+<code>:root</code>, code follows the reader's system setting; a theme switch that sets
+<code>color-scheme: dark</code> or <code>light</code> turns the code with it. A page that sets no
+<code>color-scheme</code> gets the light colours:</p>
+<pre style="background-color:#ffffff;background-color:light-dark(#ffffff,#2b303b);color:#323232;color:light-dark(#323232,#c0c5ce);">
+<span style="color:light-dark(#a71d5d,#c0c5ce);">```</span><span style="color:light-dark(#0086b3,#d08770);">rust
+</span><span style="color:light-dark(#323232,#c0c5ce);">fn main() {}
+</span><span style="color:light-dark(#a71d5d,#c0c5ce);">```
+</span></pre>
+<p>A block with no language, or one that is not known, is left as a plain
+<code>&lt;pre&gt;&lt;code&gt;</code> with its text escaped.</p>
+<p>Link and image targets follow the rules of the <code>url</code> filter, so
+<code>[About](/about)</code> links to that page wherever its slug puts it,
+<code>![A photo](photo.jpg)</code> is the page's own attachment, and both get the base
+path. A <code>markdown</code> field resolves them against the page the field belongs
+to, wherever a template shows it: <code>site.get("/post").body</code> printed on the
+home page still links to the post's attachments. The <code>markdown</code> filter
+resolves them against the page being rendered.</p>
 <h2>Queries</h2>
 <p><code>this.children</code> and <code>site.query(path)</code> are queries. A query does nothing
 until a template iterates it or asks for a result, so chaining is cheap:</p>
@@ -266,7 +307,7 @@ changes. Nothing in a template needs to declare this.</p>
 
       <nav class="pager" aria-label="Previous and next page">
         <a class="prev" href="/motabhai/content/"><small>Previous</small>Content files</a>
-        <a class="next" href="/motabhai/flow-blocks/"><small>Next</small>Flow blocks</a>
+        <a class="next" href="/motabhai/themes/"><small>Next</small>Themes</a>
       </nav>
 
       <footer class="site-footer">
@@ -290,11 +331,13 @@ changes. Nothing in a template needs to declare this.</p>
         <li><a href="/motabhai/models/">Models and fields</a></li>
         <li><a href="/motabhai/content/">Content files</a></li>
         <li><a href="/motabhai/templates/" aria-current="page">Templates</a></li>
+        <li><a href="/motabhai/themes/">Themes</a></li>
         <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
         <li><a href="/motabhai/translations/">Translations</a></li>
         <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
         <li><a href="/motabhai/assets/">Assets and images</a></li>
-        <li><a href="/motabhai/dev-server/">Dev server and admin</a></li>
+        <li><a href="/motabhai/dev-server/">Dev server</a></li>
+        <li><a href="/motabhai/admin/">Admin UI</a></li>
       </ul>
       <h2>Publishing</h2>
       <ul>

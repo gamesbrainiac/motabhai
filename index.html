@@ -6,7 +6,7 @@
   <title>motabhai: Introduction</title>
   <meta name="description" content="A static CMS in the spirit of Lektor, written in Rust: a build engine, a dev server and a browser-based admin UI in one binary.">
   <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/motabhai/css/main.2bc88400.css">
+  <link rel="stylesheet" href="/motabhai/css/main.37865f02.css">
 </head>
 <body>
   <a class="skip" href="#content">Skip to the content</a>
@@ -48,8 +48,8 @@ last build.</li>
 <li><code>motabhai serve</code> runs a dev server that rebuilds on every change, reloads
 the browser and shows build errors over the page.</li>
 <li>The same dev server hosts an <strong>admin UI</strong> at <code>/admin/</code>, with edit forms
-generated from your models, so pages can be written and rearranged in
-the browser.</li>
+generated from your models and a live preview, so pages can be written
+and rearranged in the browser.</li>
 <li><code>motabhai deploy</code> builds the site and publishes it to GitHub Pages, a
 server over rsync, or S3-compatible storage.</li>
 </ul>
@@ -63,7 +63,8 @@ attachments.</li>
 site as <code>site</code>, the config as <code>config</code> and data files through <code>bag()</code>.
 Queries chain, as in
 <code>this.children.filter(tags__contains="rust").order_by("-pub_date").limit(5)</code>.</li>
-<li><strong>Markdown</strong> with tables, footnotes, task lists and highlighted code.
+<li><strong>Markdown</strong> with tables, footnotes, task lists and highlighted code
+that follows light and dark mode.
 Relative links resolve to the right URLs.</li>
 <li><strong>Base paths.</strong> A site served from a subdirectory, such as a GitHub Pages
 project site at <code>https://user.github.io/repo/</code>, links correctly, because
@@ -79,6 +80,12 @@ browsers you name, minifies, and fingerprints the file name.
 and <code>thumbnail()</code> makes resized copies during the build.</li>
 <li><strong>Flow blocks</strong>, <strong>translations</strong>, <strong>pagination</strong>, <strong>tag pages</strong>, <strong>Atom
 feeds</strong>, a <strong>sitemap</strong>, a <strong>404 page</strong>, date-based URLs and redirects.</li>
+<li><strong>Themes.</strong> A theme is a directory of templates and assets in
+<code>themes/</code>, and <code>theme</code> in <code>motabhai.toml</code> names the one in use. The
+site's own templates and assets replace the theme's file by file. New
+sites come with two, and the admin changes between them.</li>
+<li><strong>Build hooks.</strong> Shell commands run before and after a build, such as a
+search indexer over the output.</li>
 <li><strong>Errors you can act on.</strong> Every error has a code such as
 <code>motabhai::content::unknown_field</code>, names its file, line and column, and
 shows the source around it. A build reports all of them at once.</li>
@@ -103,7 +110,8 @@ your machine.</p>
 <li><a href="/motabhai/installation/">Install motabhai</a>, then follow the
 <a href="/motabhai/quickstart/">quickstart</a> to make and preview a site.</li>
 <li><a href="/motabhai/configuration/">Project layout and configuration</a> describes the files of
-a site, and the guide pages after it go through each part in turn.</li>
+a site, and the guide pages after it go through each part in turn,
+from <a href="/motabhai/models/">models</a> and <a href="/motabhai/content/">content</a> to <a href="/motabhai/themes/">themes</a>.</li>
 <li><a href="/motabhai/deploy/">Deploying</a> covers publishing, and the
 <a href="/motabhai/cli/">command-line reference</a> lists every command and option.</li>
 </ul>
@@ -139,11 +147,13 @@ may still change between releases.</p>
         <li><a href="/motabhai/models/">Models and fields</a></li>
         <li><a href="/motabhai/content/">Content files</a></li>
         <li><a href="/motabhai/templates/">Templates</a></li>
+        <li><a href="/motabhai/themes/">Themes</a></li>
         <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
         <li><a href="/motabhai/translations/">Translations</a></li>
         <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
         <li><a href="/motabhai/assets/">Assets and images</a></li>
-        <li><a href="/motabhai/dev-server/">Dev server and admin</a></li>
+        <li><a href="/motabhai/dev-server/">Dev server</a></li>
+        <li><a href="/motabhai/admin/">Admin UI</a></li>
       </ul>
       <h2>Publishing</h2>
       <ul>

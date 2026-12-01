@@ -6,7 +6,7 @@
   <title>Deploying · motabhai docs</title>
   <meta name="description" content="motabhai deploy builds the site and publishes it to a target named in motabhai.toml: GitHub Pages, a directory or server over rsync, or S3-compatible storage.">
   <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/motabhai/css/main.2bc88400.css">
+  <link rel="stylesheet" href="/motabhai/css/main.37865f02.css">
 </head>
 <body>
   <a class="skip" href="#content">Skip to the content</a>
@@ -45,26 +45,37 @@ region = "eu-west-1"
 </code></pre>
 <p><code>motabhai deploy NAME</code> builds the site, running its
 <a href="/motabhai/hooks/">build hooks</a>, and then publishes the output to the target <code>NAME</code>:</p>
-<pre style="background-color:#ffffff;">
-<span style="color:#323232;">motabhai deploy github-pages
-</span><span style="color:#323232;">motabhai deploy server --output dist   </span><span style="font-style:italic;color:#969896;"># build into dist/ first
+<pre style="background-color:#ffffff;background-color:light-dark(#ffffff,#2b303b);color:#323232;color:light-dark(#323232,#c0c5ce);">
+<span style="color:light-dark(#323232,#8fa1b3);">motabhai</span><span style="color:light-dark(#323232,#c0c5ce);"> deploy github-pages
+</span><span style="color:light-dark(#323232,#8fa1b3);">motabhai</span><span style="color:light-dark(#323232,#c0c5ce);"> deploy server</span><span style="color:light-dark(#323232,#bf616a);"> --output</span><span style="color:light-dark(#323232,#c0c5ce);"> dist   </span><span style="font-style:italic;color:light-dark(#969896,#65737e);"># build into dist/ first
 </span></pre>
 <p>The name can be left out when the site has exactly one target. With
 several, or none, <code>motabhai deploy</code> alone fails with
 <code>motabhai::deploy::no_target</code> and lists the targets there are; an unknown
 name is <code>motabhai::deploy::unknown_target</code>. Both are reported before
-anything is built. A site that fails to build is not deployed.</p>
+anything is built. A site that fails to build, or whose hook fails, is not
+deployed. When it is done the command says what it did, such as
+<code>deployed to github-pages: pushed a new commit to gh-pages</code>.</p>
+<p><code>--output</code> and the other flags are in the
+<a href="/motabhai/cli/">command line reference</a>.</p>
 <p>The settings are checked when the project is opened, like the rest of the
 config:</p>
 <table><thead><tr><th>Code</th><th>Meaning</th></tr></thead><tbody>
 <tr><td><code>motabhai::config::invalid_deploy_type</code></td><td><code>type</code> is not <code>github-pages</code>, <code>rsync</code> or <code>s3</code>.</td></tr>
 <tr><td><code>motabhai::config::invalid_deploy_key</code></td><td>A key that belongs to another type, such as <code>bucket</code> on an rsync target.</td></tr>
 <tr><td><code>motabhai::config::missing_deploy_key</code></td><td>A required key is missing, such as an rsync target without <code>target</code>.</td></tr>
-<tr><td><code>motabhai::config::invalid_deploy_value</code></td><td>A value is not valid, such as an empty <code>remote</code> or a <code>cname</code> with <code>https://</code>.</td></tr>
+<tr><td><code>motabhai::config::invalid_deploy_value</code></td><td>A value is not valid, such as an empty <code>remote</code>, a <code>branch</code> that is not a branch name, or a <code>cname</code> with <code>https://</code>.</td></tr>
 </tbody></table>
 <p>Problems while deploying, such as a remote that is not a repository or a
 request the server refuses, are <code>motabhai::deploy::failed</code>, with the
 underlying error.</p>
+<h2>Deploying from the admin</h2>
+<p>While <code>motabhai serve</code> runs, the dashboard of the <a href="/motabhai/admin/">admin</a> at
+<code>/admin/</code> lists these targets with a <strong>Deploy</strong> button each. It asks first,
+then runs <code>motabhai deploy &lt;name&gt;</code> in the project, so the hooks, checks and
+build are the same as on the command line, and shows its output as it
+runs. Credentials still come from the environment <code>motabhai serve</code> was
+started in; the admin never shows them.</p>
 <h2>GitHub Pages</h2>
 <pre><code class="language-toml">[deploy.github-pages]
 type = "github-pages"
@@ -73,7 +84,7 @@ branch = "gh-pages"     # the default
 cname = "www.example.com"
 </code></pre>
 <table><thead><tr><th>Key</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
-<tr><td><code>remote</code></td><td><code>"origin"</code></td><td>Where to push: the name of a git remote of the project's repository, or a repository URL or path.</td></tr>
+<tr><td><code>remote</code></td><td><code>"origin"</code></td><td>Where to push: the name of a git remote of the project's repository, or a repository URL or path. A relative path is relative to the project root.</td></tr>
 <tr><td><code>branch</code></td><td><code>"gh-pages"</code></td><td>The branch the site is committed to.</td></tr>
 <tr><td><code>cname</code></td><td>none</td><td>A custom domain. If set, a <code>CNAME</code> file with it is added to the site.</td></tr>
 </tbody></table>
@@ -81,47 +92,57 @@ cname = "www.example.com"
 creating the branch if it does not exist, and pushes it. It never
 force-pushes, so commits others made on the branch are kept. Each commit
 holds the whole site plus a <code>.nojekyll</code> file, so GitHub serves paths
-starting with <code>_</code> as they are instead of running Jekyll. If the output is
-the same as what the branch already holds, nothing is committed or pushed.</p>
-<p>It needs <code>git</code> on your <code>PATH</code>, and it uses the project's own repository
-and its credentials, so whatever lets you <code>git push</code> lets you deploy. With
-the default <code>remote = "origin"</code>, the project must be inside a git
-repository with that remote. No <code>gh-pages</code> branch is created in your local repository.</p>
+starting with <code>_</code> as they are instead of running Jekyll. Every file of the
+output is committed, whatever <code>.gitignore</code> says. If the output is the same
+as what the branch already holds, nothing is committed or pushed, and if
+the branch moved while the site was being deployed the push fails rather
+than overwrite it.</p>
+<p>The commit's message is <code>Deploy &lt;site name&gt;</code>, and in a git repository it
+names the commit the site was built from. Its author is the one git is configured with,
+or <code>motabhai &lt;motabhai@localhost&gt;</code> where git has none, as on a CI runner.</p>
+<p>It needs <code>git</code> on your <code>PATH</code> (<code>motabhai::deploy::missing_tool</code>
+otherwise), and it uses the project's own repository and its credentials,
+so whatever lets you <code>git push</code> lets you deploy. Git is not allowed to ask
+for a password, so a push that would need one fails. With the default
+<code>remote = "origin"</code>, the project must be inside a git repository with that
+remote. A project that is not in a git repository can still deploy to a
+<code>remote</code> that is a URL or a path. No <code>gh-pages</code> branch is created in your
+local repository, and its working tree is not touched.</p>
 <h3>Setting up a GitHub Pages site</h3>
 <p><code>motabhai new</code> already includes the <code>[deploy.github-pages]</code> target above
 (without <code>cname</code>) and a GitHub Actions workflow,
 <code>.github/workflows/deploy.yml</code>, that deploys on every push to <code>main</code>:</p>
-<pre style="background-color:#ffffff;">
-<span style="color:#63a35c;">name</span><span style="color:#323232;">: </span><span style="color:#183691;">Deploy
-</span><span style="color:#323232;">
-</span><span style="color:#0086b3;">on</span><span style="color:#323232;">:
-</span><span style="color:#323232;">  </span><span style="color:#63a35c;">push</span><span style="color:#323232;">:
-</span><span style="color:#323232;">    </span><span style="color:#63a35c;">branches</span><span style="color:#323232;">: [</span><span style="color:#183691;">main</span><span style="color:#323232;">]
-</span><span style="color:#323232;">  </span><span style="color:#63a35c;">workflow_dispatch</span><span style="color:#323232;">:
-</span><span style="color:#323232;">
-</span><span style="color:#63a35c;">permissions</span><span style="color:#323232;">:
-</span><span style="color:#323232;">  </span><span style="color:#63a35c;">contents</span><span style="color:#323232;">: </span><span style="color:#183691;">write
-</span><span style="color:#323232;">
-</span><span style="color:#63a35c;">concurrency</span><span style="color:#323232;">:
-</span><span style="color:#323232;">  </span><span style="color:#63a35c;">group</span><span style="color:#323232;">: </span><span style="color:#183691;">deploy
-</span><span style="color:#323232;">  </span><span style="color:#63a35c;">cancel-in-progress</span><span style="color:#323232;">: </span><span style="color:#0086b3;">false
-</span><span style="color:#323232;">
-</span><span style="color:#63a35c;">jobs</span><span style="color:#323232;">:
-</span><span style="color:#323232;">  </span><span style="color:#63a35c;">deploy</span><span style="color:#323232;">:
-</span><span style="color:#323232;">    </span><span style="color:#63a35c;">runs-on</span><span style="color:#323232;">: </span><span style="color:#183691;">ubuntu-latest
-</span><span style="color:#323232;">    </span><span style="color:#63a35c;">env</span><span style="color:#323232;">:
-</span><span style="color:#323232;">      </span><span style="color:#63a35c;">MOTABHAI_VERSION</span><span style="color:#323232;">: </span><span style="color:#183691;">&quot;0.1.0&quot;
-</span><span style="color:#323232;">    </span><span style="color:#63a35c;">steps</span><span style="color:#323232;">:
-</span><span style="color:#323232;">      - </span><span style="color:#63a35c;">uses</span><span style="color:#323232;">: </span><span style="color:#183691;">actions/checkout@v5
-</span><span style="color:#323232;">      - </span><span style="color:#63a35c;">name</span><span style="color:#323232;">: </span><span style="color:#183691;">Install motabhai
-</span><span style="color:#323232;">        </span><span style="color:#63a35c;">run</span><span style="color:#323232;">: </span><span style="font-weight:bold;color:#a71d5d;">|
-</span><span style="color:#183691;">          mkdir -p &quot;$HOME/.local/bin&quot;
-</span><span style="color:#183691;">          curl --proto &#39;=https&#39; --tlsv1.2 -fsSL \
-</span><span style="color:#183691;">            &quot;https://github.com/gamesbrainiac/motabhai/releases/download/v$MOTABHAI_VERSION/motabhai-x86_64-unknown-linux-musl.tar.gz&quot; \
-</span><span style="color:#183691;">            | tar -xz -C &quot;$HOME/.local/bin&quot; motabhai
-</span><span style="color:#183691;">          echo &quot;$HOME/.local/bin&quot; &gt;&gt; &quot;$GITHUB_PATH&quot;
-</span><span style="color:#323232;">      - </span><span style="color:#63a35c;">name</span><span style="color:#323232;">: </span><span style="color:#183691;">Build and deploy
-</span><span style="color:#323232;">        </span><span style="color:#63a35c;">run</span><span style="color:#323232;">: </span><span style="color:#183691;">motabhai deploy github-pages
+<pre style="background-color:#ffffff;background-color:light-dark(#ffffff,#2b303b);color:#323232;color:light-dark(#323232,#c0c5ce);">
+<span style="color:light-dark(#63a35c,#bf616a);">name</span><span style="color:light-dark(#323232,#c0c5ce);">: </span><span style="color:light-dark(#183691,#a3be8c);">Deploy
+
+</span><span style="color:light-dark(#0086b3,#d08770);">on</span><span style="color:light-dark(#323232,#c0c5ce);">:
+  </span><span style="color:light-dark(#63a35c,#bf616a);">push</span><span style="color:light-dark(#323232,#c0c5ce);">:
+    </span><span style="color:light-dark(#63a35c,#bf616a);">branches</span><span style="color:light-dark(#323232,#c0c5ce);">: [</span><span style="color:light-dark(#183691,#a3be8c);">main</span><span style="color:light-dark(#323232,#c0c5ce);">]
+  </span><span style="color:light-dark(#63a35c,#bf616a);">workflow_dispatch</span><span style="color:light-dark(#323232,#c0c5ce);">:
+
+</span><span style="color:light-dark(#63a35c,#bf616a);">permissions</span><span style="color:light-dark(#323232,#c0c5ce);">:
+  </span><span style="color:light-dark(#63a35c,#bf616a);">contents</span><span style="color:light-dark(#323232,#c0c5ce);">: </span><span style="color:light-dark(#183691,#a3be8c);">write
+
+</span><span style="color:light-dark(#63a35c,#bf616a);">concurrency</span><span style="color:light-dark(#323232,#c0c5ce);">:
+  </span><span style="color:light-dark(#63a35c,#bf616a);">group</span><span style="color:light-dark(#323232,#c0c5ce);">: </span><span style="color:light-dark(#183691,#a3be8c);">deploy
+  </span><span style="color:light-dark(#63a35c,#bf616a);">cancel-in-progress</span><span style="color:light-dark(#323232,#c0c5ce);">: </span><span style="color:light-dark(#0086b3,#d08770);">false
+
+</span><span style="color:light-dark(#63a35c,#bf616a);">jobs</span><span style="color:light-dark(#323232,#c0c5ce);">:
+  </span><span style="color:light-dark(#63a35c,#bf616a);">deploy</span><span style="color:light-dark(#323232,#c0c5ce);">:
+    </span><span style="color:light-dark(#63a35c,#bf616a);">runs-on</span><span style="color:light-dark(#323232,#c0c5ce);">: </span><span style="color:light-dark(#183691,#a3be8c);">ubuntu-latest
+    </span><span style="color:light-dark(#63a35c,#bf616a);">env</span><span style="color:light-dark(#323232,#c0c5ce);">:
+      </span><span style="color:light-dark(#63a35c,#bf616a);">MOTABHAI_VERSION</span><span style="color:light-dark(#323232,#c0c5ce);">: </span><span style="color:light-dark(#183691,#c0c5ce);">&quot;</span><span style="color:light-dark(#183691,#a3be8c);">0.1.1</span><span style="color:light-dark(#183691,#c0c5ce);">&quot;
+    </span><span style="color:light-dark(#63a35c,#bf616a);">steps</span><span style="color:light-dark(#323232,#c0c5ce);">:
+      - </span><span style="color:light-dark(#63a35c,#bf616a);">uses</span><span style="color:light-dark(#323232,#c0c5ce);">: </span><span style="color:light-dark(#183691,#a3be8c);">actions/checkout@v5
+      </span><span style="color:light-dark(#323232,#c0c5ce);">- </span><span style="color:light-dark(#63a35c,#bf616a);">name</span><span style="color:light-dark(#323232,#c0c5ce);">: </span><span style="color:light-dark(#183691,#a3be8c);">Install motabhai
+        </span><span style="color:light-dark(#63a35c,#bf616a);">run</span><span style="color:light-dark(#323232,#c0c5ce);">: </span><span style="font-weight:bold;color:light-dark(#a71d5d,#b48ead);">|
+</span><span style="color:light-dark(#183691,#a3be8c);">          mkdir -p &quot;$HOME/.local/bin&quot;
+          curl --proto &#x27;=https&#x27; --tlsv1.2 -fsSL \
+            &quot;https://github.com/gamesbrainiac/motabhai/releases/download/v$MOTABHAI_VERSION/motabhai-x86_64-unknown-linux-musl.tar.gz&quot; \
+            | tar -xz -C &quot;$HOME/.local/bin&quot; motabhai
+          echo &quot;$HOME/.local/bin&quot; &gt;&gt; &quot;$GITHUB_PATH&quot;
+      </span><span style="color:light-dark(#323232,#c0c5ce);">- </span><span style="color:light-dark(#63a35c,#bf616a);">name</span><span style="color:light-dark(#323232,#c0c5ce);">: </span><span style="color:light-dark(#183691,#a3be8c);">Build and deploy
+        </span><span style="color:light-dark(#63a35c,#bf616a);">run</span><span style="color:light-dark(#323232,#c0c5ce);">: </span><span style="color:light-dark(#183691,#a3be8c);">motabhai deploy github-pages
 </span></pre>
 <p>The workflow installs the release of motabhai that created the site; change
 <code>MOTABHAI_VERSION</code> to upgrade. <code>actions/checkout</code> leaves credentials for
@@ -157,13 +178,15 @@ delete = true
 args = ["--compress", "--exclude=.well-known"]
 </code></pre>
 <table><thead><tr><th>Key</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
-<tr><td><code>target</code></td><td>required</td><td>Where to copy the site: <code>user@host:/path</code> for a server over SSH, or a local directory.</td></tr>
+<tr><td><code>target</code></td><td>required</td><td>Where to copy the site: <code>user@host:/path</code> for a server over SSH, or a local directory. A relative directory is relative to the project root.</td></tr>
 <tr><td><code>delete</code></td><td><code>true</code></td><td>Remove files on the target that the build no longer has.</td></tr>
 <tr><td><code>args</code></td><td><code>[]</code></td><td>Extra arguments for <code>rsync</code>, as a list of strings.</td></tr>
 </tbody></table>
-<p>The output directory's contents are copied into <code>target</code>. This needs
-<code>rsync</code> on your <code>PATH</code> (<code>motabhai::deploy::missing_tool</code> otherwise), and
-for a server, SSH access with your usual keys and <code>~/.ssh/config</code>.</p>
+<p>The output directory's contents are copied into <code>target</code>, by running
+<code>rsync -rltz</code>, with <code>--delete</code> unless <code>delete = false</code>, and then <code>args</code>.
+This needs <code>rsync</code> on your <code>PATH</code> (<code>motabhai::deploy::missing_tool</code>
+otherwise), and for a server, SSH access with your usual keys and
+<code>~/.ssh/config</code>.</p>
 <h2>S3 and S3-compatible storage</h2>
 <pre><code class="language-toml">[deploy.bucket]
 type = "s3"
@@ -171,10 +194,10 @@ bucket = "www.example.com"
 region = "eu-west-1"
 </code></pre>
 <table><thead><tr><th>Key</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
-<tr><td><code>bucket</code></td><td>required</td><td>The bucket name.</td></tr>
+<tr><td><code>bucket</code></td><td>required</td><td>The bucket name. On AWS, a name with a dot in it is addressed by path.</td></tr>
 <tr><td><code>region</code></td><td><code>"us-east-1"</code></td><td>The bucket's region.</td></tr>
 <tr><td><code>endpoint</code></td><td>AWS</td><td>The endpoint of S3-compatible storage, such as Cloudflare R2, MinIO or Backblaze B2: an <code>http://</code> or <code>https://</code> URL. The bucket is then addressed by path.</td></tr>
-<tr><td><code>prefix</code></td><td>none</td><td>A key prefix, so the site lives in part of the bucket: with <code>prefix = "www"</code>, <code>index.html</code> is stored as <code>www/index.html</code>.</td></tr>
+<tr><td><code>prefix</code></td><td>none</td><td>A key prefix, so the site lives in part of the bucket: with <code>prefix = "www"</code>, <code>index.html</code> is stored as <code>www/index.html</code>. Slashes around it make no difference.</td></tr>
 <tr><td><code>delete</code></td><td><code>true</code></td><td>Delete objects (under the prefix) that the build no longer has.</td></tr>
 </tbody></table>
 <p>Credentials come from the environment:</p>
@@ -184,11 +207,11 @@ region = "eu-west-1"
 <tr><td><code>AWS_SESSION_TOKEN</code></td><td>Optional, for temporary credentials.</td></tr>
 </tbody></table>
 <p>Without them the deploy fails with <code>motabhai::deploy::credentials</code> before
-anything is sent. Only files whose content changed are uploaded: each
-file's MD5 hash is compared with the object's ETag. Every upload gets a
-<code>Content-Type</code> from the file's extension, such as
-<code>text/html; charset=utf-8</code>. The command reports how many files were
-uploaded, deleted and unchanged.</p>
+the site is built. Requests are signed with AWS Signature Version 4. Only
+files whose content changed are uploaded: each file's MD5 hash is compared
+with the object's ETag. Every upload gets a <code>Content-Type</code> from the file's
+extension, such as <code>text/html; charset=utf-8</code>. The command reports how
+many files were uploaded, deleted and unchanged.</p>
 <p>For Cloudflare R2, for example:</p>
 <pre><code class="language-toml">[deploy.r2]
 type = "s3"
@@ -202,7 +225,7 @@ in front) is set up with your storage provider, not by motabhai.</p>
 </article>
 
       <nav class="pager" aria-label="Previous and next page">
-        <a class="prev" href="/motabhai/dev-server/"><small>Previous</small>Dev server and admin</a>
+        <a class="prev" href="/motabhai/admin/"><small>Previous</small>Admin UI</a>
         <a class="next" href="/motabhai/hooks/"><small>Next</small>Build hooks</a>
       </nav>
 
@@ -227,11 +250,13 @@ in front) is set up with your storage provider, not by motabhai.</p>
         <li><a href="/motabhai/models/">Models and fields</a></li>
         <li><a href="/motabhai/content/">Content files</a></li>
         <li><a href="/motabhai/templates/">Templates</a></li>
+        <li><a href="/motabhai/themes/">Themes</a></li>
         <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
         <li><a href="/motabhai/translations/">Translations</a></li>
         <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
         <li><a href="/motabhai/assets/">Assets and images</a></li>
-        <li><a href="/motabhai/dev-server/">Dev server and admin</a></li>
+        <li><a href="/motabhai/dev-server/">Dev server</a></li>
+        <li><a href="/motabhai/admin/">Admin UI</a></li>
       </ul>
       <h2>Publishing</h2>
       <ul>

@@ -6,7 +6,7 @@
   <title>Build hooks · motabhai docs</title>
   <meta name="description" content="Shell commands that run before and after a build. They are motabhai&#x27;s extension mechanism for now: generate input before the build, or post-process the output after it.">
   <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/motabhai/css/main.2bc88400.css">
+  <link rel="stylesheet" href="/motabhai/css/main.37865f02.css">
 </head>
 <body>
   <a class="skip" href="#content">Skip to the content</a>
@@ -39,8 +39,8 @@ after_build = [
 <tr><td><code>before_build</code></td><td>list of strings</td><td>Commands run before the site is built.</td></tr>
 <tr><td><code>after_build</code></td><td>list of strings</td><td>Commands run after the site is built, and before a deploy.</td></tr>
 </tbody></table>
-<p>Each key is a list of commands, even for one command; a plain string, or a
-misspelt key, is a config error (<code>motabhai::toml</code>).</p>
+<p>Both keys are optional. Each is a list of commands, even for one command;
+a plain string, or a misspelt key, is a config error (<code>motabhai::toml</code>).</p>
 <h2>How hooks run</h2>
 <ul>
 <li>
@@ -57,6 +57,10 @@ whichever directory you ran motabhai from.</p>
 <code>&amp;&amp;</code>, quoting and variables work as in a shell.</p>
 </li>
 <li>
+<p>motabhai prints <code>running &lt;command&gt;</code> before each one. What the command
+prints goes to the terminal, and it has no standard input.</p>
+</li>
+<li>
 <p>Two environment variables are set:</p>
 <table><thead><tr><th>Variable</th><th>Value</th></tr></thead><tbody>
 <tr><td><code>MOTABHAI_ROOT</code></td><td>The project root.</td></tr>
@@ -64,8 +68,9 @@ whichever directory you ran motabhai from.</p>
 </tbody></table>
 </li>
 <li>
-<p>A command that exits with a non-zero status stops everything with
-<code>motabhai::hook::failed</code>, naming the command. A failing <code>before_build</code>
+<p>A command that exits with a non-zero status, or that the shell cannot
+start, stops everything with <code>motabhai::hook::failed</code>, naming the command
+and how it ended. A failing <code>before_build</code>
 hook stops the build before anything is built, and the commands after it
 do not run. A failing <code>after_build</code> hook fails the command, and with
 <code>motabhai deploy</code> nothing is deployed.</p>
@@ -135,11 +140,13 @@ after_build = ["test -f \"$MOTABHAI_OUTPUT/404.html\""]
         <li><a href="/motabhai/models/">Models and fields</a></li>
         <li><a href="/motabhai/content/">Content files</a></li>
         <li><a href="/motabhai/templates/">Templates</a></li>
+        <li><a href="/motabhai/themes/">Themes</a></li>
         <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
         <li><a href="/motabhai/translations/">Translations</a></li>
         <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
         <li><a href="/motabhai/assets/">Assets and images</a></li>
-        <li><a href="/motabhai/dev-server/">Dev server and admin</a></li>
+        <li><a href="/motabhai/dev-server/">Dev server</a></li>
+        <li><a href="/motabhai/admin/">Admin UI</a></li>
       </ul>
       <h2>Publishing</h2>
       <ul>

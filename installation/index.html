@@ -6,7 +6,7 @@
   <title>Installation · motabhai docs</title>
   <meta name="description" content="motabhai is a single executable. Download a release binary, install it with Cargo or Homebrew, or build it from source.">
   <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/motabhai/css/main.2bc88400.css">
+  <link rel="stylesheet" href="/motabhai/css/main.37865f02.css">
 </head>
 <body>
   <a class="skip" href="#content">Skip to the content</a>
@@ -30,8 +30,8 @@
   <p class="lead">motabhai is a single executable. Download a release binary, install it with Cargo or Homebrew, or build it from source.</p>
   <p>Release builds start with version 0.1.0. Every way of installing gives you
 the same <code>motabhai</code> binary; check it with:</p>
-<pre style="background-color:#ffffff;">
-<span style="color:#323232;">motabhai --version
+<pre style="background-color:#ffffff;background-color:light-dark(#ffffff,#2b303b);color:#323232;color:light-dark(#323232,#c0c5ce);">
+<span style="color:light-dark(#323232,#8fa1b3);">motabhai</span><span style="color:light-dark(#323232,#bf616a);"> --version
 </span></pre>
 <h2>Release binaries</h2>
 <p>Each <a href="https://github.com/gamesbrainiac/motabhai/releases">GitHub release</a>
@@ -41,32 +41,32 @@ somewhere on your <code>PATH</code>, such as <code>~/.local/bin</code> or <code>
 <p>If macOS refuses to run a binary you downloaded with a browser, because it
 cannot check the developer, remove the quarantine attribute once, or
 install with Homebrew or Cargo instead:</p>
-<pre style="background-color:#ffffff;">
-<span style="color:#323232;">xattr -d com.apple.quarantine ./motabhai
+<pre style="background-color:#ffffff;background-color:light-dark(#ffffff,#2b303b);color:#323232;color:light-dark(#323232,#c0c5ce);">
+<span style="color:light-dark(#323232,#8fa1b3);">xattr</span><span style="color:light-dark(#323232,#bf616a);"> -d</span><span style="color:light-dark(#323232,#c0c5ce);"> com.apple.quarantine ./motabhai
 </span></pre>
 <h2>Homebrew</h2>
 <p>The Homebrew formula lives in the main repository rather than in a separate
 <code>homebrew-motabhai</code> repository, so tap it with the repository's URL once,
 then install:</p>
-<pre style="background-color:#ffffff;">
-<span style="color:#323232;">brew tap gamesbrainiac/motabhai https://github.com/gamesbrainiac/motabhai
-</span><span style="color:#323232;">brew install motabhai
+<pre style="background-color:#ffffff;background-color:light-dark(#ffffff,#2b303b);color:#323232;color:light-dark(#323232,#c0c5ce);">
+<span style="color:light-dark(#323232,#8fa1b3);">brew</span><span style="color:light-dark(#323232,#c0c5ce);"> tap gamesbrainiac/motabhai https://github.com/gamesbrainiac/motabhai
+</span><span style="color:light-dark(#323232,#8fa1b3);">brew</span><span style="color:light-dark(#323232,#c0c5ce);"> install motabhai
 </span></pre>
 <p>Once the tap is added, <code>brew install gamesbrainiac/motabhai/motabhai</code> names
 the formula in full, and <code>brew upgrade motabhai</code> updates it.</p>
 <h2>Cargo</h2>
 <p>With a Rust toolchain of version 1.100 or later:</p>
-<pre style="background-color:#ffffff;">
-<span style="color:#323232;">cargo install motabhai
+<pre style="background-color:#ffffff;background-color:light-dark(#ffffff,#2b303b);color:#323232;color:light-dark(#323232,#c0c5ce);">
+<span style="color:light-dark(#323232,#8fa1b3);">cargo</span><span style="color:light-dark(#323232,#c0c5ce);"> install motabhai
 </span></pre>
 <p>Cargo builds the binary and puts it in <code>~/.cargo/bin</code>.</p>
 <h2>From source</h2>
 <p>To build the current development version, clone the repository and install
 the <code>motabhai</code> crate from it:</p>
-<pre style="background-color:#ffffff;">
-<span style="color:#323232;">git clone https://github.com/gamesbrainiac/motabhai
-</span><span style="color:#62a35c;">cd</span><span style="color:#323232;"> motabhai
-</span><span style="color:#323232;">cargo install --path crates/motabhai
+<pre style="background-color:#ffffff;background-color:light-dark(#ffffff,#2b303b);color:#323232;color:light-dark(#323232,#c0c5ce);">
+<span style="color:light-dark(#323232,#8fa1b3);">git</span><span style="color:light-dark(#323232,#c0c5ce);"> clone https://github.com/gamesbrainiac/motabhai
+</span><span style="color:light-dark(#62a35c,#96b5b4);">cd</span><span style="color:light-dark(#323232,#c0c5ce);"> motabhai
+</span><span style="color:light-dark(#323232,#8fa1b3);">cargo</span><span style="color:light-dark(#323232,#c0c5ce);"> install</span><span style="color:light-dark(#323232,#bf616a);"> --path</span><span style="color:light-dark(#323232,#c0c5ce);"> crates/motabhai
 </span></pre>
 <p><code>cargo build --release -p motabhai</code> builds it without installing, into
 <code>target/release/motabhai</code>.</p>
@@ -105,11 +105,13 @@ Pages needs <code>git</code>; see <a href="/motabhai/deploy/">Deploying</a>.</p>
         <li><a href="/motabhai/models/">Models and fields</a></li>
         <li><a href="/motabhai/content/">Content files</a></li>
         <li><a href="/motabhai/templates/">Templates</a></li>
+        <li><a href="/motabhai/themes/">Themes</a></li>
         <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
         <li><a href="/motabhai/translations/">Translations</a></li>
         <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
         <li><a href="/motabhai/assets/">Assets and images</a></li>
-        <li><a href="/motabhai/dev-server/">Dev server and admin</a></li>
+        <li><a href="/motabhai/dev-server/">Dev server</a></li>
+        <li><a href="/motabhai/admin/">Admin UI</a></li>
       </ul>
       <h2>Publishing</h2>
       <ul>

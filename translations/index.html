@@ -6,7 +6,7 @@
   <title>Translations · motabhai docs</title>
   <meta name="description" content="A site can be written in several languages. Each page is translated field by field in index.&lt;lang&gt;.md, and every language is served under its own URL prefix.">
   <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/motabhai/css/main.2bc88400.css">
+  <link rel="stylesheet" href="/motabhai/css/main.37865f02.css">
 </head>
 <body>
   <a class="skip" href="#content">Skip to the content</a>
@@ -77,10 +77,13 @@ the English one.</p>
 <ul>
 <li>A translation cannot set <code>_model</code>
 (<code>motabhai::content::alternative_model</code>), and has no required fields of
-its own.</li>
+its own. The fields it does set are checked against the model like any
+content.</li>
 <li><code>_slug</code>, <code>_template</code>, <code>_hidden</code>, <code>_discoverable</code> and <code>_redirect_from</code> may
-differ per language. <code>_hidden</code> and <code>_discoverable</code> fall back to the
-primary's own setting; <code>_redirect_from</code> does not.</li>
+differ per language. Each falls back to what the primary page set, except
+<code>_redirect_from</code>: a translation redirects only from the URLs it lists
+itself.</li>
+<li>A translation with <code>_hidden = true</code> hides the page in that language only.</li>
 <li>A file for a language the config does not have, or for the primary
 language, is <code>motabhai::content::unknown_alternative</code>.</li>
 <li>Attachments are shared: they are copied beside the page in every
@@ -102,7 +105,8 @@ and every query stay within one language.</p>
 <ul>
 <li><code>this._alt</code> is the page's language code.</li>
 <li><code>site.get</code>, <code>site.query</code> and <code>site.root</code> find pages in the page's
-language. <code>site.get("/about", "en")</code> reaches another one.</li>
+language. <code>site.get("/about", "en")</code> reaches another one; a language the
+site does not have is <code>motabhai::template::invalid_query</code>.</li>
 <li><code>"/about"|url</code>, and links in Markdown, lead to the page in the same
 language: <code>/de/about/</code> on a German page.</li>
 <li><code>config.alternatives</code> lists every language with <code>code</code>, <code>name</code>,
@@ -164,11 +168,13 @@ and a paginated page's to page 1.</li>
         <li><a href="/motabhai/models/">Models and fields</a></li>
         <li><a href="/motabhai/content/">Content files</a></li>
         <li><a href="/motabhai/templates/">Templates</a></li>
+        <li><a href="/motabhai/themes/">Themes</a></li>
         <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
         <li><a href="/motabhai/translations/" aria-current="page">Translations</a></li>
         <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
         <li><a href="/motabhai/assets/">Assets and images</a></li>
-        <li><a href="/motabhai/dev-server/">Dev server and admin</a></li>
+        <li><a href="/motabhai/dev-server/">Dev server</a></li>
+        <li><a href="/motabhai/admin/">Admin UI</a></li>
       </ul>
       <h2>Publishing</h2>
       <ul>

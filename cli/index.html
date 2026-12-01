@@ -6,7 +6,7 @@
   <title>Command-line reference · motabhai docs</title>
   <meta name="description" content="Every motabhai command and option.">
   <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/motabhai/css/main.2bc88400.css">
+  <link rel="stylesheet" href="/motabhai/css/main.37865f02.css">
 </head>
 <body>
   <a class="skip" href="#content">Skip to the content</a>
@@ -54,16 +54,18 @@ Errors are printed with their code, such as
 source around them. Commands that load the site report every problem at
 once.</p>
 <h2>motabhai new</h2>
-<pre><code>motabhai new [--tailwind] &lt;PATH&gt;
+<pre><code>motabhai new [--theme &lt;THEME&gt; | --tailwind] &lt;PATH&gt;
 </code></pre>
-<p>Creates a new site at <code>PATH</code>: a config, models for pages and a blog,
-templates, a stylesheet, some content, a <code>.gitignore</code>, a
-<code>[deploy.github-pages]</code> target and a GitHub Actions workflow in
-<code>.github/workflows/deploy.yml</code>. The site is named after the directory. The
-directory may exist if it is empty; otherwise the command fails with
-<code>motabhai::new::not_empty</code> and writes nothing.</p>
+<p>Creates a new site at <code>PATH</code>: a config, models for pages, a blog and
+projects, a menu, some content, the <a href="/motabhai/themes/">themes</a> motabhai ships with
+in <code>themes/</code>, a <code>.gitignore</code>, a <code>[deploy.github-pages]</code> target and a
+GitHub Actions workflow in <code>.github/workflows/deploy.yml</code>. The site is
+named after the directory. The directory may exist if it is empty;
+otherwise the command fails with <code>motabhai::new::not_empty</code> and writes
+nothing. <code>new</code> makes a project, so <code>--project</code> has no effect on it.</p>
 <table><thead><tr><th>Option</th><th>Meaning</th></tr></thead><tbody>
-<tr><td><code>--tailwind</code></td><td>Styles the starter site with Tailwind CSS, pinned to the latest version this motabhai knows.</td></tr>
+<tr><td><code>--theme &lt;THEME&gt;</code></td><td>The theme the site uses: <code>plain</code>, the default, or <code>engineering-fantasy</code>. Both are installed either way, so the site can change between them later. It cannot be combined with <code>--tailwind</code>.</td></tr>
+<tr><td><code>--tailwind</code></td><td>Styles the starter site with Tailwind CSS, pinned to the latest version this motabhai knows. Its templates and stylesheet are the site's own, in <code>templates/</code> and <code>assets/</code>, over the <code>plain</code> theme.</td></tr>
 </tbody></table>
 <h2>motabhai check</h2>
 <pre><code>motabhai check
@@ -73,16 +75,25 @@ problem, without rendering anything. On success it prints a summary:</p>
 <pre><code>ok: My Site (/home/me/mysite/motabhai.toml)
 3 models, 7 records (1 hidden), 1 attachment
 </code></pre>
-<p>Template errors are only found by a build.</p>
+<p>A site with flow blocks or more than one language has them in the
+summary too:</p>
+<pre><code>3 models, 2 flow blocks, 6 records in 2 languages (0 hidden), 1 attachment
+</code></pre>
+<p>Each record is counted once, however many languages it is written in.
+Template errors are only found by a build.</p>
 <h2>motabhai build</h2>
 <pre><code>motabhai build [-o DIR]
 </code></pre>
 <p>Runs the <code>before_build</code> hooks, builds the site, then runs the <code>after_build</code>
 hooks. The build is incremental: it redoes only the outputs whose inputs
 changed since the last build into the same directory, and removes outputs
-whose source is gone.</p>
+whose source is gone. It prints what the output holds and how much of it
+was redone, with redirects, thumbnails and removed files counted too when
+there are any:</p>
+<pre><code>built 7 pages, 0 attachments and 1 asset into public (8 rebuilt)
+</code></pre>
 <table><thead><tr><th>Option</th><th>Meaning</th></tr></thead><tbody>
-<tr><td><code>-o</code>, <code>--output &lt;DIR&gt;</code></td><td>The output directory. Defaults to <code>public</code> in the project root.</td></tr>
+<tr><td><code>-o</code>, <code>--output &lt;DIR&gt;</code></td><td>The output directory. Defaults to <code>public</code> in the project root. A relative path is relative to the current directory, not the project.</td></tr>
 </tbody></table>
 <p>The output directory cannot be the project root, a directory above it, or
 a source directory such as <code>content/</code> or anything inside one
@@ -92,19 +103,29 @@ errors stop the build before anything is written.</p>
 <pre><code>motabhai serve [--port PORT] [--host ADDRESS] [-o DIR]
 </code></pre>
 <p>Builds the site, serves it, rebuilds when files change and reloads the
-browser, and serves the admin UI at <code>/admin/</code>. Hooks are not run. See
-<a href="/motabhai/dev-server/">Dev server and admin UI</a>.</p>
+browser, and serves the admin UI at <code>/admin/</code>. Hooks are not run. The
+site is served under its base path, the path of <code>url</code> in <code>motabhai.toml</code>.
+See <a href="/motabhai/dev-server/">Dev server</a> and <a href="/motabhai/admin/">The admin UI</a>.</p>
+<p>It prints where it listens:</p>
+<pre><code>serving at http://127.0.0.1:5000/
+admin at http://127.0.0.1:5000/admin/
+</code></pre>
 <table><thead><tr><th>Option</th><th>Meaning</th></tr></thead><tbody>
 <tr><td><code>--port &lt;PORT&gt;</code></td><td>The port to listen on. <code>0</code> picks a free one. Default <code>5000</code>.</td></tr>
-<tr><td><code>--host &lt;ADDRESS&gt;</code></td><td>The address to listen on. Default <code>127.0.0.1</code>, so only this machine can connect. The admin UI is only served on a loopback address.</td></tr>
-<tr><td><code>-o</code>, <code>--output &lt;DIR&gt;</code></td><td>The directory to build into and serve. Defaults to <code>public</code> in the project root.</td></tr>
+<tr><td><code>--host &lt;ADDRESS&gt;</code></td><td>The IP address to listen on. Default <code>127.0.0.1</code>, so only this machine can connect. The admin UI is only served on a loopback address.</td></tr>
+<tr><td><code>-o</code>, <code>--output &lt;DIR&gt;</code></td><td>The directory to build into and serve. Defaults to <code>public</code> in the project root. It must be as safe to empty as the output of <code>motabhai build</code>.</td></tr>
 </tbody></table>
 <h2>motabhai deploy</h2>
 <pre><code>motabhai deploy [TARGET] [-o DIR]
 </code></pre>
 <p>Builds the site as <code>motabhai build</code> does, hooks included, then deploys the
 output to the <code>[deploy.TARGET]</code> table of <code>motabhai.toml</code>. <code>TARGET</code> can be
-left out when there is exactly one target. See <a href="/motabhai/deploy/">Deploying</a>.</p>
+left out when there is exactly one target; with none or several the
+command fails with <code>motabhai::deploy::no_target</code>. A name that is not a
+target (<code>motabhai::deploy::unknown_target</code>) and missing S3 credentials
+(<code>motabhai::deploy::credentials</code>) are reported before anything is built.
+On success it prints <code>deployed to TARGET:</code> and what was published. See
+<a href="/motabhai/deploy/">Deploying</a>.</p>
 <table><thead><tr><th>Option</th><th>Meaning</th></tr></thead><tbody>
 <tr><td><code>-o</code>, <code>--output &lt;DIR&gt;</code></td><td>The directory to build into and deploy from. Defaults to <code>public</code> in the project root.</td></tr>
 </tbody></table>
@@ -120,7 +141,7 @@ source directory is never removed.</p>
 </tbody></table>
 <h2>Environment variables</h2>
 <table><thead><tr><th>Variable</th><th>Used by</th></tr></thead><tbody>
-<tr><td><code>MOTABHAI_CACHE_DIR</code></td><td>The per-user cache, where downloaded Tailwind executables are kept.</td></tr>
+<tr><td><code>MOTABHAI_CACHE_DIR</code></td><td>The per-user cache, where downloaded Tailwind executables are kept. By default it is <code>~/Library/Caches/motabhai</code> on macOS, <code>$XDG_CACHE_HOME/motabhai</code> or <code>~/.cache/motabhai</code> on Linux, and <code>%LOCALAPPDATA%\motabhai</code> on Windows.</td></tr>
 <tr><td><code>MOTABHAI_TAILWIND_MIRROR</code></td><td>Where Tailwind executables are downloaded from, in place of Tailwind's GitHub releases.</td></tr>
 <tr><td><code>AWS_ACCESS_KEY_ID</code>, <code>AWS_SECRET_ACCESS_KEY</code>, <code>AWS_SESSION_TOKEN</code></td><td>Credentials for <code>s3</code> deploy targets.</td></tr>
 </tbody></table>
@@ -153,11 +174,13 @@ source directory is never removed.</p>
         <li><a href="/motabhai/models/">Models and fields</a></li>
         <li><a href="/motabhai/content/">Content files</a></li>
         <li><a href="/motabhai/templates/">Templates</a></li>
+        <li><a href="/motabhai/themes/">Themes</a></li>
         <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
         <li><a href="/motabhai/translations/">Translations</a></li>
         <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
         <li><a href="/motabhai/assets/">Assets and images</a></li>
-        <li><a href="/motabhai/dev-server/">Dev server and admin</a></li>
+        <li><a href="/motabhai/dev-server/">Dev server</a></li>
+        <li><a href="/motabhai/admin/">Admin UI</a></li>
       </ul>
       <h2>Publishing</h2>
       <ul>

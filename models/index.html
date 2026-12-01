@@ -6,7 +6,7 @@
   <title>Models and field types · motabhai docs</title>
   <meta name="description" content="A model declares a page&#x27;s fields, their types and defaults, and how the page&#x27;s children and attachments behave.">
   <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/motabhai/css/main.2bc88400.css">
+  <link rel="stylesheet" href="/motabhai/css/main.37865f02.css">
 </head>
 <body>
   <a class="skip" href="#content">Skip to the content</a>
@@ -30,9 +30,12 @@
   <p class="lead">A model declares a page&#x27;s fields, their types and defaults, and how the page&#x27;s children and attachments behave.</p>
   <p>Every page has a model: a TOML file in <code>models/</code>, named after the model's
 ID. <code>models/blog-post.toml</code> is the model <code>blog-post</code>. IDs use lowercase
-letters, digits, <code>-</code> and <code>_</code> (<code>motabhai::model::invalid_id</code>).</p>
+letters, digits, <code>-</code> and <code>_</code>, and start with a letter or a digit
+(<code>motabhai::model::invalid_id</code>). Files in <code>models/</code> that do not end in
+<code>.toml</code>, or whose names start with a dot, are ignored.</p>
 <p>Every table and key of a model is optional, so an empty file is a valid
-model. A page that does not say which model it uses gets one from its
+model. A table or key that is not described here, such as a misspelt
+<code>requird</code>, is <code>motabhai::toml</code>. A page that does not say which model it uses gets one from its
 parent, or else the model <code>page</code>; see <a href="/motabhai/content/">Content files</a>.</p>
 <h2>A complete model</h2>
 <pre><code class="language-toml">[model]
@@ -73,7 +76,7 @@ body = true
 <h2><code>[model]</code></h2>
 <table><thead><tr><th>Key</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
 <tr><td><code>label</code></td><td>the humanised ID (<code>blog-post</code> becomes "Blog post")</td><td>The name the admin UI shows.</td></tr>
-<tr><td><code>template</code></td><td><code>&lt;id&gt;.html</code></td><td>The template pages of this model render with, unless they set <code>_template</code>. It must not be empty.</td></tr>
+<tr><td><code>template</code></td><td><code>&lt;id&gt;.html</code></td><td>The template pages of this model render with, unless they set <code>_template</code>. It must not be empty (<code>motabhai::model::empty_template</code>).</td></tr>
 </tbody></table>
 <h2>Fields</h2>
 <p>Each <code>[fields.&lt;name&gt;]</code> table declares one field. Fields keep the order they
@@ -89,11 +92,11 @@ from every page, so no field can use them
 <tr><td><code>type</code></td><td>Required. One of the types below (<code>motabhai::model::unknown_field_type</code>).</td></tr>
 <tr><td><code>label</code></td><td>The label in the admin UI. Defaults to the humanised name: <code>pub_date</code> becomes "Pub date".</td></tr>
 <tr><td><code>description</code></td><td>Help text shown under the field in the admin UI.</td></tr>
-<tr><td><code>required</code></td><td><code>true</code> if every page must set the field (<code>motabhai::content::missing_field</code>). A required field cannot also have a default.</td></tr>
-<tr><td><code>default</code></td><td>The value a page gets when it leaves the field out. It must be a valid value of the field's type (<code>motabhai::model::invalid_default</code>).</td></tr>
+<tr><td><code>required</code></td><td><code>true</code> if every page must set the field (<code>motabhai::content::missing_field</code>). A required field cannot also have a default (<code>motabhai::model::required_with_default</code>).</td></tr>
+<tr><td><code>default</code></td><td>The value a page gets when it leaves the field out. It must be a valid value of the field's type (<code>motabhai::model::invalid_default</code>). A <code>flow</code> field has none.</td></tr>
 <tr><td><code>body</code></td><td><code>true</code> for the one field that receives the Markdown after the front matter.</td></tr>
-<tr><td><code>choices</code></td><td>For <code>select</code> and <code>checkboxes</code> only: the allowed values, a non-empty list without repeats.</td></tr>
-<tr><td><code>blocks</code></td><td>For <code>flow</code> only: the flow block models the field allows. All of them if left out.</td></tr>
+<tr><td><code>choices</code></td><td>For <code>select</code> and <code>checkboxes</code>: the allowed values, a list of strings. Those types need a non-empty list (<code>motabhai::model::missing_choices</code>), and no other type takes one (<code>motabhai::model::unexpected_choices</code>).</td></tr>
+<tr><td><code>blocks</code></td><td>For <code>flow</code> only: the flow block models the field allows. All of them if left out. See <a href="/motabhai/flow-blocks/">Flow blocks</a>.</td></tr>
 </tbody></table>
 <p>A field that a page leaves out, with no default, has no value: templates
 see <code>none</code>, which prints as nothing.</p>
@@ -109,8 +112,8 @@ type when the site loads. A value of the wrong TOML type is
 <tr><td><code>integer</code></td><td>An integer such as <code>-42</code></td><td>A number</td></tr>
 <tr><td><code>float</code></td><td>A number such as <code>1.5</code>; integers are accepted</td><td>A number</td></tr>
 <tr><td><code>boolean</code></td><td><code>true</code> or <code>false</code></td><td>A boolean</td></tr>
-<tr><td><code>date</code></td><td>A TOML local date: <code>2026-11-29</code>, not quoted</td><td>ISO 8601 text, for <code>dateformat</code></td></tr>
-<tr><td><code>datetime</code></td><td>A TOML date-time, with or without an offset: <code>2026-11-29T09:30:00+01:00</code></td><td>ISO 8601 text</td></tr>
+<tr><td><code>date</code></td><td>A TOML local date, without a time: <code>2026-11-29</code>, not quoted</td><td>ISO 8601 text, for <code>dateformat</code></td></tr>
+<tr><td><code>datetime</code></td><td>A TOML date-time, with a date and a time, with or without an offset: <code>2026-11-29T09:30:00+01:00</code></td><td>ISO 8601 text</td></tr>
 <tr><td><code>url</code></td><td>A URL or a link such as <code>"https://example.com"</code> or <code>"/about/"</code>: not empty, no whitespace (<code>motabhai::field::invalid_url</code>)</td><td>Text; pass it through the <code>url</code> filter for a link</td></tr>
 <tr><td><code>select</code></td><td>One string out of <code>choices</code> (<code>motabhai::field::invalid_choice</code>)</td><td>Text</td></tr>
 <tr><td><code>checkboxes</code></td><td>A list of distinct strings out of <code>choices</code> (<code>motabhai::field::duplicate_choice</code>)</td><td>A list</td></tr>
@@ -143,12 +146,14 @@ front matter is <code>motabhai::content::body_in_front_matter</code>.</p>
 <p>How the children of pages with this model behave.</p>
 <table><thead><tr><th>Key</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
 <tr><td><code>enabled</code></td><td><code>true</code></td><td>Whether pages with this model may have children at all (<code>motabhai::content::children_not_allowed</code>).</td></tr>
-<tr><td><code>model</code></td><td>none</td><td>The model of children that do not set <code>_model</code>. It must be one of <code>allowed_models</code>, if those are given.</td></tr>
+<tr><td><code>model</code></td><td>none</td><td>The model of children that do not set <code>_model</code>. It must be one of <code>allowed_models</code>, if those are given (<code>motabhai::model::default_not_allowed</code>).</td></tr>
 <tr><td><code>allowed_models</code></td><td>any</td><td>The only models children may use (<code>motabhai::content::model_not_allowed</code>).</td></tr>
-<tr><td><code>order_by</code></td><td><code>_id</code> order</td><td>The default order of <code>this.children</code>: field names, each with a leading <code>-</code> for descending order. System fields such as <code>_id</code> may be used.</td></tr>
+<tr><td><code>order_by</code></td><td><code>_id</code> order</td><td>The default order of <code>this.children</code>: field names, each with a leading <code>-</code> for descending order (<code>motabhai::model::invalid_order_by</code> for anything else). The system fields <code>_id</code>, <code>_path</code>, <code>_alt</code>, <code>_model</code>, <code>_template</code>, <code>_slug</code>, <code>_hidden</code> and <code>_discoverable</code> may be used.</td></tr>
 <tr><td><code>hidden</code></td><td><code>false</code></td><td>Whether children are hidden unless they set <code>_hidden = false</code>.</td></tr>
 <tr><td><code>slug_format</code></td><td>the child's <code>_id</code></td><td>How children that do not set <code>_slug</code> get their URL; see <a href="/motabhai/listings/">Listings, feeds and URLs</a>.</td></tr>
 </tbody></table>
+<p><code>model</code> and <code>allowed_models</code> must name models that exist
+(<code>motabhai::model::unknown_model</code>).</p>
 <p>Ordering compares values of the field's type; pages without the field come
 first. Ties keep <code>_id</code> order.</p>
 <h2><code>[attachments]</code></h2>
@@ -189,11 +194,13 @@ every page.</p>
         <li><a href="/motabhai/models/" aria-current="page">Models and fields</a></li>
         <li><a href="/motabhai/content/">Content files</a></li>
         <li><a href="/motabhai/templates/">Templates</a></li>
+        <li><a href="/motabhai/themes/">Themes</a></li>
         <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
         <li><a href="/motabhai/translations/">Translations</a></li>
         <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
         <li><a href="/motabhai/assets/">Assets and images</a></li>
-        <li><a href="/motabhai/dev-server/">Dev server and admin</a></li>
+        <li><a href="/motabhai/dev-server/">Dev server</a></li>
+        <li><a href="/motabhai/admin/">Admin UI</a></li>
       </ul>
       <h2>Publishing</h2>
       <ul>

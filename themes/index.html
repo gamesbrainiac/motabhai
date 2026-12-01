@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Themes · motabhai docs</title>
+  <meta name="description" content="A theme is a directory of templates and assets in themes/. The site names the one it uses, its own files replace the theme&#x27;s, and the admin changes between the themes that are installed.">
+  <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/motabhai/css/main.37865f02.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to the content</a>
+  <header class="site-header">
+    <a class="brand" href="/motabhai/">
+      <img src="/motabhai/images/mascot.svg" alt="" width="36" height="36">
+      <span>motabhai</span>
+    </a>
+    <nav class="top-links" aria-label="Project">
+      <a href="#pages" class="menu-link">Contents</a>
+      <a href="https://github.com/gamesbrainiac/motabhai">GitHub</a>
+      <a href="https://github.com/gamesbrainiac/motabhai/releases">Releases</a>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <main id="content" class="content">
+      
+<article class="prose">
+  <h1>Themes</h1>
+  <p class="lead">A theme is a directory of templates and assets in themes/. The site names the one it uses, its own files replace the theme&#x27;s, and the admin changes between the themes that are installed.</p>
+  <p>A theme supplies the templates and assets that make a site's pages, so the
+same content can be given another look by naming another theme. Every site
+made with <code>motabhai new</code> uses one.</p>
+<h2>Installed themes</h2>
+<p>A theme is a directory of <code>themes/</code>, named after the theme, with the same
+<code>templates/</code> and <code>assets/</code> a site has:</p>
+<pre><code>mysite/
+  motabhai.toml
+  themes/
+    plain/
+      templates/
+        layout.html
+        page.html
+      assets/
+        css/main.css
+    engineering-fantasy/
+      templates/
+      assets/
+</code></pre>
+<p>The themes in <code>themes/</code> are the installed ones. To install another, put
+its directory there. A theme's name is its directory's name: letters,
+digits, <code>-</code>, <code>_</code> and <code>.</code>, not starting with a <code>.</code>.</p>
+<p>A theme has only templates and assets. Models, content and databags are
+the site's own, whichever theme is in use.</p>
+<p><code>theme</code> in <code>[project]</code> names the theme in use:</p>
+<pre><code class="language-toml">[project]
+name = "My site"
+theme = "engineering-fantasy"
+</code></pre>
+<p>A name that is not a directory of <code>themes/</code> is an error
+(<code>motabhai::config::unknown_theme</code>) that lists the installed themes, and
+one that could not be a theme's name, such as a path, is
+<code>motabhai::config::invalid_theme</code>. A site with no <code>theme</code> uses only its
+own <code>templates/</code> and <code>assets/</code>.</p>
+<h2>The themes motabhai ships with</h2>
+<p><code>motabhai new</code> installs both in the new site, and <code>--theme</code> picks the one
+it uses:</p>
+<pre style="background-color:#ffffff;background-color:light-dark(#ffffff,#2b303b);color:#323232;color:light-dark(#323232,#c0c5ce);">
+<span style="color:light-dark(#323232,#8fa1b3);">motabhai</span><span style="color:light-dark(#323232,#c0c5ce);"> new mysite</span><span style="color:light-dark(#323232,#bf616a);"> --theme</span><span style="color:light-dark(#323232,#c0c5ce);"> engineering-fantasy
+</span></pre>
+<table><thead><tr><th>Theme</th><th>Look</th></tr></thead><tbody>
+<tr><td><code>plain</code></td><td>One column of text with the menu on top, light or dark as the system is. The default.</td></tr>
+<tr><td><code>engineering-fantasy</code></td><td>A sidebar with the menu, an icon beside each item, next to the content. On narrow screens the sidebar becomes a drawer. Posts and projects are cards, and the home page shows the three latest posts. It is coral, navy and cream, with a dark variant that follows the system and a light bulb button that overrides it. Blocks of code have line numbers, a button to turn them off and a button to copy the code.</td></tr>
+</tbody></table>
+<p>Both have templates for the models of the starter site: pages, a blog with
+a page for each tag, posts, and projects. Both read the menu from the
+site's <code>databags/menu.toml</code>, a list of <code>items</code> with a <code>label</code> and a
+<code>path</code>. <code>engineering-fantasy</code> also reads each item's <code>icon</code>: <code>home</code>,
+<code>blog</code>, <code>projects</code> or <code>about</code>, and anything else gets a dot. The themes
+are plain files in the site, so you can change them there.</p>
+<p>In both, highlighted code turns light or dark with the rest of the page:
+in <code>engineering-fantasy</code>, the light bulb turns it too.</p>
+<h2>Light and dark code in a theme of your own</h2>
+<p><a href="/motabhai/templates/">Highlighted code</a> carries a light and a dark colour for each
+token, as CSS <code>light-dark()</code>, and the page's <code>color-scheme</code> decides which
+one shows. A stylesheet that sets none gets the light colours. To follow
+the reader's system, set it on the root:</p>
+<pre style="background-color:#ffffff;background-color:light-dark(#ffffff,#2b303b);color:#323232;color:light-dark(#323232,#c0c5ce);">
+<span style="color:light-dark(#323232,#8fa1b3);">:</span><span style="color:light-dark(#323232,#b48ead);">root </span><span style="color:light-dark(#323232,#c0c5ce);">{
+  </span><span style="color:light-dark(#0086b3,#c0c5ce);">color</span><span style="color:light-dark(#323232,#c0c5ce);">-scheme: light dark;
+}
+</span></pre>
+<p>A theme with its own light and dark switch sets <code>color-scheme</code> to <code>light</code>
+or <code>dark</code> from it, as <code>engineering-fantasy</code> does from <code>data-theme</code>:</p>
+<pre style="background-color:#ffffff;background-color:light-dark(#ffffff,#2b303b);color:#323232;color:light-dark(#323232,#c0c5ce);">
+<span style="color:light-dark(#323232,#8fa1b3);">:</span><span style="color:light-dark(#323232,#b48ead);">root</span><span style="color:light-dark(#323232,#8fa1b3);">[</span><span style="color:light-dark(#795da3,#d08770);">data-theme</span><span style="font-weight:bold;color:light-dark(#a71d5d,#c0c5ce);">=</span><span style="color:light-dark(#183691,#c0c5ce);">&quot;</span><span style="color:light-dark(#183691,#a3be8c);">dark</span><span style="color:light-dark(#183691,#c0c5ce);">&quot;</span><span style="color:light-dark(#323232,#8fa1b3);">] </span><span style="color:light-dark(#323232,#c0c5ce);">{
+  </span><span style="color:light-dark(#0086b3,#c0c5ce);">color</span><span style="color:light-dark(#323232,#c0c5ce);">-scheme: dark;
+}
+</span></pre>
+<p>Code blocks carry their own background, so a stylesheet's background for
+<code>pre</code> shows only on blocks that are not highlighted.</p>
+<h2>The site's own files come first</h2>
+<p>A file of the site's <code>templates/</code> or <code>assets/</code> replaces the theme's file
+of the same path, and the theme supplies the rest:</p>
+<pre><code>mysite/
+  templates/
+    page.html            # used in place of themes/plain/templates/page.html
+  assets/
+    favicon.ico          # added to the theme's assets
+  themes/plain/
+    templates/
+      layout.html        # still used: page.html extends it
+      page.html
+</code></pre>
+<p>This is how to change one template of a theme and keep the others, and
+how <code>motabhai new --tailwind</code> works: its <code>layout.html</code>, <code>blog-post.html</code>
+and stylesheet are the site's own, over the <code>plain</code> theme. <code>--tailwind</code>
+and <code>--theme</code> cannot be given together.</p>
+<p>A stylesheet's <code>@import</code>s are looked up beside it, so a theme's stylesheet
+imports the theme's partials and the site's imports the site's.</p>
+<p>With <a href="/motabhai/assets/">Tailwind CSS</a>, the theme's templates are scanned for class
+names too, and the input stylesheet may be the theme's.</p>
+<h2>Changing the theme</h2>
+<p>Edit <code>theme</code> in <code>motabhai.toml</code>, or open <strong>Themes</strong> in the
+<a href="/motabhai/admin/">admin</a>: it lists the installed themes, marks the one in use,
+and changes to the one you choose. It rewrites only that setting, leaving
+the file's comments and formatting alone, and the site is rebuilt with
+the new theme. A site with no <code>theme</code> can be given one there.</p>
+<p>The page also lists the site's own templates and assets, since those
+replace the files of whichever theme is in use.</p>
+<p>The next build after a change of theme rebuilds the pages and removes the
+old theme's files from the output. <code>motabhai serve</code> watches <code>themes/</code>
+too, and a change to a file of the theme rebuilds only what uses it.</p>
+<p>Changing the theme changes templates and assets, not content or models.
+A theme needs a template for each model the content uses, so a site
+changes cleanly between themes made for the same models, as the two
+shipped ones are.</p>
+
+</article>
+
+      <nav class="pager" aria-label="Previous and next page">
+        <a class="prev" href="/motabhai/templates/"><small>Previous</small>Templates</a>
+        <a class="next" href="/motabhai/flow-blocks/"><small>Next</small>Flow blocks</a>
+      </nav>
+
+      <footer class="site-footer">
+        <p>
+          This site is built with motabhai itself.
+          <a href="https://github.com/gamesbrainiac/motabhai/blob/main/docs/content/themes/index.md">Edit this page on GitHub</a>.
+        </p>
+      </footer>
+    </main>
+
+    <nav id="pages" class="sidebar" aria-label="Documentation">
+      <h2>Getting started</h2>
+      <ul>
+        <li><a href="/motabhai/">Introduction</a></li>
+        <li><a href="/motabhai/installation/">Installation</a></li>
+        <li><a href="/motabhai/quickstart/">Quickstart</a></li>
+      </ul>
+      <h2>Guide</h2>
+      <ul>
+        <li><a href="/motabhai/configuration/">Project layout and config</a></li>
+        <li><a href="/motabhai/models/">Models and fields</a></li>
+        <li><a href="/motabhai/content/">Content files</a></li>
+        <li><a href="/motabhai/templates/">Templates</a></li>
+        <li><a href="/motabhai/themes/" aria-current="page">Themes</a></li>
+        <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
+        <li><a href="/motabhai/translations/">Translations</a></li>
+        <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
+        <li><a href="/motabhai/assets/">Assets and images</a></li>
+        <li><a href="/motabhai/dev-server/">Dev server</a></li>
+        <li><a href="/motabhai/admin/">Admin UI</a></li>
+      </ul>
+      <h2>Publishing</h2>
+      <ul>
+        <li><a href="/motabhai/deploy/">Deploying</a></li>
+        <li><a href="/motabhai/hooks/">Build hooks</a></li>
+      </ul>
+      <h2>Reference</h2>
+      <ul>
+        <li><a href="/motabhai/cli/">Command line</a></li>
+      </ul>
+    </nav>
+  </div>
+</body>
+</html>

@@ -6,7 +6,7 @@
   <title>Assets and images · motabhai docs</title>
   <meta name="description" content="Files in assets/ are copied to the output, with stylesheets bundled and fingerprinted by Lightning CSS. Tailwind CSS is an opt-in. Image attachments have sizes, EXIF data and thumbnails.">
   <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/motabhai/css/main.2bc88400.css">
+  <link rel="stylesheet" href="/motabhai/css/main.37865f02.css">
 </head>
 <body>
   <a class="skip" href="#content">Skip to the content</a>
@@ -37,16 +37,20 @@
 &lt;script src="{{ '/js/site.js'|asseturl }}" defer&gt;&lt;/script&gt;
 &lt;img src="{{ '/images/logo.svg'|asseturl }}" alt=""&gt;
 </code></pre>
+<p>With a <a href="/motabhai/themes/">theme</a>, the theme's <code>assets/</code> are built too, and a file
+of the site's <code>assets/</code> replaces the theme's file of the same path.</p>
 <p>An asset and a page cannot have the same output path
 (<code>motabhai::build::output_conflict</code>).</p>
 <h2>Stylesheets</h2>
 <p>Every <code>.css</code> file in <code>assets/</code> is processed with
 <a href="https://lightningcss.dev">Lightning CSS</a>, which is built into motabhai:</p>
 <ul>
-<li><code>@import</code>s of local files are bundled into the stylesheet. Imports of
-URLs are kept as they are.</li>
+<li><code>@import</code>s of local files are bundled into the stylesheet. A path is
+relative to the importing file, or to <code>assets/</code> if it starts with <code>/</code>.
+Imports of URLs are kept as they are.</li>
 <li>Newer syntax, such as nesting, is rewritten, and vendor prefixes are
-added, for the browsers <code>css.browsers</code> names.</li>
+added, for the browsers <code>css.browsers</code> names:
+<a href="https://browsersl.ist">Browserslist</a> queries, <code>["defaults"]</code> unless set.</li>
 <li>The result is minified, unless <code>css.minify = false</code>.</li>
 <li>The file name gets a hash of the built stylesheet, such as
 <code>css/main.3f2a9c1b.css</code>, unless <code>css.fingerprint = false</code>. <code>asseturl</code>
@@ -54,18 +58,18 @@ links to the hashed name, so browsers can cache stylesheets forever.</li>
 </ul>
 <p>Files whose names start with <code>_</code> are <strong>partials</strong>: they are built only into
 the stylesheets that import them, and cannot be linked to.</p>
-<pre style="background-color:#ffffff;">
-<span style="font-style:italic;color:#969896;">/* assets/css/main.css */
-</span><span style="font-weight:bold;color:#a71d5d;">@import </span><span style="color:#183691;">&quot;_base.css&quot;</span><span style="color:#323232;">;
-</span><span style="font-weight:bold;color:#a71d5d;">@import </span><span style="color:#183691;">&quot;../vendor/reset.css&quot;</span><span style="color:#323232;">;
-</span><span style="color:#323232;">
-</span><span style="color:#323232;">.</span><span style="color:#795da3;">card </span><span style="color:#323232;">{
-</span><span style="color:#323232;">  </span><span style="color:#0086b3;">user-select</span><span style="color:#323232;">: none;
-</span><span style="color:#323232;">
-</span><span style="color:#323232;">  &amp;:hover {
-</span><span style="color:#323232;">    color: red;
-</span><span style="color:#323232;">  }
-</span><span style="color:#323232;">}
+<pre style="background-color:#ffffff;background-color:light-dark(#ffffff,#2b303b);color:#323232;color:light-dark(#323232,#c0c5ce);">
+<span style="font-style:italic;color:light-dark(#969896,#65737e);">/* assets/css/main.css */
+</span><span style="font-weight:bold;color:light-dark(#a71d5d,#b48ead);">@import </span><span style="color:light-dark(#183691,#c0c5ce);">&quot;</span><span style="color:light-dark(#183691,#a3be8c);">_base.css</span><span style="color:light-dark(#183691,#c0c5ce);">&quot;</span><span style="color:light-dark(#323232,#c0c5ce);">;
+</span><span style="font-weight:bold;color:light-dark(#a71d5d,#b48ead);">@import </span><span style="color:light-dark(#183691,#c0c5ce);">&quot;</span><span style="color:light-dark(#183691,#a3be8c);">../vendor/reset.css</span><span style="color:light-dark(#183691,#c0c5ce);">&quot;</span><span style="color:light-dark(#323232,#c0c5ce);">;
+
+</span><span style="color:light-dark(#323232,#8fa1b3);">.</span><span style="color:light-dark(#795da3,#d08770);">card </span><span style="color:light-dark(#323232,#c0c5ce);">{
+  </span><span style="color:light-dark(#0086b3,#c0c5ce);">user-select</span><span style="color:light-dark(#323232,#c0c5ce);">: none;
+
+  &amp;:hover {
+    color: red;
+  }
+}
 </span></pre>
 <pre><code class="language-toml"># motabhai.toml
 [css]
@@ -73,8 +77,11 @@ browsers = ["safari 15"]   # nesting rewritten, -webkit-user-select added
 </code></pre>
 <p>A syntax error, an import that does not exist, or an import from outside
 <code>assets/</code> fails the build with a location (<code>motabhai::css::syntax</code>,
-<code>motabhai::css::import</code>). Only stylesheets are fingerprinted; other assets
-keep their names. <code>url()</code> references inside stylesheets are not rewritten,
+<code>motabhai::css::import</code>), as does an error Lightning CSS reports while
+minifying or writing the stylesheet (<code>motabhai::css::invalid</code>). A query in
+<code>css.browsers</code> that Browserslist does not know is
+<code>motabhai::config::invalid_browsers</code>. Only stylesheets are fingerprinted;
+other assets keep their names. <code>url()</code> references inside stylesheets are not rewritten,
 so keep them relative to the stylesheet.</p>
 <p>Changing a stylesheet changes its hash, which rebuilds the pages that link
 to it. A change that builds the same CSS, such as a new comment, rebuilds
@@ -86,16 +93,18 @@ version = "4.3.5"          # an exact Tailwind CSS 4 version
 input = "css/main.css"     # the default
 </code></pre>
 <p>and import Tailwind in the input stylesheet:</p>
-<pre style="background-color:#ffffff;">
-<span style="font-style:italic;color:#969896;">/* assets/css/main.css */
-</span><span style="font-weight:bold;color:#a71d5d;">@import </span><span style="color:#183691;">&quot;tailwindcss&quot;</span><span style="color:#323232;">;
+<pre style="background-color:#ffffff;background-color:light-dark(#ffffff,#2b303b);color:#323232;color:light-dark(#323232,#c0c5ce);">
+<span style="font-style:italic;color:light-dark(#969896,#65737e);">/* assets/css/main.css */
+</span><span style="font-weight:bold;color:light-dark(#a71d5d,#b48ead);">@import </span><span style="color:light-dark(#183691,#c0c5ce);">&quot;</span><span style="color:light-dark(#183691,#a3be8c);">tailwindcss</span><span style="color:light-dark(#183691,#c0c5ce);">&quot;</span><span style="color:light-dark(#323232,#c0c5ce);">;
 </span></pre>
 <p><code>motabhai new --tailwind</code> sets both up. During a build, motabhai runs the
-Tailwind standalone executable on the input, scanning <code>templates/</code> and
-<code>content/</code> for class names, so classes typed into content work too. Its
+Tailwind standalone executable on the input, scanning <code>templates/</code>,
+<code>content/</code> and the templates of the <a href="/motabhai/themes/">theme</a> in use for class
+names, so classes typed into content work too. Its
 output then goes through the same Lightning CSS processing and
-fingerprinting as any stylesheet. <code>motabhai serve</code> runs Tailwind in watch
-mode.</p>
+fingerprinting as any stylesheet. Only the input is compiled by Tailwind;
+other stylesheets are built as usual. <code>motabhai serve</code> runs Tailwind in
+watch mode.</p>
 <p>motabhai finds the executable in this order:</p>
 <ol>
 <li><code>tailwindcss</code> on your <code>PATH</code>, if it is the pinned version;</li>
@@ -107,13 +116,14 @@ the cache, checked against its published checksum.</li>
 on macOS, <code>$XDG_CACHE_HOME/motabhai</code> or <code>~/.cache/motabhai</code> on Linux, and
 <code>%LOCALAPPDATA%\motabhai</code> on Windows. <code>MOTABHAI_TAILWIND_MIRROR</code> replaces
 the download location. CI runners need no extra step: the first build
-downloads Tailwind.</p>
+downloads Tailwind. Tailwind publishes executables for macOS and Linux on
+x64 and arm64, and for Windows on x64.</p>
 <p>Errors:</p>
 <table><thead><tr><th>Code</th><th>Meaning</th></tr></thead><tbody>
 <tr><td><code>motabhai::config::invalid_tailwind_version</code></td><td>The version is not an exact 4.x version.</td></tr>
 <tr><td><code>motabhai::config::invalid_tailwind_input</code></td><td>The input is not a <code>.css</code> path inside <code>assets/</code>.</td></tr>
 <tr><td><code>motabhai::tailwind::missing_input</code></td><td>The input stylesheet does not exist.</td></tr>
-<tr><td><code>motabhai::tailwind::unavailable</code></td><td>The pinned version is not on the <code>PATH</code> or in the cache, and cannot be downloaded, for example offline.</td></tr>
+<tr><td><code>motabhai::tailwind::unavailable</code></td><td>The pinned version is not on the <code>PATH</code> or in the cache, and cannot be downloaded, for example offline or on a platform Tailwind has no executable for.</td></tr>
 <tr><td><code>motabhai::tailwind::checksum</code></td><td>A download did not match its checksum. It is not kept.</td></tr>
 <tr><td><code>motabhai::tailwind::failed</code></td><td>Tailwind itself reported an error.</td></tr>
 </tbody></table>
@@ -132,11 +142,18 @@ itself. The format comes from the file's content, not its extension.</p>
 {% endfor %}
 </code></pre>
 <h3>EXIF data</h3>
-<p><code>exif</code> has these attributes, each <code>none</code> when the image does not have it:
-<code>camera_make</code>, <code>camera_model</code>, <code>lens_make</code>, <code>lens_model</code>, <code>artist</code>,
-<code>copyright</code>, <code>description</code>, <code>created_at</code>, <code>iso</code>, <code>f_num</code>, <code>aperture</code>,
-<code>focal_length</code>, <code>exposure_time</code>, <code>latitude</code>, <code>longitude</code>, <code>altitude</code> and
-<code>orientation</code>.</p>
+<p><code>exif</code> has these attributes, each <code>none</code> when the image does not have it:</p>
+<table><thead><tr><th>Attribute</th><th>Value</th></tr></thead><tbody>
+<tr><td><code>camera_make</code>, <code>camera_model</code>, <code>lens_make</code>, <code>lens_model</code></td><td>Text.</td></tr>
+<tr><td><code>artist</code>, <code>copyright</code>, <code>description</code></td><td>Text.</td></tr>
+<tr><td><code>created_at</code></td><td>When the photo was taken, as ISO 8601 text such as <code>2026-11-29T10:30:00</code>, which <code>dateformat</code> accepts.</td></tr>
+<tr><td><code>iso</code></td><td>A whole number, such as <code>400</code>.</td></tr>
+<tr><td><code>f_num</code>, <code>aperture</code>, <code>focal_length</code></td><td>Numbers, such as <code>2.8</code> and <code>23.0</code>.</td></tr>
+<tr><td><code>exposure_time</code></td><td>Text, in seconds: <code>1/250</code>, or <code>2</code> for a long exposure.</td></tr>
+<tr><td><code>latitude</code>, <code>longitude</code></td><td>Decimal degrees, negative for south and west.</td></tr>
+<tr><td><code>altitude</code></td><td>A number, negative below sea level.</td></tr>
+<tr><td><code>orientation</code></td><td>The EXIF orientation, 1 to 8.</td></tr>
+</tbody></table>
 <pre><code class="language-jinja">{% set exif = image.exif %}
 {{ exif.camera_make }} {{ exif.camera_model }}, {{ exif.lens_model }}
 {{ exif.created_at|dateformat("%Y-%m-%d %H:%M") }}
@@ -154,7 +171,7 @@ Arguments can be given by position or by name, and any can be left out or
 </code></pre>
 <table><thead><tr><th>Mode</th><th>Result</th></tr></thead><tbody>
 <tr><td><code>"fit"</code> (default)</td><td>Fits inside the width and height, keeping the aspect ratio. With one of them, the other follows.</td></tr>
-<tr><td><code>"crop"</code></td><td>Fills exactly the width and height, cutting off what does not fit. Needs both.</td></tr>
+<tr><td><code>"crop"</code></td><td>Fills exactly the width and height, keeping the centre and cutting off what does not fit. Needs both.</td></tr>
 <tr><td><code>"stretch"</code></td><td>Exactly the width and height, distorting the image. Needs both.</td></tr>
 </tbody></table>
 <p>For a 40×30 image <code>photo.png</code>:</p>
@@ -167,9 +184,13 @@ Arguments can be given by position or by name, and any can be left out or
 <tr><td><code>thumbnail(20, 20, "crop")</code></td><td><code>photo@20x20_crop.png</code></td><td>20×20</td></tr>
 <tr><td><code>thumbnail(80, 60, mode="stretch")</code></td><td><code>photo@80x60.png</code></td><td>80×60</td></tr>
 </tbody></table>
-<p>Thumbnails are written beside the image. Only the thumbnails some page asks
-for are built, each once, and they are rebuilt only when the image changes.
-JPEGs turned by their EXIF orientation get upright thumbnails. A size that
+<p>Thumbnails are written beside the image, in the image's own format, and
+carry no EXIF data. Only the thumbnails some page asks for are built, each
+once, and they are rebuilt only when the image changes. A thumbnail of a
+hidden page's image is built, though the image itself is not. JPEGs turned
+by their EXIF orientation get upright thumbnails. A thumbnail that would
+get the name of a file that is already there, such as an attachment named
+<code>photo@20x15.png</code>, is <code>motabhai::build::output_conflict</code>. A size that
 is not a positive whole number, an unknown mode, or a file that is not an
 image is <code>motabhai::template::invalid_thumbnail</code>.</p>
 
@@ -177,7 +198,7 @@ image is <code>motabhai::template::invalid_thumbnail</code>.</p>
 
       <nav class="pager" aria-label="Previous and next page">
         <a class="prev" href="/motabhai/listings/"><small>Previous</small>Listings, feeds and URLs</a>
-        <a class="next" href="/motabhai/dev-server/"><small>Next</small>Dev server and admin</a>
+        <a class="next" href="/motabhai/dev-server/"><small>Next</small>Dev server</a>
       </nav>
 
       <footer class="site-footer">
@@ -201,11 +222,13 @@ image is <code>motabhai::template::invalid_thumbnail</code>.</p>
         <li><a href="/motabhai/models/">Models and fields</a></li>
         <li><a href="/motabhai/content/">Content files</a></li>
         <li><a href="/motabhai/templates/">Templates</a></li>
+        <li><a href="/motabhai/themes/">Themes</a></li>
         <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
         <li><a href="/motabhai/translations/">Translations</a></li>
         <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
         <li><a href="/motabhai/assets/" aria-current="page">Assets and images</a></li>
-        <li><a href="/motabhai/dev-server/">Dev server and admin</a></li>
+        <li><a href="/motabhai/dev-server/">Dev server</a></li>
+        <li><a href="/motabhai/admin/">Admin UI</a></li>
       </ul>
       <h2>Publishing</h2>
       <ul>

@@ -6,7 +6,7 @@
   <title>Project layout and motabhai.toml · motabhai docs</title>
   <meta name="description" content="The directories of a motabhai project, and every table and key of its config file.">
   <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/motabhai/css/main.2bc88400.css">
+  <link rel="stylesheet" href="/motabhai/css/main.37865f02.css">
 </head>
 <body>
   <a class="skip" href="#content">Skip to the content</a>
@@ -56,6 +56,8 @@ it.</p>
     menu.toml
   assets/                # copied to the root of the output
     css/main.css         # stylesheets are bundled, minified and fingerprinted
+  themes/                # installed themes
+    plain/               # a theme: its own templates/ and assets/
   .motabhai/             # build state; not content
   public/                # the default output directory
 </code></pre>
@@ -66,6 +68,7 @@ it.</p>
 <tr><td><code>templates/</code></td><td>Templates for pages, blocks, tag pages and the 404 page</td><td><a href="/motabhai/templates/">Templates</a></td></tr>
 <tr><td><code>databags/</code></td><td>TOML files read with <code>bag("name")</code></td><td><a href="/motabhai/templates/">Templates</a></td></tr>
 <tr><td><code>assets/</code></td><td>Stylesheets, scripts, images and other static files</td><td><a href="/motabhai/assets/">Assets and images</a></td></tr>
+<tr><td><code>themes/</code></td><td>Themes: templates and assets the site's own are laid over</td><td><a href="/motabhai/themes/">Themes</a></td></tr>
 </tbody></table>
 <p>Files and directories whose names start with a dot are ignored everywhere,
 so editor and macOS leftovers such as <code>._page.toml</code> do no harm.</p>
@@ -81,8 +84,8 @@ the build did not make.</p>
 in each parent, so you can run them from anywhere inside a project. To
 name the project instead, pass <code>-p</code>/<code>--project</code> with its directory or its
 <code>motabhai.toml</code>:</p>
-<pre style="background-color:#ffffff;">
-<span style="color:#323232;">motabhai build --project docs
+<pre style="background-color:#ffffff;background-color:light-dark(#ffffff,#2b303b);color:#323232;color:light-dark(#323232,#c0c5ce);">
+<span style="color:light-dark(#323232,#8fa1b3);">motabhai</span><span style="color:light-dark(#323232,#c0c5ce);"> build</span><span style="color:light-dark(#323232,#bf616a);"> --project</span><span style="color:light-dark(#323232,#c0c5ce);"> docs
 </span></pre>
 <p>An explicit directory is not searched upward. Outside any project, commands
 fail with <code>motabhai::project::not_found</code>.</p>
@@ -96,6 +99,7 @@ column.</p>
 name = "My Site"
 url = "https://user.github.io/my-site/"
 language = "en"
+theme = "plain"
 
 [css]
 browsers = ["defaults", "safari &gt;= 15"]
@@ -124,9 +128,10 @@ after_build = ["npx pagefind --site \"$MOTABHAI_OUTPUT\""]
 </code></pre>
 <h3><code>[project]</code></h3>
 <table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
-<tr><td><code>name</code></td><td>string</td><td>required</td><td>The site name, shown in templates as <code>config.name</code>. Must not be empty.</td></tr>
-<tr><td><code>url</code></td><td>string</td><td>none</td><td>The absolute <code>http</code> or <code>https</code> URL the site is published at. A trailing <code>/</code> is added if missing. It may not have a query or fragment.</td></tr>
-<tr><td><code>language</code></td><td>string</td><td><code>"en"</code></td><td>The primary language of the content, as a language tag such as <code>en</code>, <code>pt-BR</code> or <code>zh-Hant-TW</code>.</td></tr>
+<tr><td><code>name</code></td><td>string</td><td>required</td><td>The site name, shown in templates as <code>config.name</code>. Must not be empty (<code>motabhai::config::empty_name</code>).</td></tr>
+<tr><td><code>url</code></td><td>string</td><td>none</td><td>The absolute <code>http</code> or <code>https</code> URL the site is published at. A trailing <code>/</code> is added if missing. It may not have a query or fragment (<code>motabhai::config::invalid_url</code>).</td></tr>
+<tr><td><code>language</code></td><td>string</td><td><code>"en"</code></td><td>The primary language of the content, as a language tag such as <code>en</code>, <code>pt-BR</code> or <code>zh-Hant-TW</code> (<code>motabhai::config::invalid_language</code> otherwise).</td></tr>
+<tr><td><code>theme</code></td><td>string</td><td>none</td><td>The <a href="/motabhai/themes/">theme</a> in use: the name of a directory of <code>themes/</code>. Without it the site uses only its own <code>templates/</code> and <code>assets/</code>. A name is letters, digits, <code>-</code>, <code>_</code> and <code>.</code>, and does not start with a <code>.</code> (<code>motabhai::config::invalid_theme</code>); a theme that is not installed is <code>motabhai::config::unknown_theme</code>. The admin's "Themes" page rewrites this key.</td></tr>
 </tbody></table>
 <p><code>url</code> matters in three ways:</p>
 <ul>
@@ -144,7 +149,7 @@ model with a <code>[feed]</code> table on a site without a <code>url</code> is a
 <p>How stylesheets in <code>assets/</code> are processed. See
 <a href="/motabhai/assets/">Assets and images</a>.</p>
 <table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
-<tr><td><code>browsers</code></td><td>list of strings</td><td><code>["defaults"]</code></td><td><a href="https://browsersl.ist">Browserslist</a> queries naming the browsers to support. Vendor prefixes are added, and newer syntax such as nesting is rewritten, for exactly these. The list must not be empty.</td></tr>
+<tr><td><code>browsers</code></td><td>list of strings</td><td><code>["defaults"]</code></td><td><a href="https://browsersl.ist">Browserslist</a> queries naming the browsers to support. Vendor prefixes are added, and newer syntax such as nesting is rewritten, for exactly these. The list must not be empty, and each entry must be a query Browserslist knows (<code>motabhai::config::invalid_browsers</code>).</td></tr>
 <tr><td><code>minify</code></td><td>boolean</td><td><code>true</code></td><td>Whether stylesheets are minified.</td></tr>
 <tr><td><code>fingerprint</code></td><td>boolean</td><td><code>true</code></td><td>Whether built stylesheets get a hash of their content in their file name, such as <code>css/main.3f2a9c1b.css</code>.</td></tr>
 </tbody></table>
@@ -152,15 +157,16 @@ model with a <code>[feed]</code> table on a site without a <code>url</code> is a
 <p>Present only for sites that use Tailwind CSS. See
 <a href="/motabhai/assets/">Assets and images</a>.</p>
 <table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
-<tr><td><code>version</code></td><td>string</td><td>required</td><td>The pinned Tailwind CSS version, an exact 4.x version such as <code>"4.3.5"</code>. Ranges, <code>latest</code> and version 3 are refused.</td></tr>
-<tr><td><code>input</code></td><td>string</td><td><code>"css/main.css"</code></td><td>The stylesheet Tailwind compiles, as a <code>.css</code> path inside <code>assets/</code>.</td></tr>
+<tr><td><code>version</code></td><td>string</td><td>required</td><td>The pinned Tailwind CSS version: an exact version of Tailwind CSS 4 or later, such as <code>"4.3.5"</code>, or a pre-release such as <code>"4.0.0-beta.3"</code>. Ranges, <code>latest</code> and version 3 are refused (<code>motabhai::config::invalid_tailwind_version</code>).</td></tr>
+<tr><td><code>input</code></td><td>string</td><td><code>"css/main.css"</code></td><td>The stylesheet Tailwind compiles, as a <code>.css</code> path inside <code>assets/</code> (<code>motabhai::config::invalid_tailwind_input</code> otherwise). If the site's <code>assets/</code> has no such file, the theme's is compiled.</td></tr>
 </tbody></table>
 <h3><code>[alternatives.&lt;code&gt;]</code></h3>
-<p>One table per language of the content. The table name is the language tag.
+<p>One table per language of the content. The table name is the language tag
+(<code>motabhai::config::invalid_language</code> if it is not one).
 See <a href="/motabhai/translations/">Translations</a>.</p>
 <table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
 <tr><td><code>name</code></td><td>string</td><td>the code</td><td>The language's name, for a language switcher, such as <code>"Deutsch"</code>.</td></tr>
-<tr><td><code>url_prefix</code></td><td>string</td><td><code>/</code> for the primary language, <code>/&lt;code&gt;/</code> otherwise</td><td>The URL path the language is served under. It starts and ends with <code>/</code>. Two languages cannot share one.</td></tr>
+<tr><td><code>url_prefix</code></td><td>string</td><td><code>/</code> for the primary language, <code>/&lt;code&gt;/</code> otherwise</td><td>The URL path the language is served under. It starts and ends with <code>/</code> (<code>motabhai::config::invalid_url_prefix</code>). Two languages cannot share one (<code>motabhai::config::duplicate_url_prefix</code>).</td></tr>
 </tbody></table>
 <p>The primary language is <code>project.language</code>. It may have a table too, to
 give it a name or move it under a prefix.</p>
@@ -169,12 +175,41 @@ give it a name or move it under a prefix.</p>
 <tr><td><code>enabled</code></td><td>boolean</td><td><code>true</code></td><td>Whether to build <code>sitemap.xml</code>. It is only built for a site with a <code>project.url</code>.</td></tr>
 </tbody></table>
 <h3><code>[deploy.&lt;name&gt;]</code></h3>
-<p>One table per place the site is published to, with a <code>type</code> of
-<code>github-pages</code>, <code>rsync</code> or <code>s3</code> and that type's settings. They are
-described in <a href="/motabhai/deploy/">Deploying</a>.</p>
+<p>One table per place the site is published to. The table's name is the
+target <code>motabhai deploy &lt;name&gt;</code> takes, and its <code>type</code> is <code>github-pages</code>,
+<code>rsync</code> or <code>s3</code> (<code>motabhai::config::invalid_deploy_type</code> otherwise). Each
+type takes only its own keys (<code>motabhai::config::invalid_deploy_key</code>).
+<a href="/motabhai/deploy/">Deploying</a> describes what each type does.</p>
+<p><code>type = "github-pages"</code>:</p>
+<table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>remote</code></td><td>string</td><td><code>"origin"</code></td><td>A remote of the project's git repository, or a repository URL or path.</td></tr>
+<tr><td><code>branch</code></td><td>string</td><td><code>"gh-pages"</code></td><td>The branch to commit to.</td></tr>
+<tr><td><code>cname</code></td><td>string</td><td>none</td><td>A custom domain, such as <code>"www.example.com"</code> without <code>https://</code>, written to a <code>CNAME</code> file.</td></tr>
+</tbody></table>
+<p><code>type = "rsync"</code>:</p>
+<table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>target</code></td><td>string</td><td>required</td><td>The destination, such as <code>"me@example.com:/var/www/site"</code> or a local directory.</td></tr>
+<tr><td><code>delete</code></td><td>boolean</td><td><code>true</code></td><td>Whether files the output no longer has are removed from the destination.</td></tr>
+<tr><td><code>args</code></td><td>list of strings</td><td><code>[]</code></td><td>Further arguments for <code>rsync</code>.</td></tr>
+</tbody></table>
+<p><code>type = "s3"</code>:</p>
+<table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>bucket</code></td><td>string</td><td>required</td><td>The bucket's name.</td></tr>
+<tr><td><code>region</code></td><td>string</td><td><code>"us-east-1"</code></td><td>The bucket's region.</td></tr>
+<tr><td><code>endpoint</code></td><td>string</td><td>none</td><td>The <code>http</code> or <code>https</code> URL of a service other than Amazon S3 with the same API. The bucket is then addressed by path.</td></tr>
+<tr><td><code>prefix</code></td><td>string</td><td>none</td><td>The start of every key, to keep the site in part of the bucket. Slashes at its start and end are optional.</td></tr>
+<tr><td><code>delete</code></td><td>boolean</td><td><code>true</code></td><td>Whether objects under the prefix that the output no longer has are deleted.</td></tr>
+</tbody></table>
+<p>A missing <code>target</code> or <code>bucket</code> is <code>motabhai::config::missing_deploy_key</code>,
+and a value that is empty or malformed is
+<code>motabhai::config::invalid_deploy_value</code>.</p>
 <h3><code>[hooks]</code></h3>
-<p><code>before_build</code> and <code>after_build</code>, lists of shell commands run around
-<code>motabhai build</code> and <code>motabhai deploy</code>. See <a href="/motabhai/hooks/">Build hooks</a>.</p>
+<p>Shell commands run around <code>motabhai build</code> and <code>motabhai deploy</code>, but not
+by <code>motabhai serve</code>. See <a href="/motabhai/hooks/">Build hooks</a>.</p>
+<table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>before_build</code></td><td>list of strings</td><td><code>[]</code></td><td>Commands run in order before the site is built.</td></tr>
+<tr><td><code>after_build</code></td><td>list of strings</td><td><code>[]</code></td><td>Commands run in order after the site is built.</td></tr>
+</tbody></table>
 
 </article>
 
@@ -204,11 +239,13 @@ described in <a href="/motabhai/deploy/">Deploying</a>.</p>
         <li><a href="/motabhai/models/">Models and fields</a></li>
         <li><a href="/motabhai/content/">Content files</a></li>
         <li><a href="/motabhai/templates/">Templates</a></li>
+        <li><a href="/motabhai/themes/">Themes</a></li>
         <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
         <li><a href="/motabhai/translations/">Translations</a></li>
         <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
         <li><a href="/motabhai/assets/">Assets and images</a></li>
-        <li><a href="/motabhai/dev-server/">Dev server and admin</a></li>
+        <li><a href="/motabhai/dev-server/">Dev server</a></li>
+        <li><a href="/motabhai/admin/">Admin UI</a></li>
       </ul>
       <h2>Publishing</h2>
       <ul>

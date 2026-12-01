@@ -6,7 +6,7 @@
   <title>Quickstart · motabhai docs</title>
   <meta name="description" content="Create a site, preview it, edit a page in the admin UI, and build it.">
   <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/motabhai/css/main.2bc88400.css">
+  <link rel="stylesheet" href="/motabhai/css/main.37865f02.css">
 </head>
 <body>
   <a class="skip" href="#content">Skip to the content</a>
@@ -31,36 +31,43 @@
   <p>This takes a few minutes and needs only the <code>motabhai</code> binary; see
 <a href="/motabhai/installation/">Installation</a>.</p>
 <h2>1. Create a site and start the dev server</h2>
-<pre style="background-color:#ffffff;">
-<span style="color:#323232;">motabhai new mysite     </span><span style="font-style:italic;color:#969896;"># or: motabhai new mysite --tailwind
-</span><span style="color:#62a35c;">cd</span><span style="color:#323232;"> mysite
-</span><span style="color:#323232;">motabhai serve          </span><span style="font-style:italic;color:#969896;"># http://127.0.0.1:5000/
+<pre style="background-color:#ffffff;background-color:light-dark(#ffffff,#2b303b);color:#323232;color:light-dark(#323232,#c0c5ce);">
+<span style="color:light-dark(#323232,#8fa1b3);">motabhai</span><span style="color:light-dark(#323232,#c0c5ce);"> new mysite     </span><span style="font-style:italic;color:light-dark(#969896,#65737e);"># or: --theme engineering-fantasy, or --tailwind
+</span><span style="color:light-dark(#62a35c,#96b5b4);">cd</span><span style="color:light-dark(#323232,#c0c5ce);"> mysite
+</span><span style="color:light-dark(#323232,#8fa1b3);">motabhai</span><span style="color:light-dark(#323232,#c0c5ce);"> serve          </span><span style="font-style:italic;color:light-dark(#969896,#65737e);"># http://127.0.0.1:5000/
 </span></pre>
-<p><code>motabhai new</code> creates the directory with a config, models, templates, a
-stylesheet and some content. It refuses a directory that already has files
-in it. The site is named after the directory. With <code>--tailwind</code> the
-starter is styled with Tailwind CSS instead of plain CSS.</p>
+<p><code>motabhai new</code> creates the directory with a config, models, some content
+and two <a href="/motabhai/themes/">themes</a>, which hold the templates and stylesheets. It
+refuses a directory that already has files in it. The site is named after
+the directory. It uses the <code>plain</code> theme; <code>--theme engineering-fantasy</code>
+starts with the other, which has a sidebar, post cards and the latest
+posts on the home page. With <code>--tailwind</code> the starter is styled with
+Tailwind CSS instead.</p>
 <h2>2. Look at the site</h2>
 <p>Open <a href="http://127.0.0.1:5000/">http://127.0.0.1:5000/</a>. The starter site has a home page, an about
-page and a blog with one post. Every page the dev server serves has an
+page, a blog with one post and a projects page with one project. Every page the dev server serves has an
 <strong>Edit</strong> button in the corner.</p>
 <p><img src="/motabhai/quickstart/quickstart-site.png" alt="The starter site&#39;s first blog post, with the Edit button in the bottom right corner" /></p>
 <h2>3. Open the admin</h2>
-<p>Open <a href="http://127.0.0.1:5000/admin/">http://127.0.0.1:5000/admin/</a>. It lists every page of the site as a
-tree, with each page's path and model.</p>
-<p><img src="/motabhai/quickstart/quickstart-admin-tree.png" alt="The admin&#39;s page tree: Welcome, About, Blog and the post Hello, world" /></p>
+<p>Open <a href="http://127.0.0.1:5000/admin/">http://127.0.0.1:5000/admin/</a>, the dashboard (see <a href="/motabhai/admin/">The admin UI</a>), and choose <strong>Pages</strong>
+(<a href="http://127.0.0.1:5000/admin/pages">http://127.0.0.1:5000/admin/pages</a>). It lists every page of the site as
+a tree, with each page's path and model.</p>
+<p><img src="/motabhai/quickstart/quickstart-admin-tree.png" alt="The admin&#39;s Pages screen, beside the tree: Welcome, About, Blog with the post Hello, world, and Projects with An example project" /></p>
 <h2>4. Edit a page</h2>
-<p>Click a page in the tree, or the Edit button on the page itself. The form
-comes from the page's model, and the preview beside it reloads after each
-save. Save with the button below the form or with Ctrl+S (Cmd+S on a Mac).
-<strong>Add child</strong> on the blog's form creates a new post.</p>
-<p><img src="/motabhai/quickstart/quickstart-admin-edit.png" alt="The edit form for the post Hello, world, with its fields on the left and a live preview on the right" /></p>
+<p>Click a page in the tree, or the Edit button on the page itself. A post
+opens as a document: its title, a <strong>Properties</strong> panel with its other
+fields, and its text, shown formatted as you type. <strong>Split</strong> shows a live
+preview of the page beside it. Save with the button below or with Ctrl+S
+(Cmd+S on a Mac).
+<strong>New</strong> in the bar at the top, then <strong>New Blog post</strong>, creates a new post,
+and <strong>Themes</strong> changes the site to the other theme.</p>
+<p><img src="/motabhai/quickstart/quickstart-admin-edit.png" alt="The edit page for the post Hello, world: a large title, a closed Properties panel, and the text with its code block shown formatted" /></p>
 <p>Saving writes <code>content/blog/hello-world/index.md</code>. You can edit that file,
 a template or the stylesheet in your editor instead, and the browser
 reloads in the same way.</p>
 <h2>5. Build the site</h2>
-<pre style="background-color:#ffffff;">
-<span style="color:#323232;">motabhai build          </span><span style="font-style:italic;color:#969896;"># writes the finished site to public/
+<pre style="background-color:#ffffff;background-color:light-dark(#ffffff,#2b303b);color:#323232;color:light-dark(#323232,#c0c5ce);">
+<span style="color:light-dark(#323232,#8fa1b3);">motabhai</span><span style="color:light-dark(#323232,#c0c5ce);"> build          </span><span style="font-style:italic;color:light-dark(#969896,#65737e);"># writes the finished site to public/
 </span></pre>
 <p><code>public/</code> now holds plain HTML, CSS and images, ready for any static host.
 The starter's <code>.gitignore</code> already lists <code>public/</code> and <code>.motabhai/</code>, the
@@ -72,29 +79,40 @@ target, so pushing the site to a GitHub repository is most of the work.
 targets.</p>
 <h2>What the starter contains</h2>
 <pre><code>mysite/
-  motabhai.toml          # name, url, language
+  motabhai.toml          # name, url, language, theme and the deploy target
   models/
     page.toml            # a page: title and body
-    blog.toml            # the blog index: lists posts newest first
+    blog.toml            # the blog index: lists posts newest first, with a page per tag
     blog-post.toml       # a post: title, date, summary, tags, body
+    projects.toml        # the projects page: lists projects
+    project.toml         # a project: title, summary, link, body
   content/
     index.md             # the home page
     about/index.md
     blog/
       index.md
       hello-world/index.md
-  templates/
-    layout.html          # the HTML skeleton every page extends
-    page.html
-    blog.html
-    blog-post.html
+    projects/
+      index.md
+      example-project/index.md
   databags/menu.toml     # the navigation menu, read with bag("menu")
-  assets/css/main.css
+  themes/
+    plain/               # the theme in use
+      templates/
+        layout.html      # the HTML skeleton every page extends
+        page.html        # one template for each model, and tag.html
+        ...
+      assets/css/main.css
+    engineering-fantasy/ # the other theme, to change to
+      templates/         # the same, and card.html for its cards
+      assets/css/main.css
   .github/workflows/deploy.yml
   .gitignore
 </code></pre>
 <p>From here, <a href="/motabhai/configuration/">Project layout and configuration</a> explains
-each of these.</p>
+each of these. To change a template, edit it in the theme, or put a file
+of the same path in the site's own <code>templates/</code>, which replaces the
+theme's; see <a href="/motabhai/themes/">Themes</a>.</p>
 
 </article>
 
@@ -124,11 +142,13 @@ each of these.</p>
         <li><a href="/motabhai/models/">Models and fields</a></li>
         <li><a href="/motabhai/content/">Content files</a></li>
         <li><a href="/motabhai/templates/">Templates</a></li>
+        <li><a href="/motabhai/themes/">Themes</a></li>
         <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
         <li><a href="/motabhai/translations/">Translations</a></li>
         <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
         <li><a href="/motabhai/assets/">Assets and images</a></li>
-        <li><a href="/motabhai/dev-server/">Dev server and admin</a></li>
+        <li><a href="/motabhai/dev-server/">Dev server</a></li>
+        <li><a href="/motabhai/admin/">Admin UI</a></li>
       </ul>
       <h2>Publishing</h2>
       <ul>
