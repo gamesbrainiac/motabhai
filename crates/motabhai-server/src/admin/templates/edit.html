@@ -12,7 +12,7 @@
 {% endblock %}
 {% block main %}
 <div class="page-head" data-page-key="{{ key }}" data-page-title="{{ title }}" data-page-path="{{ path }}">
-  <h1>{{ title }}{% if translation %} <span class="tag">{{ language }}</span>{% endif %}</h1>
+  <h1{% if writing %} class="visually-hidden"{% endif %}>{{ title }}{% if translation %} <span class="tag">{{ language }}</span>{% endif %}</h1>
   <p class="meta"><code>{{ path }}</code> · {{ model }}{% if hidden %} · <span class="tag">hidden</span>{% endif %}</p>
   {%- if languages %}
   <nav class="langs" aria-label="Languages">
@@ -32,15 +32,40 @@
   </div>
 </div>
 {%- endif %}
-<div class="split"{% if preview %} data-view{% endif %}>
+<div class="split"{% if preview %} data-view{% endif %}{% if writing %} data-writing{% endif %}>
   <div class="left">
-    <form method="post" action="{{ action }}" class="editor card"{% if preview %} data-preview="{{ preview_action }}"{% endif %}>
+    <div class="draft-banner" data-draft-banner role="region" aria-label="Unsaved draft" hidden><p data-draft-text></p><p data-draft-stale hidden>This page has changed on disk since.</p><div class="banner-actions"><button type="button" data-draft-restore>Restore</button> <button type="button" data-draft-discard>Discard</button></div></div>
+    <form method="post" action="{{ action }}" class="editor card" data-draft-key="{{ path }}&#10;{{ alt }}" data-revision="{{ revision }}"{% if refused %} data-refused{% endif %}{% if preview %} data-preview="{{ preview_action }}"{% endif %}>
       <button type="submit" name="_action" value="save" class="default-submit" tabindex="-1" aria-hidden="true">Save</button>
       <div id="fields">
         {%- if translation %}<p class="help">Fields left empty show the primary language's value, shown greyed out.</p>{% endif %}
+        {%- if writing %}
+        {%- set t = doc.title %}
+        <div class="doc-head{% if t.problems %} invalid{% endif %}">
+          <label for="in-title" class="visually-hidden">{{ t.label }}</label>
+          <input type="text" class="doc-title" id="in-title" name="title" value="{{ t.value }}" placeholder="{{ t.placeholder or 'Untitled' }}"{% if t.required %} aria-required="true"{% endif %}{% if t.description %} aria-describedby="help-title"{% endif %}>
+          {%- if t.description %}<p class="help" id="help-title">{{ t.description }}</p>{% endif %}
+          {{ problem_list(t.problems) }}
+        </div>
+        {%- if doc.properties %}
+        <details class="panel properties"{% if doc.properties_open %} open{% endif %}>
+          <summary aria-label="Properties, {{ doc.properties_count }} field{% if doc.properties_count != 1 %}s{% endif %}">Properties <span class="count">{{ doc.properties_count }}</span></summary>
+          <div class="panel-body">
+          {%- for f in doc.properties %}
+          {{ field(f, action) }}
+          {%- endfor %}
+          </div>
+        </details>
+        {%- endif %}
+        {{ field(doc.body, action, false, true) }}
+        {%- for f in doc.rest %}
+        {{ field(f, action) }}
+        {%- endfor %}
+        {%- else %}
         {%- for f in fields %}
         {{ field(f, action) }}
         {%- endfor %}
+        {%- endif %}
         <details class="panel system"{% for s in system %}{% if s.value or s.problems %} open{% endif %}{% endfor %}>
           <summary>Page settings</summary>
           <div class="panel-body">
@@ -64,7 +89,7 @@
           </div>
         </details>
       </div>
-      <div class="save-bar"><button type="submit" name="_action" value="save" class="primary" data-shortcut="mod+s">Save</button></div>
+      <div class="save-bar"><span class="unsaved" data-unsaved role="status" hidden>Unsaved changes</span><button type="submit" name="_action" value="save" class="primary" data-shortcut="mod+s">Save</button></div>
     </form>
     <details class="panel card" id="attachments"{% if attachments or attachment_problems %} open{% endif %}>
       <summary>Attachments{% if attachments %} <span class="count">{{ attachments | length }}</span>{% endif %}</summary>

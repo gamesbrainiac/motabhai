@@ -1,3 +1,5 @@
 /target
 /dist
 /.idea
+/.claude/settings.local.json
+/.openidea

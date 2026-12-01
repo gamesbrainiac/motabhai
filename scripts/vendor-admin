@@ -20,9 +20,17 @@ cat > "$work/package.json" <<'JSON'
   "private": true,
   "type": "module",
   "dependencies": {
+    "@codemirror/autocomplete": "6.20.4",
     "@codemirror/commands": "6.11.2",
     "@codemirror/lang-html": "6.4.12",
+    "@codemirror/lang-css": "6.3.1",
+    "@codemirror/lang-javascript": "6.2.5",
+    "@codemirror/lang-json": "6.0.2",
     "@codemirror/lang-markdown": "6.5.3",
+    "@codemirror/lang-python": "6.2.1",
+    "@codemirror/lang-rust": "6.0.2",
+    "@codemirror/lang-sql": "6.10.0",
+    "@codemirror/lang-yaml": "6.1.3",
     "@codemirror/language": "6.13.1",
     "@codemirror/legacy-modes": "6.5.5",
     "@codemirror/search": "6.7.3",
@@ -35,15 +43,37 @@ cat > "$work/package.json" <<'JSON'
 JSON
 
 cat > "$work/entry.js" <<'JS'
-// What the admin's own scripts (js/editor.js) use of CodeMirror.
-export { EditorState, EditorSelection, Compartment, Prec } from "@codemirror/state";
-export { EditorView, keymap, placeholder, drawSelection, highlightActiveLine } from "@codemirror/view";
+// What the admin's own scripts (js/editor.js and the block editor) use of
+// CodeMirror: the core, Markdown, HTML and TOML, decorations and state
+// fields for the block editor, autocompletion, and the languages offered
+// in code blocks.
+export {
+  EditorState, EditorSelection, Compartment, Prec, StateField, StateEffect,
+  RangeSetBuilder, RangeSet, Transaction,
+} from "@codemirror/state";
+export {
+  EditorView, keymap, placeholder, drawSelection, highlightActiveLine,
+  Decoration, WidgetType, ViewPlugin,
+} from "@codemirror/view";
 export {
   defaultKeymap, history, historyKeymap, indentWithTab,
 } from "@codemirror/commands";
 export {
   syntaxHighlighting, HighlightStyle, StreamLanguage, indentOnInput, bracketMatching,
+  syntaxTree, ensureSyntaxTree, LanguageDescription, LanguageSupport,
 } from "@codemirror/language";
+export {
+  autocompletion, completionKeymap, startCompletion, closeCompletion,
+  completionStatus, acceptCompletion, currentCompletions, selectedCompletion,
+} from "@codemirror/autocomplete";
+export { javascript } from "@codemirror/lang-javascript";
+export { json } from "@codemirror/lang-json";
+export { css } from "@codemirror/lang-css";
+export { python } from "@codemirror/lang-python";
+export { rust } from "@codemirror/lang-rust";
+export { sql } from "@codemirror/lang-sql";
+export { yaml } from "@codemirror/lang-yaml";
+export { shell } from "@codemirror/legacy-modes/mode/shell";
 export { markdown, markdownKeymap, markdownLanguage, insertNewlineContinueMarkup } from "@codemirror/lang-markdown";
 export { html } from "@codemirror/lang-html";
 export { toml } from "@codemirror/legacy-modes/mode/toml";

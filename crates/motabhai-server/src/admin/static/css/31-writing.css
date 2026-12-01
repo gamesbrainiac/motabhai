@@ -1,0 +1,100 @@
+/* The writing layout of the edit screen (templates/edit.html, the `writing`
+   branch; js/title.js): a record with a title and a Markdown body reads as
+   a document, not a form. Everything is scoped to `.split[data-writing]`,
+   so the form layout is untouched. Tokens only, so both themes follow. */
+
+.split[data-writing] form.editor.card {
+  max-width: 46rem;
+  margin-inline: auto;
+  padding: var(--space-2) 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.split[data-writing] > .left { min-width: 0; }
+.split[data-writing] #attachments {
+  max-width: 46rem;
+  margin-inline: auto;
+}
+
+/* The save bar sits in the document, not as a band: the page's own
+   background (opaque, so the fields do not show through while it sticks to
+   the bottom of the window), a thin rule above, and Save at the column's
+   right edge with "Unsaved changes" beside it. */
+.split[data-writing] .save-bar {
+  align-items: center;
+  margin: var(--space-4) 0 0;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--bg);
+  backdrop-filter: none;
+}
+
+/* The title */
+.doc-head { margin-bottom: var(--space-4); }
+input.doc-title {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: var(--space-2) var(--space-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text);
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  line-height: 1.25;
+}
+input.doc-title::placeholder { color: var(--muted); font-weight: 700; opacity: 1; }
+input.doc-title:focus,
+input.doc-title:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+.doc-head.invalid input.doc-title { box-shadow: 0 0 0 2px var(--danger); }
+.doc-head .help { margin: var(--space-1) 0 0; padding-inline: var(--space-2); font-size: var(--text-sm); color: var(--muted); }
+.doc-head .problem { margin-top: var(--space-1); padding: var(--space-1) var(--space-2); font-size: var(--text-sm); }
+
+/* The properties, quiet until opened */
+.split[data-writing] details.properties { margin-bottom: var(--space-4); border-top: 0; }
+.split[data-writing] details.properties > summary { color: var(--muted); font-size: var(--text-sm); }
+.split[data-writing] details.properties[open] > summary { color: var(--text); }
+.split[data-writing] details.properties .count { color: var(--muted); font-weight: 400; }
+
+/* The body: no frame, grows with its text; the page scrolls */
+.doc-body { margin-bottom: var(--space-5); }
+.doc-body .code-editor {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+.doc-body .code-editor:focus-within { border: 0; box-shadow: none; }
+.doc-body .code-editor .cm-editor { background: transparent; }
+.doc-body .code-editor .cm-scroller {
+  max-height: none;
+  height: auto;
+  overflow: visible;
+  font-size: var(--text-md);
+  line-height: 1.7;
+}
+.doc-body .code-editor .cm-content { padding: var(--space-3) 0; }
+.doc-body .code-editor .cm-line { padding: 0 var(--space-2); }
+.doc-body .editor-toolbar {
+  position: sticky;
+  top: var(--topbar-height);
+  z-index: 10;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--sunken);
+  box-shadow: 0 -1px 0 var(--bg), 0 1px 0 var(--bg);
+}
+.doc-body .editor-count { border-top: 0; background: transparent; padding-inline: var(--space-2); }
+
+@media (max-width: 900px) {
+  .split[data-writing] form.editor.card { padding-top: 0; }
+  .doc-body .editor-toolbar { top: 0; }
+}

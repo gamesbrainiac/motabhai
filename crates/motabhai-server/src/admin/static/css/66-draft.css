@@ -1,0 +1,57 @@
+/* Unsaved changes and drafts (js/draft.js): the "Unsaved changes" mark in
+   the save bar, and the banner that offers a kept draft above the form.
+   Tokens only, so both themes follow. */
+
+.unsaved {
+  align-self: center;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+/* In the save bar it sits at the left of the Save button's group. It stays
+   rendered while empty (a live region must be there before its text
+   changes), so then it takes no space. */
+.save-bar .unsaved { margin-right: var(--space-2); }
+.save-bar .unsaved:empty { margin-right: 0; }
+
+.draft-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--sunken);
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+.draft-banner[hidden], .draft-banner [hidden] { display: none; }
+.draft-banner p { margin: 0; }
+.draft-banner [data-draft-text] { font-weight: 600; }
+/* A stale draft is a warning, on its own line under the text. */
+.draft-banner [data-draft-stale] {
+  flex-basis: 100%;
+  order: 2;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--problem-line);
+  border-radius: var(--radius);
+  background: var(--problem-bg);
+  color: var(--text);
+}
+.draft-banner [data-draft-stale]::before { content: "\26A0\FE0F\00a0"; }
+.banner-actions { display: flex; gap: var(--space-2); margin-left: auto; }
+
+/* In the writing layout the banner shares the reading column. */
+.split[data-writing] .draft-banner {
+  max-width: 46rem;
+  margin-inline: auto;
+  margin-bottom: var(--space-3);
+}
+
+@media (max-width: 600px) {
+  .draft-banner { padding: var(--space-3); }
+  .banner-actions { width: 100%; }
+  .banner-actions button { flex: 1; }
+}

@@ -43,16 +43,40 @@ Podman.
 | `pagination.feature` | `[pagination]`, `this.pagination`, pages appearing and disappearing |
 | `virtual_pages.feature` | tag pages, Atom feeds, `sitemap.xml` and `404.html` |
 | `editing.feature` | saving records as the admin does: form text to TOML, what is kept, what is refused, translations |
-| `admin.feature` | the admin UI over HTTP: the shell and its page tree (branches, filter), the Pages table, forms, flow block editor, create/move/delete, attachments, edit button, preview, the live preview's endpoint (drafts), the search behind the command palette, the media library, databags, safety |
+| `admin.feature` | the admin UI over HTTP: the shell and its page tree (branches, filter), the Pages table, forms, flow block editor, create/move/delete, attachments, edit button, preview, the live preview's endpoint (drafts), the writing layout, the draft revision and the restore action, image bases, the search behind the command palette, the media library, databags, safety |
 | `dashboard.feature` | the admin's dashboard at `/admin/` (build status, counts, recent and hidden pages), the build status stream, the git changes panel (in a repository, outside one, without git), the deploy panel and deploying from the admin (rsync, GitHub Pages, S3, failures, one at a time, cross-site) |
 | `themes.feature` | themes: `theme` in the config, a theme's templates and assets, the site's own files replacing them, rebuilds, the admin's themes page |
 | `hooks.feature` | `[hooks]`: commands before and after `build` and `deploy`, not `serve` |
 | `incremental.feature` | what a second build redoes, pruning, build state, the 1,000-post exit check |
-| `browser/*.feature` | `@browser` scenarios: what the admin's scripts and htmx do, in a headless Chromium (`admin.feature`: saving and flow blocks; `shell.feature`: the tree, filter, theme toggle, toasts, dialogs, drawer; `editor.feature`: the code editor, its toolbar and shortcuts; `preview.feature`: the live preview, its badge and the view toggle; `palette.feature`: the command palette and the single-key shortcuts; `media.feature`: filtering and copying links in the media library; `databags.feature`: the TOML editor, saving, and a refused save marking its line; `dashboard.feature`: the build status indicator and the dashboard following builds, and a deploy's confirmation and streamed output; `cycle.feature`: the whole admin cycle in one scenario) |
+| `browser/*.feature` | `@browser` scenarios: what the admin's scripts and htmx do, in a headless Chromium (`admin.feature`: saving and flow blocks; `shell.feature`: the tree, filter, theme toggle, toasts, dialogs, drawer; `editor.feature`: the code editor, its toolbar and shortcuts; `preview.feature`: the live preview, its badge and the view toggle; `palette.feature`: the command palette and the single-key shortcuts; `media.feature`: filtering and copying links in the media library; `databags.feature`: the TOML editor, saving, and a refused save marking its line; `dashboard.feature`: the build status indicator and the dashboard following builds, and a deploy's confirmation and streamed output; `live_preview.feature`: Markdown shown formatted in place, the Source toggle; `slash_menu.feature`: the slash menu, the empty-editor hint and typing shortcuts; `writing_layout.feature`: the document-like edit page and its default view; `drafts.feature`: the unsaved indicator and drafts kept in the browser; `cycle.feature`: the whole admin cycle in one scenario) |
 | `cli/*.feature` | the `motabhai` binary, one file per command (`serve.feature` runs the dev server over HTTP; `deploy.feature` deploys to git repositories, rsync and a stand-in S3 server; `build.feature` also builds the docs site) |
 | `snapshots/` | expected build output, compared by `matches the snapshot` |
 
 Add a feature file per new area.
+
+## Specs
+
+Requirements live in OpenSpec. What is built is in `openspec/specs/<capability>/spec.md`,
+and work in progress is in `openspec/changes/<name>/specs/`. Each requirement
+is covered by a `Rule:` in a feature file, with a comment line directly above
+the rule that names it as `# spec: <capability>/<requirement name>`:
+
+```gherkin
+  # spec: admin-draft-recovery/Unsaved changes are indicated
+  Rule: Unsaved changes are indicated
+```
+
+A change may list requirements whose scenarios are not written yet, one
+`<capability>/<requirement name>` per line, in
+`openspec/changes/<name>/.coverage-pending`. That file must be empty before
+the change is archived.
+
+`scripts/check-specs` validates the specs with the pinned OpenSpec version and
+checks this coverage. It needs Node (`npx`). The pre-commit hook runs it when
+`npx` is on the PATH, and CircleCI runs it in the `specs` job.
+
+`scripts/check-vendor` checks the hash and size of the vendored editor bundle
+and is part of `scripts/run-checks`.
 
 ## Browser scenarios
 
@@ -72,6 +96,20 @@ page does with it.
   and leaves them out. With `MOTABHAI_REQUIRE_BROWSER=1` they run and fail
   instead. The container of `scripts/check` and CircleCI install Chromium
   and set both variables, so CI never skips them.
+- **Leaving them out:** `MOTABHAI_SKIP_BROWSER=1` runs every scenario but
+  the `@browser` ones, even with a Chromium and with
+  `MOTABHAI_REQUIRE_BROWSER=1`, and prints one line saying so.
+- **In shards:** `MOTABHAI_BROWSER_SHARD=i/n` (`0/4`, with `i` from 0 to
+  `n - 1`) runs only the `@browser` scenarios in slice `i` of `n`, and no
+  others. A scenario's slice is an FNV-1a hash of its feature file (relative
+  to `features/`), its name and, for a row of a scenario outline, its line,
+  modulo `n`, so it is the same on every machine and whatever the order.
+  Every `@browser` scenario is in exactly one slice, and the run prints
+  `browser shard i/n: K scenarios` first (`--name` and `--tags` still
+  narrow what runs, not that count). An invalid value fails the run.
+  Setting both variables is an error. CircleCI sets
+  `MOTABHAI_SKIP_BROWSER=1` in the `check` job and runs the browser
+  scenarios in four shards, in a `browser` job of their own.
 - **Many at once:** every `@browser` scenario in flight has its own
   Chromium, a dozen or more at once, with well over 2,000 processes and
   threads between them and their servers. `scripts/check` raises Podman's

@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -13,11 +13,11 @@ keywords = ["static-site", "cms", "lektor", "generator"]
 categories = ["command-line-utilities", "web-programming"]
 
 [workspace.dependencies]
-motabhai-build = { version = "0.1.0", path = "crates/motabhai-build" }
-motabhai-core = { version = "0.1.0", path = "crates/motabhai-core" }
-motabhai-deploy = { version = "0.1.0", path = "crates/motabhai-deploy" }
-motabhai-render = { version = "0.1.0", path = "crates/motabhai-render" }
-motabhai-server = { version = "0.1.0", path = "crates/motabhai-server" }
+motabhai-build = { version = "0.1.1", path = "crates/motabhai-build" }
+motabhai-core = { version = "0.1.1", path = "crates/motabhai-core" }
+motabhai-deploy = { version = "0.1.1", path = "crates/motabhai-deploy" }
+motabhai-render = { version = "0.1.1", path = "crates/motabhai-render" }
+motabhai-server = { version = "0.1.1", path = "crates/motabhai-server" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

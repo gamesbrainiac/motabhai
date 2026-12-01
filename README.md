@@ -8,10 +8,8 @@ A static CMS in the spirit of [Lektor](https://www.getlektor.com/), written
 in Rust. It is one binary with a build engine, a dev server and a
 browser-based admin UI.
 
-> **Status:** version 0.1.0, the first release, is out; every phase of
-> [`PLAN.md`](PLAN.md) is built. Themes and `motabhai new --theme` are
-> newer than 0.1.0 (see [`CHANGELOG.md`](CHANGELOG.md)), so they need a
-> build from this repository until the next release. Formats may still
+> **Status:** version 0.1.1 is out (see [`CHANGELOG.md`](CHANGELOG.md));
+> every phase of [`PLAN.md`](PLAN.md) is built. Formats may still
 > change before 1.0. The documentation is at
 > <http://nafiulis.me/motabhai/> (and in [`docs/`](docs/),
 > itself a motabhai site).
@@ -158,13 +156,14 @@ the page tree.
 ![The admin's Pages screen, beside the tree: Welcome, About, Blog with the post Hello, world, and Projects with An example project](docs/images/quickstart-admin-tree.png)
 
 **4. Edit a page.** Click a page in the tree, or the Edit button on the
-page itself. The form comes from the page's model, and the preview beside
-it reloads after each save. Save with the button below the form or with
-Ctrl+S (Cmd+S on a Mac). "New" in the bar at the top, then "New Blog
+page itself. A post opens as a document: its title, a "Properties" panel
+with its other fields, and its text, shown formatted as you type. "Split"
+shows a live preview of the page beside it. Save with the button below or
+with Ctrl+S (Cmd+S on a Mac). "New" in the bar at the top, then "New Blog
 post", creates a new post, and "Themes" changes the site to the other
 theme.
 
-![The edit form for the post Hello, world, with its fields on the left and a live preview on the right](docs/images/quickstart-admin-edit.png)
+![The edit page for the post Hello, world: a large title, a closed Properties panel, and the text with its code block shown formatted](docs/images/quickstart-admin-edit.png)
 
 Saving writes `content/blog/hello-world/index.md`. You can edit that file,
 a template or a stylesheet in your editor instead, and the browser reloads

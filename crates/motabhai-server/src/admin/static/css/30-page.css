@@ -60,7 +60,10 @@
 /* The view toggle of the edit screen: both sides, the form alone or the
    preview alone. theme-init.js puts the stored choice on <html> before the
    first paint; js/view.js is the toggle. Only a record with a preview has
-   one (`.split[data-view]`). */
+   one (`.split[data-view]`). No attribute means the layout's default,
+   decided here so nothing flashes: split on the form layout, the editor
+   alone on the writing layout (`data-writing`). A chosen view, Split
+   included, applies to both layouts. */
 .view-bar { display: flex; justify-content: flex-end; margin-bottom: var(--space-3); }
 .view-toggle {
   display: inline-flex;
@@ -81,8 +84,10 @@
 .view-toggle button:hover { color: var(--text); }
 .view-toggle button[aria-pressed="true"] { background: var(--selected); color: var(--accent); }
 
+:root:not([data-edit-view]) .split[data-view][data-writing] > .preview,
 :root[data-edit-view="editor"] .split[data-view] > .preview,
 :root[data-edit-view="preview"] .split[data-view] > .left { display: none; }
+:root:not([data-edit-view]) .split[data-view][data-writing],
 :root[data-edit-view="editor"] .split[data-view],
 :root[data-edit-view="preview"] .split[data-view] { grid-template-columns: minmax(0, 1fr); }
 /* Too narrow for both: one or the other, the form unless the preview was

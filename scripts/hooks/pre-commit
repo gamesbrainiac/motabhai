@@ -1,7 +1,9 @@
 #!/bin/sh
-# Runs every check (scripts/check: fmt, clippy, tests and docs, for Linux
-# and Windows, in a Podman container) before each commit, so a failure is
-# caught before CircleCI sees it. Enable it once per clone with
+# Runs every check before each commit, so a failure is caught before CircleCI
+# sees it: first scripts/check-specs (the OpenSpec specs and their coverage,
+# when Node's npx is on the PATH; otherwise it is skipped and CircleCI runs
+# it), then scripts/check (fmt, clippy, tests and docs, for Linux and Windows,
+# in a Podman container). Enable it once per clone with
 #
 #   git config core.hooksPath scripts/hooks
 #
@@ -12,6 +14,16 @@
 set -eu
 
 root=$(git rev-parse --show-toplevel)
+if command -v npx >/dev/null 2>&1; then
+    if ! "$root/scripts/check-specs"; then
+        echo >&2
+        echo "pre-commit: scripts/check-specs failed, so nothing was committed." >&2
+        echo "Fix it, or commit with --no-verify to skip the checks once." >&2
+        exit 1
+    fi
+else
+    echo "pre-commit: scripts/check-specs skipped because npx was not found; CircleCI still runs it." >&2
+fi
 if ! "$root/scripts/check"; then
     echo >&2
     echo "pre-commit: scripts/check failed, so nothing was committed." >&2

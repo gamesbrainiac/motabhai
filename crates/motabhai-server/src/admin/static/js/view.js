@@ -4,6 +4,10 @@
 // data-edit-view by theme-init.js before the first paint; the styles in
 // css/30-page.css do the showing and hiding.
 //
+// With no stored choice the page's default applies: the editor alone on the
+// writing layout (`.split[data-view][data-writing]`), split on the form
+// layout. The CSS decides that before paint; current() mirrors it.
+//
 // A screen too narrow for both shows one or the other: there the split
 // choice is not offered, and a stored "split" shows the form.
 
@@ -15,7 +19,8 @@ const narrow = window.matchMedia("(max-width: 1199.98px)");
 
 /** The view on screen now. */
 function current() {
-  const chosen = document.documentElement.dataset.editView || "split";
+  const writing = document.querySelector(".split[data-view]")?.hasAttribute("data-writing");
+  const chosen = document.documentElement.dataset.editView || (writing ? "editor" : "split");
   return chosen === "split" && narrow.matches ? "editor" : chosen;
 }
 
@@ -27,8 +32,7 @@ function show() {
 
 function choose(view) {
   write(KEY, view);
-  if (view === "split") delete document.documentElement.dataset.editView;
-  else document.documentElement.dataset.editView = view;
+  document.documentElement.dataset.editView = view;
   show();
 }
 

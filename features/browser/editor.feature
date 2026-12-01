@@ -56,7 +56,8 @@ Feature: The code editor in a browser
     Scenario: The editor shows the text the file holds
       When the server is started in the site
       And I open "/admin/edit?key=/about" in the browser
-      Then the editor "Body" soon shows "Hello, *world*."
+      Then the editor "Body" soon shows "Hello, world."
+      And the input "Body" holds "Hello, *world*."
 
     Scenario: Saving writes exactly what was typed
       When the server is started in the site
@@ -76,6 +77,7 @@ Feature: The code editor in a browser
     Scenario: An HTML field is an editor too
       When the server is started in the site
       And I open "/admin/edit?key=/about" in the browser
+      And I click "Properties 2"
       And I type "<p>Hi</p>" into "Snippet"
       And I press "Control+S"
       Then the browser is soon at "/admin/edit?key=/about&saved"

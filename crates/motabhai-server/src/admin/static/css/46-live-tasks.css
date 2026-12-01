@@ -1,0 +1,16 @@
+/* Live mode's task lists (js/editor/live/tasks.js): the checkbox drawn for
+   "[ ]" and "[x]", and a finished item muted. Tokens only, so both themes
+   follow; scoped to live mode, so source mode is untouched. */
+
+.code-editor[data-mode="live"] .cm-live-task {
+  margin: 0 var(--space-2) 0 0;
+  vertical-align: middle;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.code-editor[data-mode="live"] .cm-live-task:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.code-editor[data-mode="live"] .cm-line.cm-live-task-done { color: var(--muted); }

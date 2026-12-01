@@ -1,0 +1,117 @@
+#!/bin/sh
+# Validates the OpenSpec specs and checks that every requirement has a
+# scenario. Needs Node (`npx`), so it runs on the host and in CircleCI's
+# `specs` job (cimg/node), not in the Rust container; the pre-commit hook
+# runs it when `npx` is on the PATH.
+#
+# 1. `openspec validate --all --strict`, with telemetry off.
+# 2. Coverage: every `### Requirement: <name>` in openspec/specs/<cap>/spec.md
+#    and openspec/changes/<change>/specs/<cap>/spec.md (archive excluded) must
+#    be named by a `# spec: <cap>/<name>` comment in some features/**/*.feature
+#    file. A change may list requirements whose scenarios are not written yet,
+#    one `<cap>/<name>` per line, in openspec/changes/<change>/.coverage-pending
+#    (blank lines and `#` lines ignored); it must be empty before archive.
+#
+# Errors: uncovered requirements, stale pending entries, requirements both
+# pending and covered, and `# spec:` comments naming no requirement.
+set -eu
+
+OPENSPEC_VERSION="2.2.0"
+
+cd "$(dirname "$0")/.."
+
+if ! command -v npx >/dev/null 2>&1; then
+    echo "check-specs: npx is not on the PATH; install Node.js to run this check" >&2
+    exit 1
+fi
+
+OPENSPEC_TELEMETRY=0 npx --yes "@fission-ai/openspec@$OPENSPEC_VERSION" validate --all --strict
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+tab=$(printf '\t')
+
+# reqs.tsv: <scope><TAB><identifier>, scope is "-" for main specs or the change name.
+: > "$tmp/reqs.tsv"
+collect() { # scope specs-dir
+    [ -d "$2" ] || return 0
+    find "$2" -name spec.md | sort | while IFS= read -r f; do
+        rel=${f#"$2"/}
+        cap=${rel%/spec.md}
+        sed -n 's/^### Requirement:[[:space:]]*//p' "$f" | sed 's/[[:space:]]*$//' |
+            while IFS= read -r name; do
+                printf '%s\t%s/%s\n' "$1" "$cap" "$name"
+            done
+    done >> "$tmp/reqs.tsv"
+}
+collect - openspec/specs
+for d in openspec/changes/*/; do
+    c=$(basename "$d")
+    [ "$c" = archive ] && continue
+    collect "$c" "openspec/changes/$c/specs"
+done
+
+# covered.txt: identifiers named by `# spec:` comments.
+: > "$tmp/covered.txt"
+if [ -d features ]; then
+    find features -name '*.feature' | sort | while IFS= read -r f; do
+        sed -n 's/^[[:space:]]*# spec: \(.*\)$/\1/p' "$f" | sed 's/[[:space:]]*$//'
+    done | sort -u > "$tmp/covered.txt"
+fi
+
+cut -f2 "$tmp/reqs.tsv" | sort -u > "$tmp/all.txt"
+: > "$tmp/errors"
+npending=0
+ncovered=0
+
+while IFS="$tab" read -r scope id; do
+    if grep -Fxq -- "$id" "$tmp/covered.txt"; then
+        ncovered=$((ncovered + 1))
+    fi
+done < "$tmp/reqs.tsv"
+
+# (a) requirements neither covered nor pending, or both
+: > "$tmp/pendingall.tsv"
+for d in openspec/changes/*/; do
+    c=$(basename "$d")
+    [ "$c" = archive ] && continue
+    p="openspec/changes/$c/.coverage-pending"
+    [ -f "$p" ] || continue
+    grep -v '^[[:space:]]*\(#\|$\)' "$p" | sed 's/[[:space:]]*$//' |
+        while IFS= read -r id; do printf '%s\t%s\n' "$c" "$id"; done >> "$tmp/pendingall.tsv" || true
+done
+
+while IFS="$tab" read -r scope id; do
+    covered=0; pending=0
+    grep -Fxq -- "$id" "$tmp/covered.txt" && covered=1
+    if [ "$scope" != - ]; then
+        grep -Fxq -- "$scope$tab$id" "$tmp/pendingall.tsv" && pending=1
+    fi
+    if [ $covered = 0 ] && [ $pending = 0 ]; then
+        echo "uncovered requirement (add '# spec: $id' to a feature or list it in .coverage-pending): $scope: $id" >> "$tmp/errors"
+    elif [ $covered = 1 ] && [ $pending = 1 ]; then
+        echo "requirement is both covered and pending (remove it from openspec/changes/$scope/.coverage-pending): $id" >> "$tmp/errors"
+    elif [ $pending = 1 ]; then
+        npending=$((npending + 1))
+    fi
+done < "$tmp/reqs.tsv"
+
+# (b) stale pending entries
+while IFS="$tab" read -r c id; do
+    grep -Fxq -- "$c$tab$id" "$tmp/reqs.tsv" ||
+        echo "stale pending entry in openspec/changes/$c/.coverage-pending: $id" >> "$tmp/errors"
+done < "$tmp/pendingall.tsv"
+
+# (c) `# spec:` comments naming nothing
+while IFS= read -r id; do
+    grep -Fxq -- "$id" "$tmp/all.txt" ||
+        echo "'# spec:' comment in features/ names no requirement: $id" >> "$tmp/errors"
+done < "$tmp/covered.txt"
+
+if [ -s "$tmp/errors" ]; then
+    echo "check-specs: coverage errors:" >&2
+    sed 's/^/  /' "$tmp/errors" >&2
+    exit 1
+fi
+
+echo "check-specs: ok; $ncovered requirements covered, $npending pending"

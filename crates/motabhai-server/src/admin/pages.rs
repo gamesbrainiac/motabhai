@@ -44,7 +44,15 @@ async fn edit_page(State(site): State<Arc<Site>>, Query(query): Query<KeyQuery>)
         Ok(draft) => draft,
         Err(problems) => return problem_page(&site, &db, &problems),
     };
-    let context = view::edit(&site, &db, &query.key, &draft, &[], query.saved.is_some());
+    let context = view::edit(
+        &site,
+        &db,
+        &query.key,
+        &draft,
+        &[],
+        query.saved.is_some(),
+        false,
+    );
     page(StatusCode::OK, "edit.html", &context)
 }
 
@@ -75,7 +83,7 @@ async fn edit_post(
     if let Some(action) = &submitted.action {
         let mut changes = submitted.changes;
         form::apply_action(action, &pairs, &mut changes);
-        let context = view::edit(&site, &db, &query.key, &changes, &[], false);
+        let context = view::edit(&site, &db, &query.key, &changes, &[], false, false);
         return page(StatusCode::OK, "edit.html", &context);
     }
     match edit::save(&db, &query.key, &submitted.changes) {
@@ -84,7 +92,15 @@ async fn edit_post(
             see_other(&format!("{}&saved", edit_url(&query.key)))
         }
         Err(problems) => {
-            let context = view::edit(&site, &db, &query.key, &submitted.changes, &problems, false);
+            let context = view::edit(
+                &site,
+                &db,
+                &query.key,
+                &submitted.changes,
+                &problems,
+                false,
+                true,
+            );
             page(REFUSED, "edit.html", &context)
         }
     }

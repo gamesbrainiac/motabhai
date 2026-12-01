@@ -4,12 +4,19 @@
 # MinGW-w64 C compiler (Debian's gcc-mingw-w64-x86-64). `scripts/check` runs
 # this in a Podman container, the pre-commit hook in `scripts/hooks/` runs
 # `scripts/check`, and CircleCI (`.circleci/config.yml`) runs this on every
-# push. Set RUSTFLAGS="-D warnings" and
+# push. It starts with `scripts/check-vendor`, which checks the vendored
+# CodeMirror bundle's hash and size. Set RUSTFLAGS="-D warnings" and
 # RUSTDOCFLAGS="-D warnings" to fail on warnings, as `scripts/check` does.
 set -eux
 
+# The vendored CodeMirror bundle must match its recorded hash and size budget.
+sh scripts/check-vendor
+
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked
+# CircleCI sets MOTABHAI_SKIP_BROWSER=1 for this in its `check` job and runs
+# the `@browser` scenarios in its `browser` job, in shards. Here, and in
+# `scripts/check`, the whole suite runs.
 cargo test --workspace --locked
 cargo doc -p motabhai-core -p motabhai-render -p motabhai-build -p motabhai-server -p motabhai-deploy --no-deps --locked
 

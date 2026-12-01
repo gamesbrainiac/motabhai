@@ -21,9 +21,56 @@ pub(super) struct FieldView {
     choices: Vec<String>,
     checked: bool,
     placeholder: String,
+    /// The URL of the record's built page, which its Markdown images resolve against.
+    image_base: Option<String>,
     problems: Vec<String>,
     blocks: Vec<BlockView>,
     kinds: Vec<KindView>,
+}
+
+impl FieldView {
+    pub(super) fn has_problems(&self) -> bool {
+        !self.problems.is_empty()
+    }
+}
+
+/// The field views of a record shown as a document: the title, the other
+/// plain fields, the body, and the flow fields.
+pub(super) struct WritingSplit {
+    pub(super) title: FieldView,
+    pub(super) properties: Vec<FieldView>,
+    pub(super) body: FieldView,
+    pub(super) rest: Vec<FieldView>,
+}
+
+/// Splits `fields` for the writing layout, or gives them back when the
+/// model has no string `title` or no markdown `body` field.
+pub(super) fn split_writing(fields: Vec<FieldView>) -> Result<WritingSplit, Vec<FieldView>> {
+    let is_title = |f: &FieldView| f.name == "title" && f.ty == "string";
+    let is_body = |f: &FieldView| f.ty == "markdown" && f.body;
+    let title = fields.iter().position(is_title);
+    let body = fields.iter().position(is_body);
+    let (Some(title), Some(body)) = (title, body) else {
+        return Err(fields);
+    };
+    // The two are different fields (a string and a markdown field), so take
+    // the later one out first and the earlier index stays valid.
+    let mut fields = fields;
+    let title_first = title < body;
+    let later = fields.remove(title.max(body));
+    let earlier = fields.remove(title.min(body));
+    let (title, body) = if title_first {
+        (earlier, later)
+    } else {
+        (later, earlier)
+    };
+    let (rest, properties) = fields.into_iter().partition(|f| f.ty == "flow");
+    Ok(WritingSplit {
+        title,
+        properties,
+        body,
+        rest,
+    })
 }
 
 #[derive(Debug, Serialize)]
@@ -55,6 +102,7 @@ fn field_view(
     shown: Option<&Value>,
     required: bool,
     models: &Models,
+    image_base: Option<&str>,
     used: &mut Vec<String>,
     problems: &[EditProblem],
 ) -> FieldView {
@@ -83,6 +131,9 @@ fn field_view(
         choices: field.choices.clone(),
         checked,
         placeholder: shown.map_or_default(text),
+        image_base: image_base
+            .filter(|_| field.ty == FieldType::Markdown)
+            .map(str::to_owned),
         problems: own_problems,
         ..FieldView::default()
     };
@@ -108,6 +159,7 @@ fn field_view(
                                 f.default.as_ref(),
                                 f.required,
                                 models,
+                                image_base,
                                 used,
                                 problems,
                             )
@@ -153,12 +205,14 @@ fn models_for(field: &Field, models: &Models) -> Vec<KindView> {
 }
 
 /// The inputs for every field of `model`, from `changes`.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn field_views(
     db: &Database,
     model: &motabhai_core::Model,
     changes: &Changes,
     shown: &dyn Fn(&Field) -> Option<Value>,
     complete: bool,
+    image_base: Option<&str>,
     used: &mut Vec<String>,
     problems: &[EditProblem],
 ) -> Vec<FieldView> {
@@ -179,6 +233,7 @@ pub(super) fn field_views(
                 shown(field).as_ref(),
                 complete && field.required,
                 db.models(),
+                image_base,
                 used,
                 problems,
             )

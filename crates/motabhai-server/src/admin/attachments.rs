@@ -84,7 +84,7 @@ async fn upload(
         return see_other(&back(&query));
     }
     let draft = edit::draft(&db, &query.key).unwrap_or_default();
-    let context = view::edit(&site, &db, &query.key, &draft, &problems, false);
+    let context = view::edit(&site, &db, &query.key, &draft, &problems, false, false);
     page(REFUSED, "edit.html", &context)
 }
 
@@ -112,7 +112,7 @@ async fn remove_attachment(
                 );
             }
             let draft = edit::draft(&db, &query.key).unwrap_or_default();
-            let context = view::edit(&site, &db, &query.key, &draft, &problems, false);
+            let context = view::edit(&site, &db, &query.key, &draft, &problems, false, false);
             page(REFUSED, "edit.html", &context)
         }
     }

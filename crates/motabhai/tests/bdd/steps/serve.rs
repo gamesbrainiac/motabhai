@@ -382,6 +382,42 @@ fn response(world: &SiteWorld) -> &Response {
     world.response.as_ref().expect("no request was made")
 }
 
+/// The value of the HTML attribute `name` at its first occurrence in the
+/// last response: the text between `<name>="` and the next `"`.
+fn attribute(world: &SiteWorld, name: &str) -> Option<String> {
+    let body = &response(world).body;
+    let start = body.find(&format!("{name}=\""))? + name.len() + 2;
+    let end = body[start..].find('"')?;
+    Some(body[start..start + end].to_owned())
+}
+
+#[when(expr = "I remember the {string} of the response")]
+fn remember_attribute(world: &mut SiteWorld, name: String) {
+    let value = attribute(world, &name).unwrap_or_else(|| {
+        panic!(
+            "the response has no {name}=\"...\":\n{}",
+            response(world).body
+        )
+    });
+    world.remembered.insert(name, value);
+}
+
+#[then(expr = "the {string} of the response is the same as remembered")]
+fn attribute_is_remembered(world: &mut SiteWorld, name: String) {
+    let remembered = world.remembered.get(&name).cloned();
+    assert!(remembered.is_some(), "nothing was remembered for {name}");
+    assert_eq!(attribute(world, &name), remembered, "{name} differs");
+}
+
+#[then(expr = "the {string} of the response is different from the one remembered")]
+fn attribute_differs(world: &mut SiteWorld, name: String) {
+    let remembered = world.remembered.get(&name).cloned();
+    assert!(remembered.is_some(), "nothing was remembered for {name}");
+    let now = attribute(world, &name);
+    assert!(now.is_some(), "the response has no {name}");
+    assert_ne!(now, remembered, "{name} is the same");
+}
+
 #[then(expr = "the response status is {int}")]
 fn status_is(world: &mut SiteWorld, status: u16) {
     let response = response(world);

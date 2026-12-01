@@ -1,0 +1,17 @@
+/* Live mode's core (js/editor/mode.js, js/editor/live/core.js) and the
+   Source toggle (js/editor/toolbar.js). A Markdown editor's .code-editor
+   carries data-mode="live" or "source"; in live mode its prose is set in
+   the admin's text face, and each renderer's stylesheet (46-live-*.css)
+   puts code back in the monospace face where it draws code. Source mode
+   is left exactly as 45-editor.css draws it. Tokens only, so both themes
+   follow. */
+
+.code-editor[data-mode="live"] .cm-scroller { font-family: var(--font); }
+
+/* The Source toggle, last in the toolbar: pressed while in source mode. */
+.editor-toolbar button[aria-pressed] { font-size: var(--text-xs); }
+.editor-toolbar button[aria-pressed="true"] {
+  background: var(--selected);
+  border-color: var(--line);
+  color: var(--accent);
+}
