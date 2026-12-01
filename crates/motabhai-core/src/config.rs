@@ -52,6 +52,31 @@ pub struct NotebookConfig {
     pub kernel: String,
     /// The language of a new notebook's code cells, such as `python`.
     pub language: String,
+    /// Whether cells may be run from the admin (`false` unless the site
+    /// turns it on).
+    pub execute: bool,
+    /// The command or path of the Jupyter program, `jupyter` by default.
+    pub jupyter: String,
+    /// How many seconds one cell may run in an executing build.
+    pub timeout: u64,
+}
+
+impl NotebookConfig {
+    /// The program `jupyter` names, for the project at `root`, as both
+    /// `serve` and `build --execute` run it: a bare name (no directory in
+    /// it) is left to be looked up on the PATH when it is run; a path with
+    /// a directory in it, if relative, is relative to the project root, and
+    /// is made absolute so it means the same whatever directory the program
+    /// is started in.
+    #[must_use]
+    pub fn program(&self, root: &Path) -> std::path::PathBuf {
+        let path = Path::new(&self.jupyter);
+        if path.is_absolute() || path.components().count() < 2 {
+            return path.to_path_buf();
+        }
+        let joined = root.join(path);
+        std::path::absolute(&joined).unwrap_or(joined)
+    }
 }
 
 impl Default for NotebookConfig {
@@ -59,6 +84,9 @@ impl Default for NotebookConfig {
         Self {
             kernel: "python3".to_owned(),
             language: "python".to_owned(),
+            execute: false,
+            jupyter: "jupyter".to_owned(),
+            timeout: 600,
         }
     }
 }
@@ -354,6 +382,9 @@ struct RawConfig {
 struct RawNotebook {
     kernel: Option<Spanned<String>>,
     language: Option<Spanned<String>>,
+    execute: Option<Spanned<bool>>,
+    jupyter: Option<Spanned<String>>,
+    timeout: Option<Spanned<i64>>,
 }
 
 /// Every key any type of deploy target takes; `validate_deploy` checks that
@@ -555,9 +586,34 @@ fn validate_notebook(
         }
         Some(v) => v.into_inner(),
     };
+    let kernel = check(raw.kernel, defaults.kernel, "kernel");
+    let language = check(raw.language, defaults.language, "language");
+    let jupyter = check(raw.jupyter, defaults.jupyter, "jupyter");
+    let timeout = match raw.timeout {
+        None => defaults.timeout,
+        Some(v) => {
+            if let Some(seconds) = u64::try_from(*v.get_ref()).ok().filter(|t| *t > 0) {
+                seconds
+            } else {
+                errors.push(
+                    file.error(
+                        "motabhai::config::invalid_notebook",
+                        Some(v.span()),
+                        "`notebook.timeout` must be a positive number of seconds",
+                    )
+                    .with_label("expected 1 or more")
+                    .into(),
+                );
+                defaults.timeout
+            }
+        }
+    };
     NotebookConfig {
-        kernel: check(raw.kernel, defaults.kernel, "kernel"),
-        language: check(raw.language, defaults.language, "language"),
+        kernel,
+        language,
+        execute: raw.execute.map_or(defaults.execute, Spanned::into_inner),
+        jupyter,
+        timeout,
     }
 }
 

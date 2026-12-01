@@ -1,5 +1,6 @@
 //! Browser steps for the notebook cell editor
-//! (`features/browser/notebook.feature`).
+//! (`features/browser/notebook.feature`) and for running its cells
+//! (`features/browser/notebook_run.feature`).
 //!
 //! Shared helpers (the page, evaluating scripts, clicking at a point,
 //! pressing keys, polling with `wait_for`) live in `browser.rs`, and the
@@ -43,6 +44,30 @@
 //! - `the page title is not "<text>"`, which also fails when a dialog is
 //!   blocking the page.
 //!
+//! Running cells (js/run.js):
+//!
+//! - `cell <n> is not marked "<text>"` (holds for a moment).
+//! - `cell <n> is in the run state "<state>"` (polls the section's
+//!   `data-run-state`).
+//! - `cell <n> has not run`: no `data-run-state` and no `.run-state` mark,
+//!   for a moment.
+//! - `the output of cell <n> does not show "<text>"` (for a moment; true
+//!   when the cell has no output).
+//! - `the output of cell <n> has an image made in the page`: a loaded
+//!   image whose address is `blob:`.
+//! - `the run status soon says "<text>"`: the run bar's `role="status"`
+//!   element (polite) contains the text.
+//! - `every Run button is disabled`; `the button "<name>" is disabled` /
+//!   `is enabled` (polls; every visible button of that text, `aria-label`
+//!   or title).
+//! - `the draft of "<key>" does not contain "<text>"`: no value of the
+//!   stored draft's pairs contains it, for a moment; `the draft of "<key>"
+//!   holds no run results`: it has cell sources and no `_cells.<n>.outputs`,
+//!   `.execution_count`, `.ran_source` or `.token`, for a moment. Both wait
+//!   for the draft first.
+//! - `the browser keeps no draft of "<key>"`: none for 1.2 seconds, longer
+//!   than a draft waits for typing to pause.
+//!
 //! # What the steps expect of the page
 //!
 //! The markup contract of the notebook edit page (design D5, D6):
@@ -76,6 +101,10 @@
 //!   code cell" outside any cell, reached with the plain `I click`.
 //! - **Keyboard.** With the focus in a cell's editor, Ctrl/Cmd+Shift+`ArrowUp`
 //!   and `ArrowDown` move the cell (both Ctrl and Cmd are bound).
+//! - **Running.** Each code cell's head has `button.cell-run` (Run), and
+//!   after a run a `.tag.run-state` mark; the run bar (`.run-bar`) has Run
+//!   all, Interrupt, Restart and `[role=status]`. See the header of
+//!   `notebook_run.feature` for the states and texts.
 
 use std::time::{Duration, Instant};
 
@@ -574,4 +603,283 @@ fn choose_notebook_file(world: &mut SiteWorld, file: String) {
         .unwrap_or_else(|e| panic!("no notebook file input: {e:#}"))
         .set_input_files(&[path.as_str()])
         .unwrap_or_else(|e| panic!("could not choose {file:?}: {e:#}"));
+}
+
+// Running cells (`features/browser/notebook_run.feature`).
+
+/// Checks that `check` holds now and keeps holding for `time`.
+fn holds_for(what: &str, time: Duration, mut check: impl FnMut() -> bool) {
+    let start = Instant::now();
+    loop {
+        assert!(check(), "{what}");
+        if start.elapsed() >= time {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// Waits for cell `n` to exist, so a check that something is absent from
+/// it cannot pass for want of the cell.
+fn cell_exists(browser: &Browser, n: usize) {
+    soon(
+        browser,
+        &format!("there is no cell {n}"),
+        &on_cell(n, "return true;"),
+    );
+}
+
+#[then(expr = "cell {int} is not marked {string}")]
+fn cell_not_marked(world: &mut SiteWorld, n: usize, text: String) {
+    let browser = browser(world);
+    cell_exists(browser, n);
+    let script = marked(n, "cell", &text);
+    stays(&format!("cell {n} is marked {text:?}"), || {
+        browser.try_eval(&script).is_some_and(|v| v != true)
+    });
+}
+
+#[then(expr = "cell {int} is in the run state {string}")]
+fn cell_run_state(world: &mut SiteWorld, n: usize, state: String) {
+    soon(
+        browser(world),
+        &format!("cell {n} is not in the run state {state:?}"),
+        &on_cell(
+            n,
+            &format!(
+                "return cell.dataset.runState === {state}
+                   || 'its data-run-state is ' + JSON.stringify(cell.dataset.runState ?? null);",
+                state = js(&state)
+            ),
+        ),
+    );
+}
+
+#[then(expr = "cell {int} has not run")]
+fn cell_not_run(world: &mut SiteWorld, n: usize) {
+    let browser = browser(world);
+    cell_exists(browser, n);
+    let script = on_cell(
+        n,
+        "return (!cell.dataset.runState && !cell.querySelector('.run-state'))
+           || 'its run state is ' + JSON.stringify(cell.dataset.runState ?? null);",
+    );
+    stays(&format!("cell {n} has a run state"), || {
+        browser.try_eval(&script).is_some_and(|v| v == true)
+    });
+}
+
+#[then(expr = "the output of cell {int} does not show {string}")]
+fn output_does_not_show(world: &mut SiteWorld, n: usize, text: String) {
+    let browser = browser(world);
+    cell_exists(browser, n);
+    let script = on_cell(
+        n,
+        &format!(
+            "const out = cell.querySelector('.cell-output');
+             return !out || !clean(out.innerText).includes(clean({text}))
+               || 'it shows ' + JSON.stringify(clean(out.innerText));",
+            text = js(&text)
+        ),
+    );
+    stays(&format!("the output of cell {n} shows {text:?}"), || {
+        browser.try_eval(&script).is_some_and(|v| v == true)
+    });
+}
+
+#[then(expr = "the output of cell {int} has an image made in the page")]
+fn output_blob_image(world: &mut SiteWorld, n: usize) {
+    soon(
+        browser(world),
+        &format!("the output of cell {n} has no loaded image made in the page"),
+        &on_cell(
+            n,
+            "const images = [...cell.querySelectorAll('.cell-output img')];
+             if (!images.length) return 'it has no image';
+             return images.some((i) => i.src.startsWith('blob:') && i.complete && i.naturalWidth > 0)
+               || 'its images are ' + JSON.stringify(images.map((i) => [i.src, i.complete, i.naturalWidth]));",
+        ),
+    );
+}
+
+#[then(expr = "the run status soon says {string}")]
+fn run_status_says(world: &mut SiteWorld, text: String) {
+    soon(
+        browser(world),
+        &format!("the run status does not say {text:?}"),
+        &format!(
+            "(() => {{
+              const status = document.querySelector('.run-bar [role=status]');
+              if (!status) return 'the run bar has no status element';
+              const live = status.getAttribute('aria-live');
+              if (live !== null && live !== 'polite') return 'its aria-live is ' + live;
+              return status.textContent.includes({text})
+                || 'it says ' + JSON.stringify(status.textContent);
+            }})()",
+            text = js(&text)
+        ),
+    );
+}
+
+#[then("every Run button is disabled")]
+fn run_buttons_disabled(world: &mut SiteWorld) {
+    soon(
+        browser(world),
+        "not every Run button is disabled",
+        "(() => {
+          const buttons = [...document.querySelectorAll('section.cell button.cell-run')];
+          if (!buttons.length) return 'there is no Run button';
+          const on = buttons.filter((b) => !b.disabled).length;
+          return on === 0 || on + ' of ' + buttons.length + ' are enabled';
+        })()",
+    );
+}
+
+#[then(regex = r#"^the button "([^"]*)" is (disabled|enabled)$"#)]
+fn button_state(world: &mut SiteWorld, name: String, state: String) {
+    let disabled = state == "disabled";
+    soon(
+        browser(world),
+        &format!("the button {name:?} is not {state}"),
+        &format!(
+            "(() => {{
+              const clean = (t) => (t || '').replace(/\\s+/g, ' ').trim();
+              const found = [...document.querySelectorAll('button')].filter((b) =>
+                b.getClientRects().length
+                && [b.innerText, b.getAttribute('aria-label'), b.title].some((t) => clean(t) === {name}));
+              if (!found.length) return 'there is no button ' + {name};
+              return found.every((b) => b.disabled === {disabled})
+                || 'its disabled is ' + found.map((b) => b.disabled).join(', ');
+            }})()",
+            name = js(&name)
+        ),
+    );
+}
+
+/// Script giving the stored draft of the record `name` (an edit URL key)
+/// as text, or null; the page open must be an admin page.
+fn draft_text(name: &str) -> String {
+    format!(
+        "(async () => {{
+          const name = {name};
+          let key = null;
+          const open = document.querySelector('form.editor');
+          if (open && new URLSearchParams(location.search).get('key') === name) {{
+            key = open.dataset.draftKey;
+          }} else {{
+            const reply = await fetch('/admin/edit?key=' + encodeURIComponent(name));
+            const page = new DOMParser().parseFromString(await reply.text(), 'text/html');
+            key = page.querySelector('form.editor')?.dataset.draftKey;
+          }}
+          if (!key) return 'error: no draft key';
+          const text = localStorage.getItem('motabhai:draft:' + key);
+          return text === null ? 'none' : 'draft:' + text;
+        }})()",
+        name = js(name)
+    )
+}
+
+/// What the browser keeps as the draft of a record.
+enum Stored {
+    /// The page cannot say now.
+    Unknown,
+    None,
+    Draft(String),
+}
+
+impl Stored {
+    fn draft(self) -> Option<String> {
+        match self {
+            Self::Draft(text) => Some(text),
+            _ => None,
+        }
+    }
+}
+
+/// The stored draft of `name`.
+fn stored_draft(browser: &Browser, name: &str) -> Stored {
+    let Some(answer) = browser.try_eval(&draft_text(name)) else {
+        return Stored::Unknown;
+    };
+    match answer.as_str() {
+        None => Stored::Unknown,
+        Some("none") => Stored::None,
+        Some(answer) => match answer.strip_prefix("draft:") {
+            Some(text) => Stored::Draft(text.to_owned()),
+            None => panic!("could not read the draft of {name:?}: {answer}"),
+        },
+    }
+}
+
+/// Waits for a draft of `name` and gives its text.
+fn some_draft(browser: &Browser, name: &str) -> String {
+    let mut found = None;
+    wait_for(&format!("a draft of {name:?}"), || {
+        found = stored_draft(browser, name).draft();
+        found.is_some()
+    });
+    found.unwrap_or_default()
+}
+
+#[then(expr = "the draft of {string} does not contain {string}")]
+fn draft_lacks(world: &mut SiteWorld, name: String, text: String) {
+    let browser = browser(world);
+    some_draft(browser, &name);
+    // The values of its pairs, not its time or revision.
+    let lacks = |draft: &str| {
+        let value: serde_json::Value = serde_json::from_str(draft).unwrap_or_default();
+        value["pairs"].as_array().is_some_and(|pairs| {
+            !pairs
+                .iter()
+                .any(|p| p[1].as_str().is_some_and(|v| v.contains(&text)))
+        })
+    };
+    stays(&format!("the draft of {name:?} contains {text:?}"), || {
+        stored_draft(browser, &name)
+            .draft()
+            .is_some_and(|draft| lacks(&draft))
+    });
+}
+
+#[then(expr = "the draft of {string} holds no run results")]
+fn draft_no_results(world: &mut SiteWorld, name: String) {
+    let browser = browser(world);
+    let check = |draft: &str| {
+        let value: serde_json::Value = serde_json::from_str(draft).unwrap_or_default();
+        let pairs = value["pairs"].as_array().cloned().unwrap_or_default();
+        let sources = pairs.iter().any(|p| {
+            p[0].as_str()
+                .is_some_and(|n| n.starts_with("_cells.") && n.ends_with(".source"))
+        });
+        let results = pairs.iter().any(|p| {
+            p[0].as_str().is_some_and(|n| {
+                n.starts_with("_cells.")
+                    && [".outputs", ".execution_count", ".ran_source", ".token"]
+                        .iter()
+                        .any(|end| n.ends_with(end))
+            })
+        });
+        sources && !results
+    };
+    let first = some_draft(browser, &name);
+    assert!(
+        check(&first),
+        "the draft of {name:?} holds run results, or no cells: {first}"
+    );
+    stays(&format!("the draft of {name:?} holds run results"), || {
+        stored_draft(browser, &name)
+            .draft()
+            .is_some_and(|draft| check(&draft))
+    });
+}
+
+#[then(expr = "the browser keeps no draft of {string}")]
+fn no_draft_kept(world: &mut SiteWorld, name: String) {
+    let browser = browser(world);
+    // Longer than the half second a draft waits for typing to pause.
+    holds_for(
+        &format!("the browser keeps a draft of {name:?}"),
+        Duration::from_millis(1200),
+        || matches!(stored_draft(browser, &name), Stored::None),
+    );
 }

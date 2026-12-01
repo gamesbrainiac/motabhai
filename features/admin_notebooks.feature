@@ -25,6 +25,38 @@
 # `cell <n> of the notebook "<p>" is run again with the execution count <c>,
 # printing "<text>"`.
 #
+# Results of a run (admin-notebook-execution, task 4.2; the page's script
+# that fills these inputs is a later task, so these scenarios post them as
+# the page would): every code cell of the edit page also carries, after its
+# `_source` input and before its textarea,
+#     <input type="hidden" name="_cells.n.outputs" value="">
+#     <input type="hidden" name="_cells.n.execution_count" value="">
+#     <input type="hidden" name="_cells.n.ran_source" value="">
+#     <input type="hidden" name="_cells.n.token" value="">
+# (no such inputs for Markdown and raw cells). `outputs` holds JSON, a list
+# of nbformat outputs, and `execution_count` a number; empty means the file's
+# outputs are shown. `ran_source` is the source the posted outputs were made
+# from; empty means the source as posted. `token` is the page's name for the
+# cell (js/run.js), carried as posted by every re-render and never saved.
+# When the form posts outputs for a code cell, every re-render (a cell
+# action, Restore, a refused save, the preview) shows THOSE under the cell,
+# through the sanitising renderer (an image as a `data:` address made from
+# its own bytes), carries them in the same inputs, and shows no "Not run"
+# for it; its textarea's `data-original` is `ran_source` (or the posted
+# source), which `cells.js` compares the text with, and it is "Out of date"
+# only when the text differs from that. A save writes them, out of date in
+# that case (saving-side rules are in notebook_saving.feature).
+# Outputs that are not a JSON list, an entry that is not an nbformat output,
+# or outputs on a cell that is not code are refused with status 422 and
+# `motabhai::admin::invalid_outputs` on `_cells.n.outputs`. So are, on every
+# route that reads the form (save, cell actions, preview, new records) and
+# before any of them is read, posted outputs that hold more than 20 MB of
+# text in all, more than 1,000,000 JSON values in all (counted as the
+# brackets, braces and commas outside strings), or more than 10,000 outputs
+# in a cell. New step (admin_notebooks.rs): `When I post to "<path>" with <n>
+# MB of outputs|empty outputs in cell <c> and:` and `Then the response came
+# within <n> seconds`.
+#
 # The markup contract of the notebook editor (design D5, D6; spec delta of
 # admin-notebook-editor):
 #
@@ -55,7 +87,8 @@
 #   second. The language is the notebook's (`metadata.language_info.name`).
 #   Under a code cell with outputs: <div class="cell-output" ...> holding the
 #   `nb-output` HTML the site gets, inside the cell's section. The cell's
-#   outputs are never form inputs. `<span class="tag stale">Out of date</span>`
+#   outputs shown are the file's, never typed (the hidden inputs for a run's
+#   results are below). `<span class="tag stale">Out of date</span>`
 #   (inside the cell-output) when the cell's `metadata.motabhai.stale_at` equals
 #   its `execution_count` and its `stale_outputs`, if it has one, is the
 #   fingerprint of its outputs; `<span class="tag not-run">Not run</span>` (in the
@@ -313,7 +346,7 @@ Feature: The admin edits notebook posts
       And the response lists 'name="_cells.1.source"' before '<div class="cell-output"'
       And the response lists '<div class="cell-output"' before 'name="_cells.2.source"'
       And the response does not contain "contenteditable"
-      And the response does not contain 'name="_cells.1.output'
+      And the response does not contain 'name="_cells.1.output"'
 
     Scenario: A cell without outputs shows none
       Given the notebook "content/blog/few/index.ipynb" with the cells:
@@ -1070,3 +1103,311 @@ Feature: The admin edits notebook posts
       When I request "/admin/jump?url=/blog/analysis/"
       Then the response status is 303
       And the response header "location" is "/admin/edit?key=/blog/analysis"
+
+  Rule: Posted run results are shown, carried along and saved
+
+    Background:
+      Given the notebook "content/blog/run/index.ipynb":
+        """
+        [
+          {"cell_type": "code", "source": "print(1)", "execution_count": 1,
+           "metadata": {"motabhai": {"stale_at": 1}},
+           "outputs": [{"output_type": "stream", "name": "stdout", "text": "OLD-OUTPUT\n"}]},
+          {"cell_type": "code", "source": "never = 1"},
+          {"cell_type": "markdown", "source": "Notes"}
+        ]
+        """
+      And the notebook "content/blog/run/index.ipynb" with the metadata:
+        """
+        {"title": "Run"}
+        """
+      And the state of the file "content/blog/run/index.ipynb" is remembered
+
+    Scenario: Every code cell carries two empty hidden inputs for a run's results
+      When the server is started in the site
+      And I request "/admin/edit?key=/blog/run"
+      Then the response status is 200
+      And the response contains '<input type="hidden" name="_cells.0.outputs" value="">'
+      And the response contains '<input type="hidden" name="_cells.0.execution_count" value="">'
+      And the response contains '<input type="hidden" name="_cells.1.outputs" value="">'
+      And the response contains '<input type="hidden" name="_cells.1.execution_count" value="">'
+      And the response does not contain 'name="_cells.2.outputs"'
+      And the response does not contain 'name="_cells.2.execution_count"'
+      And the response lists 'name="_cells.0._source"' before 'name="_cells.0.outputs"'
+      And the response lists 'name="_cells.0.execution_count"' before 'name="_cells.0.source"'
+      And the response contains "OLD-OUTPUT"
+
+    Scenario: Moving a cell shows its posted outputs and carries them along
+      When the server is started in the site
+      And I post to "/admin/edit?key=/blog/run" with:
+        | name                      | value                                                         |
+        | title                     | Run                                                           |
+        | _cells                    |                                                               |
+        | _cells.0.kind             | code                                                          |
+        | _cells.0._source          | 0                                                             |
+        | _cells.0.source           | print(1)                                                      |
+        | _cells.0.outputs          | [{"output_type": "stream", "name": "stdout", "text": "RAN-OK"}] |
+        | _cells.0.execution_count  | 3                                                             |
+        | _cells.1.kind             | code                                                          |
+        | _cells.1._source          | 1                                                             |
+        | _cells.1.source           | never = 1                                                     |
+        | _action                   | cell-down:0                                                   |
+      Then the response status is 200
+      And the response contains 'name="_cells.1._source" value="0"'
+      And the response contains "RAN-OK"
+      And the response does not contain "OLD-OUTPUT"
+      And the response contains 'name="_cells.1.outputs" value="[{&quot;'
+      And the response contains "RAN-OK&quot;}]"
+      And the response contains 'name="_cells.1.execution_count" value="3"'
+      And the response contains 'name="_cells.0.outputs" value=""'
+      And the file "content/blog/run/index.ipynb" is unchanged
+
+    Scenario: A cell with posted outputs is neither out of date nor not run
+      When the server is started in the site
+      And I post to "/admin/edit?key=/blog/run" with:
+        | name                      | value                                                         |
+        | title                     | Run                                                           |
+        | _cells                    |                                                               |
+        | _cells.0.kind             | code                                                          |
+        | _cells.0._source          | 0                                                             |
+        | _cells.0.source           | print(2)                                                      |
+        | _cells.0.outputs          | [{"output_type": "stream", "name": "stdout", "text": "FRESH-0"}] |
+        | _cells.0.execution_count  | 2                                                             |
+        | _cells.1.kind             | code                                                          |
+        | _cells.1._source          | 1                                                             |
+        | _cells.1.source           | never = 2                                                     |
+        | _cells.1.outputs          | []                                                            |
+        | _cells.1.execution_count  | 4                                                             |
+        | _action                   | restore                                                       |
+      Then the response status is 200
+      And the response contains "FRESH-0"
+      And the response does not contain "Out of date"
+      And the response does not contain "Not run"
+      And the response contains 'data-original="print(2)"'
+      And the response contains 'data-original="never = 2"'
+      And the response contains 'name="_cells.1.outputs" value="[]"'
+
+    Scenario: Posted outputs are sanitised and carried as data
+      When the server is started in the site
+      And I post to "/admin/edit?key=/blog/run" with:
+        | name                      | value                                                         |
+        | title                     | Run                                                           |
+        | _cells                    |                                                               |
+        | _cells.0.kind             | code                                                          |
+        | _cells.0._source          | 0                                                             |
+        | _cells.0.source           | print(1)                                                      |
+        | _cells.0.outputs          | [{"output_type": "display_data", "metadata": {}, "data": {"text/html": "<p>SAFE-TEXT</p><script>alert(1)</script>"}}] |
+        | _cells.0.execution_count  | 3                                                             |
+        | _action                   | restore                                                       |
+      Then the response status is 200
+      And the response contains "SAFE-TEXT"
+      And the response does not contain "<script>alert"
+      And the response contains "&lt;script&gt;alert(1)"
+
+    Scenario: A posted image is shown from its own bytes
+      When the server is started in the site
+      And I post to "/admin/edit?key=/blog/run" with:
+        | name                      | value                                                         |
+        | title                     | Run                                                           |
+        | _cells                    |                                                               |
+        | _cells.0.kind             | code                                                          |
+        | _cells.0._source          | 0                                                             |
+        | _cells.0.source           | plot()                                                        |
+        | _cells.0.outputs          | [{"output_type": "display_data", "metadata": {}, "data": {"image/png": "QUJD", "text/plain": "<Figure>"}}] |
+        | _cells.0.execution_count  | 3                                                             |
+        | _action                   | restore                                                       |
+      Then the response status is 200
+      And the response contains 'src="data:image/png;base64,QUJD"'
+      And the response does not contain 'src="nb-'
+
+    Scenario: Adding a cell keeps the others' posted outputs
+      When the server is started in the site
+      And I post to "/admin/edit?key=/blog/run" with:
+        | name                      | value                                                         |
+        | title                     | Run                                                           |
+        | _cells                    |                                                               |
+        | _cells.0.kind             | code                                                          |
+        | _cells.0._source          | 0                                                             |
+        | _cells.0.source           | print(1)                                                      |
+        | _cells.0.outputs          | [{"output_type": "stream", "name": "stdout", "text": "KEPT-RUN"}] |
+        | _cells.0.execution_count  | 3                                                             |
+        | _action                   | cell-add:0:code                                               |
+      Then the response status is 200
+      And the response contains "KEPT-RUN"
+      And the response contains 'name="_cells.0.execution_count" value="3"'
+      And the response contains 'name="_cells.1.outputs" value=""'
+      And the response contains 'name="_cells.1.execution_count" value=""'
+
+    Scenario: A cell edited after its run is shown and saved out of date
+      When the server is started in the site
+      And I post to "/admin/edit?key=/blog/run" with:
+        | name                      | value                                                         |
+        | title                     | Run                                                           |
+        | _cells                    |                                                               |
+        | _cells.0.kind             | code                                                          |
+        | _cells.0._source          | 0                                                             |
+        | _cells.0.source           | print(3)                                                      |
+        | _cells.0.outputs          | [{"output_type": "stream", "name": "stdout", "text": "RAN-2"}] |
+        | _cells.0.execution_count  | 2                                                             |
+        | _cells.0.ran_source       | print(2)                                                      |
+        | _cells.0.token            | t-1                                                           |
+        | _action                   | restore                                                       |
+      Then the response status is 200
+      And the response contains "RAN-2"
+      And the response contains "Out of date"
+      And the response contains 'data-original="print(2)"'
+      And the response contains 'name="_cells.0.ran_source" value="print(2)"'
+      And the response contains 'name="_cells.0.token" value="t-1"'
+      When I post to "/admin/edit?key=/blog/run" with:
+        | name                      | value                                                         |
+        | title                     | Run                                                           |
+        | _cells                    |                                                               |
+        | _cells.0.kind             | code                                                          |
+        | _cells.0._source          | 0                                                             |
+        | _cells.0.source           | print(3)                                                      |
+        | _cells.0.outputs          | [{"output_type": "stream", "name": "stdout", "text": "RAN-2"}] |
+        | _cells.0.execution_count  | 2                                                             |
+        | _cells.0.ran_source       | print(2)                                                      |
+        | _cells.0.token            | t-1                                                           |
+        | _cells.1.kind             | code                                                          |
+        | _cells.1._source          | 1                                                             |
+        | _cells.1.source           | never = 1                                                     |
+        | _cells.2.kind             | markdown                                                      |
+        | _cells.2._source          | 2                                                             |
+        | _cells.2.source           | Notes                                                         |
+      Then the response status is 303
+      And the notebook "content/blog/run/index.ipynb" has "/cells/0/source" equal to '["print(3)"]'
+      And the notebook "content/blog/run/index.ipynb" has "/cells/0/outputs/0/text" equal to '["RAN-2"]'
+      And the notebook "content/blog/run/index.ipynb" has "/cells/0/metadata/motabhai/stale_at" equal to '2'
+
+    Scenario: Switching a cell away from code drops its posted outputs
+      When the server is started in the site
+      And I post to "/admin/edit?key=/blog/run" with:
+        | name                      | value                                                         |
+        | title                     | Run                                                           |
+        | _cells                    |                                                               |
+        | _cells.0.kind             | code                                                          |
+        | _cells.0._source          | 0                                                             |
+        | _cells.0.source           | print(1)                                                      |
+        | _cells.0.outputs          | [{"output_type": "stream", "name": "stdout", "text": "GONE-RUN"}] |
+        | _cells.0.execution_count  | 3                                                             |
+        | _action                   | cell-kind:0:markdown                                          |
+      Then the response status is 200
+      And the response does not contain "GONE-RUN"
+      And the response does not contain 'name="_cells.0.outputs"'
+      And the response contains 'data-kind="markdown"'
+
+    Scenario: A save writes the posted outputs
+      When the server is started in the site
+      And I post to "/admin/edit?key=/blog/run" with:
+        | name                      | value                                                         |
+        | title                     | Run                                                           |
+        | _cells                    |                                                               |
+        | _cells.0.kind             | code                                                          |
+        | _cells.0._source          | 0                                                             |
+        | _cells.0.source           | print(1)                                                      |
+        | _cells.0.outputs          | [{"output_type": "stream", "name": "stdout", "text": "SAVED-RUN"}] |
+        | _cells.0.execution_count  | 3                                                             |
+        | _cells.1.kind             | code                                                          |
+        | _cells.1._source          | 1                                                             |
+        | _cells.1.source           | never = 1                                                     |
+        | _cells.1.outputs          |                                                               |
+        | _cells.1.execution_count  |                                                               |
+        | _cells.2.kind             | markdown                                                      |
+        | _cells.2._source          | 2                                                             |
+        | _cells.2.source           | Notes                                                         |
+      Then the response status is 303
+      And the notebook "content/blog/run/index.ipynb" has "/cells/0/outputs/0/text" equal to '["SAVED-RUN"]'
+      And the notebook "content/blog/run/index.ipynb" has "/cells/0/execution_count" equal to '3'
+      And the notebook "content/blog/run/index.ipynb" has "/cells/0/metadata" equal to '{}'
+      And the notebook "content/blog/run/index.ipynb" has "/cells/1/outputs" equal to '[]'
+
+    Scenario: The preview shows posted outputs and writes nothing
+      When the server is started in the site
+      And I post to "/admin/preview?key=/blog/run" with:
+        | name                      | value                                                         |
+        | title                     | Run                                                           |
+        | _cells                    |                                                               |
+        | _cells.0.kind             | code                                                          |
+        | _cells.0._source          | 0                                                             |
+        | _cells.0.source           | print(1)                                                      |
+        | _cells.0.outputs          | [{"output_type": "stream", "name": "stdout", "text": "PREVIEW-RUN"}] |
+        | _cells.0.execution_count  | 3                                                             |
+      Then the response status is 200
+      And the response contains "PREVIEW-RUN"
+      And the response does not contain "OLD-OUTPUT"
+      And the file "content/blog/run/index.ipynb" is unchanged
+
+    Scenario Outline: Outputs that cannot be read are refused and nothing is written: <why>
+      When the server is started in the site
+      And I post to "/admin/edit?key=/blog/run" with:
+        | name                      | value        |
+        | title                     | Run          |
+        | _cells                    |              |
+        | _cells.0.kind             | code         |
+        | _cells.0._source          | 0            |
+        | _cells.0.source           | print(1)     |
+        | _cells.0.outputs          | <outputs>    |
+        | _cells.0.execution_count  | <count>      |
+      Then the response status is 422
+      And the response contains "motabhai::admin::invalid_outputs"
+      And the file "content/blog/run/index.ipynb" is unchanged
+
+      Examples:
+        | why                  | outputs                                | count |
+        | not JSON             | not json                               | 1     |
+        | not a list           | {"output_type": "stream"}              | 1     |
+        | an unknown type      | [{"output_type": "bogus"}]             | 1     |
+        | a count that is no number | []                                | one   |
+
+    Scenario Outline: Outputs too large to read are refused before they are read: <what>
+      When the server is started in the site
+      And I post to "<path>" with <size> MB of <kind> in cell 0 and:
+        | name             | value           |
+        | _action          | cell-add:0:code |
+        | title            | Run             |
+        | _cells           |                 |
+        | _cells.0.kind    | code            |
+        | _cells.0._source | 0               |
+        | _cells.0.source  | print(1)        |
+      Then the response status is 422
+      And the response contains "motabhai::admin::invalid_outputs"
+      And the response came within 10 seconds
+      And the file "content/blog/run/index.ipynb" is unchanged
+
+      Examples:
+        | what                                 | path                     | size | kind          |
+        | text over 20 MB, on a cell action    | /admin/edit?key=/blog/run    | 21   | outputs       |
+        | too many values, on a cell action    | /admin/edit?key=/blog/run    | 15   | empty outputs |
+        | text over 20 MB, on the preview      | /admin/preview?key=/blog/run | 21   | outputs       |
+        | too many values, on the preview      | /admin/preview?key=/blog/run | 15   | empty outputs |
+
+    Scenario: Outputs posted for a Markdown cell are refused
+      When the server is started in the site
+      And I post to "/admin/edit?key=/blog/run" with:
+        | name                      | value                                                         |
+        | title                     | Run                                                           |
+        | _cells                    |                                                               |
+        | _cells.0.kind             | markdown                                                      |
+        | _cells.0._source          | 2                                                             |
+        | _cells.0.source           | Notes                                                         |
+        | _cells.0.outputs          | [{"output_type": "stream", "name": "stdout", "text": "x"}]    |
+      Then the response status is 422
+      And the response contains "motabhai::admin::invalid_outputs"
+      And the file "content/blog/run/index.ipynb" is unchanged
+
+    Scenario: Posted outputs do not get past a changed notebook
+      When the server is started in the site
+      And I post to "/admin/edit?key=/blog/run" with:
+        | name                      | value                                                         |
+        | title                     | Run                                                           |
+        | _cells                    |                                                               |
+        | _cells.rev                | 0000000000000000                                              |
+        | _cells.0.kind             | code                                                          |
+        | _cells.0._source          | 0                                                             |
+        | _cells.0.source           | print(1)                                                      |
+        | _cells.0.outputs          | [{"output_type": "stream", "name": "stdout", "text": "LATE"}] |
+        | _cells.0.execution_count  | 3                                                             |
+      Then the response status is 422
+      And the response contains "motabhai::admin::notebook_changed"
+      And the file "content/blog/run/index.ipynb" is unchanged

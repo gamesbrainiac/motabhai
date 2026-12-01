@@ -243,14 +243,33 @@ impl Reported {
     }
 }
 
+/// Whether a scenario, its rule or its feature has the tag `@<name>`.
+fn has_tag(
+    name: &str,
+    feature: &cucumber::gherkin::Feature,
+    rule: Option<&cucumber::gherkin::Rule>,
+    scenario: &cucumber::gherkin::Scenario,
+) -> bool {
+    let tagged = |tags: &[String]| tags.iter().any(|t| t == name);
+    tagged(&feature.tags) || rule.is_some_and(|r| tagged(&r.tags)) || tagged(&scenario.tags)
+}
+
 /// Whether a scenario, its rule or its feature is tagged `@browser`.
 fn needs_browser(
     feature: &cucumber::gherkin::Feature,
     rule: Option<&cucumber::gherkin::Rule>,
     scenario: &cucumber::gherkin::Scenario,
 ) -> bool {
-    let browser = |tags: &[String]| tags.iter().any(|t| t == "browser");
-    browser(&feature.tags) || rule.is_some_and(|r| browser(&r.tags)) || browser(&scenario.tags)
+    has_tag("browser", feature, rule, scenario)
+}
+
+/// Whether a scenario, its rule or its feature is tagged `@jupyter`.
+fn needs_jupyter(
+    feature: &cucumber::gherkin::Feature,
+    rule: Option<&cucumber::gherkin::Rule>,
+    scenario: &cucumber::gherkin::Scenario,
+) -> bool {
+    has_tag("jupyter", feature, rule, scenario)
 }
 
 /// Whether a scenario is in `shard`, by its feature file (relative to
@@ -354,6 +373,15 @@ fn main() {
              (set MOTABHAI_CHROMIUM, or MOTABHAI_REQUIRE_BROWSER=1 to fail instead)"
         );
     }
+    // Without a Jupyter, `@jupyter` scenarios are left out, unless they are
+    // required, when the step that picks the test Jupyter fails saying why.
+    let jupyters = steps::jupyter::found().is_some() || steps::jupyter::required();
+    if !jupyters {
+        println!(
+            "skipping @jupyter scenarios: no Jupyter found \
+             (set MOTABHAI_JUPYTER, or MOTABHAI_REQUIRE_JUPYTER=1 to fail instead)"
+        );
+    }
     // cucumber applies `--name` or `--tags` instead of a custom filter, not
     // as well as it, so take them out and apply all three here.
     let mut cli = cucumber::cli::Opts::<_, _, _, cucumber::cli::Empty>::parsed();
@@ -388,7 +416,8 @@ fn main() {
                 // A shard runs its share of the `@browser` scenarios and
                 // nothing else.
                 let sharded = shard.is_none_or(|s| browser && in_shard(s, feature, scenario));
-                named && tagged && sharded && (browsers || !browser)
+                let jupyter = needs_jupyter(feature, rule, scenario);
+                named && tagged && sharded && (browsers || !browser) && (jupyters || !jupyter)
             }),
     );
 }

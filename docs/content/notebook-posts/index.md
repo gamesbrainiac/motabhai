@@ -2,14 +2,15 @@
 title = "Notebook posts"
 section = "guide"
 order = 75
-summary = "A page can be a Jupyter notebook. The build publishes its cells and the outputs stored in it as HTML, and runs no code."
+summary = "A page can be a Jupyter notebook. The build publishes its cells and the outputs stored in it as HTML, and runs no code unless asked with --execute."
 +++
 
 A notebook post is a page whose content is a Jupyter notebook
 (`index.ipynb`) instead of Markdown (`index.md`). The build publishes the
 notebook as it was saved: Markdown cells as text, code cells as highlighted
-code, and the outputs stored in the file as HTML and images. It never runs
-code, so what readers see is what the notebook held when you saved it.
+code, and the outputs stored in the file as HTML and images. It runs
+no code unless you ask it to (see "Running notebooks when building"), so
+what readers see is what the notebook held when you saved it.
 
 ## Turning it on
 
@@ -182,8 +183,99 @@ may no longer match its code. The build says so, once for each notebook:
 warning: content/blog/analysis/index.ipynb: 2 cells have outputs that are out of date or were never made; the build publishes what the notebook stores and runs no code
 ```
 
-Run the notebook and save it to clear the warning. `motabhai build` never
-executes code.
+Run the notebook and save it to clear the warning, or build with
+`--execute`, which runs the notebooks itself and prints no warning for
+them. A plain `motabhai build` never executes code.
+
+## Running notebooks when building
+
+```
+motabhai build --execute
+```
+
+runs every notebook post that is built, in every language and not the
+hidden ones, from a fresh kernel, top to bottom, with `jupyter nbconvert`.
+Each runs in its own directory, so a relative path such as
+`open("data.csv")` reaches the attachments beside the post. The outputs of
+that run are published in place of the stored ones, rendered and sanitised
+as stored outputs are. The notebook files are never modified, so nothing
+under `content/` changes, and the build prints no out-of-date warning for
+the posts it ran. A page whose outputs come out the same as last time is not
+rebuilt. A later build without the flag publishes the stored outputs again.
+
+Use it to guarantee that the published outputs come from the published
+code. It costs a Python process for each notebook and needs the environment
+that runs them, so a site that does not need the guarantee is better off
+saving its notebooks after running them. A site with no notebook posts
+builds as usual, without Jupyter.
+
+### What it needs
+
+Jupyter with `nbconvert`, and the kernel each notebook names, as well as
+the libraries its cells import. Two settings under `[notebook]` in
+`motabhai.toml` (see [Configuration](/configuration)):
+
+```toml
+[notebook]
+jupyter = "/opt/jupyter/bin/jupyter"   # default "jupyter"
+timeout = 120                          # seconds per cell, default 600
+```
+
+`jupyter` names the program, so a virtual environment's Jupyter can be used
+without activating it: a bare name such as `jupyter` is looked up on the
+`PATH`, and a path with a directory in it, such as `.venv/bin/jupyter`, is
+relative to the project root, whatever directory you run the build from.
+`timeout` is how long one cell may run. The flag works whether or not
+`[notebook] execute` is set, which is about running cells from the admin.
+
+To stop an executing build, press Ctrl-C, or send `motabhai` SIGTERM: the
+`nbconvert` processes it started are stopped, and their kernels exit after
+them. (A `SIGKILL` stops them the same way.)
+
+### When something goes wrong
+
+Every notebook is run, and every failure reported, before the build stops;
+a failed build writes nothing to the output directory.
+
+- A cell that raises an error fails the build with
+  `motabhai::notebook::execution_failed`. It names the notebook file, the
+  cell as "cell N" (counted among all the notebook's cells, Markdown ones
+  too, as the admin counts them), and the error's name and message, such as
+  `ZeroDivisionError: division by zero`. Several failing notebooks are all
+  reported in the one run.
+- A cell that is meant to fail can be tagged `raises-exception`. The build
+  goes on and publishes its traceback as the cell's output.
+- A cell that runs longer than `timeout` fails the build with
+  `motabhai::notebook::timeout`, naming the notebook, the cell and the
+  timeout.
+- Before anything is run, the build checks the tools. A missing program is
+  `motabhai::notebook::jupyter_not_found`, which names the command and the
+  `[notebook] jupyter` setting; Jupyter without `nbconvert` is
+  `motabhai::notebook::nbconvert_not_found`; a kernel that is not installed
+  is `motabhai::notebook::kernel_not_installed`. Each names the notebook
+  files that need it, and nothing has been built.
+
+### Hooks, serve and deploy
+
+The `before_build` [hooks](/hooks) run first, so a hook can prepare the
+data the notebooks read. Only `motabhai build` takes `--execute`; `serve` and
+`deploy` refuse it. `motabhai deploy` builds the site itself, without
+running notebooks, so it deploys the stored outputs. To publish executed
+output, run `motabhai build --execute` and then upload the output
+directory with your own tools; deploy targets are not part of that build.
+
+### In CI
+
+The machine needs Python with `nbconvert`, the kernels and the libraries the
+notebooks use, installed before the build:
+
+```sh
+python -m pip install nbconvert ipykernel pandas matplotlib
+motabhai build --execute
+```
+
+Name your own libraries in place of `pandas matplotlib`. Jupyter's server
+is not needed, only `nbconvert` and the kernels.
 
 ## Editing in the admin
 
@@ -263,8 +355,9 @@ is now. A draft kept from before the change is refused the same way after
 Restore. A code cell that has code and no
 outputs is marked **Not run**.
 
-The admin does not run code. Run cells in Jupyter, and save the notebook
-there.
+Unless running is turned on (see "Running cells in the admin"), the admin
+does not run code. Run cells in Jupyter, and save the notebook there; or have
+the build run them (see "Running notebooks when building").
 
 ### What saving keeps
 
@@ -293,6 +386,139 @@ You can edit a notebook in the admin and in Jupyter, in turn. Save in one
 before you go to the other: there is no check that the file is unchanged
 since the form was opened, so if the notebook is edited in both at once, the
 last save wins, as it does for Markdown posts.
+
+## Running cells in the admin
+
+The edit page of a notebook post can run its code cells and show what they
+print, so you can work on a notebook without leaving the admin.
+
+![A notebook post's edit page after a run: the Run all, Interrupt and Restart buttons, two finished cells (one with printed text, one with a plot) and a failed cell with its traceback](notebook-run.png)
+
+### Turning it on
+
+It is off by default. Turn it on in `motabhai.toml`:
+
+```toml
+[notebook]
+execute = true
+```
+
+Running works only on a dev server listening on a loopback address, which is
+also the only place the admin itself is served. With `execute` off, the edit
+page has no working Run buttons and says that `[notebook] execute = true`
+turns them on, and the admin never starts or probes Jupyter.
+
+It needs Jupyter Server 2 with `nbconvert`, and the kernel the notebook
+names, as well as the libraries its cells import. The `jupyter` setting
+under `[notebook]` names the program (see [Configuration](/configuration)),
+so a virtual environment's Jupyter can be used without activating it; a
+path with a directory in it is relative to the site, as for the build. A
+Jupyter without `nbconvert` counts as not found. When Jupyter or the kernel
+is missing, the edit page says which, and Run all and Restart are disabled
+along with the Run buttons. Installing what was missing needs no restart of
+the dev server: reload the page (a Jupyter found is checked again every 30
+seconds, one not found at every page).
+
+Turning `execute` off, or pointing `jupyter` at another program, while
+`motabhai serve` runs stops the running Jupyter and its kernels the next
+time an admin page loads (or when the open page presses Interrupt or
+Restart), which ends a running cell.
+
+### What the page offers
+
+- **Run** on each code cell runs it.
+- **Run all** runs every code cell in order, and stops at the first one that
+  fails. The cells after it stay as they were.
+- **Interrupt** stops the running cell, which keeps what it printed, and
+  drops the cells waiting behind it. It is enabled only while something runs
+  or waits.
+- **Restart** starts a fresh kernel, so what earlier cells defined is
+  forgotten. It asks first, and a running cell is stopped. The outputs on the
+  page stay.
+- In a code cell, Ctrl+Enter or Cmd+Enter runs the cell, and Shift+Enter runs
+  it and moves into the next cell.
+
+The outputs stream in under the cell as it prints them, sanitised as stored
+outputs are (see "What is sanitised" above). Printed text arrives in pieces
+at most ten times a second; a progress bar drawn with carriage returns
+shows as the saved output will. A cell shows its state in its
+head: Waiting (queued by Run all or behind another run), Running, Finished,
+Failed (the code raised an error, the kernel died, or the run was refused) or
+Interrupted, followed by its execution count. A line in the run bar says how
+the last run ended, for screen readers too. A run that starts a fresh kernel,
+the first one or one after the kernel was stopped for being idle, says that
+what earlier runs defined is gone.
+
+### What it starts, and when
+
+Nothing starts until the first Run. Then `motabhai serve` starts
+`jupyter server` as a child process, on a loopback port with a random token
+that only motabhai knows. It keeps one kernel for each notebook post and
+language, working in the post's directory, so a relative path such as
+`open("data.csv")` reaches the attachments beside the post.
+
+Kernels are stopped after 30 minutes without a run, and Jupyter itself 5
+minutes after the last kernel went. Everything is stopped when the dev server
+stops. The next Run starts them again.
+
+The browser never talks to Jupyter. It talks only to the admin, through
+endpoints behind the admin's same-origin guard that take POST only (the
+status check is read-only). It receives the rendered, sanitised outputs and
+the raw output data of the cell that ran, which it keeps in the form. The
+token and the port never reach it.
+
+### Results are part of the unsaved post
+
+A run's results go into the form, and the page shows Unsaved changes.
+**Nothing is written until you Save**: leaving without saving keeps the
+outputs the file had. Draft recovery does not keep run results, so after
+Restore the cells need running again. If you edit a cell's code after it ran
+and save, the saved outputs are marked out of date, as for any edited cell
+(see "Outputs, out of date and not run").
+
+### Limits
+
+- No prompts: code that calls `input()` gets an error instead of waiting.
+- No widgets or other interactive outputs, and no completion or inspection in
+  the code editor.
+- The admin cannot choose or install kernels: the notebook's own kernel is
+  used, and a missing one is reported.
+- A save is refused when the notebook's outputs come to more than 20 MB, and
+  so are a cell action and the preview of a form carrying more than that.
+- One printed stream (all of a cell's `stdout`, say, until something else
+  is output) keeps at most 1 MiB of text, and a run 4 MiB in all; the rest
+  is dropped and a last line says how many bytes, `… output truncated (N
+  more bytes)`. That line is part of the output, and is saved with it.
+- A single output larger than 32 MiB cannot be shown: the run stops with a
+  problem saying so and the cell is interrupted; the kernel keeps what the
+  cells defined.
+- When Jupyter or the kernel fails during a run (the kernel dies, Jupyter
+  exits), nothing of that run is kept: a cell that had printed nothing yet
+  shows its old outputs again, and a save keeps them; what it had printed
+  stays on show but is not saved.
+- Windows is untested.
+
+### Security
+
+Turning this on lets the admin execute code on your machine, as your user.
+That is the reason running is opt-in and limited to loopback. Read a notebook
+that someone else sent you before you run it, as you would a script.
+
+Requests that run, interrupt or restart must carry the run key: a secret the
+dev server makes when it starts, put only into the edit pages of notebook
+posts while running is on. A page of another site cannot read those pages,
+and cannot send the key's header (the admin allows no cross-site requests),
+so neither another site in your browser nor a program that has not read an
+edit page can run code through the admin. The admin's guard also refuses
+requests for another host name and writes from another origin.
+
+Jupyter's token lives in a file only your user can read, in a private
+directory removed when Jupyter stops; it is not in Jupyter's environment,
+so a cell printing its environment does not show it. That is no wall,
+though: code in a cell runs as your user, like any program you run, so it
+can read that file, talk to that Jupyter, and do anything else you can.
+Jupyter listens on a loopback port, which other users of the machine can
+connect to, but not without the token.
 
 ## Feeds
 

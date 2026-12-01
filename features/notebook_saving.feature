@@ -64,6 +64,27 @@
 #     The file's text equals the remembered text exactly (modification time
 #     is not compared).
 #
+# Saving the results of a run (admin-notebook-execution, task 4.1). The edit
+# page carries a run's outputs in the hidden inputs `_cells.<n>.outputs`
+# (JSON, a list of nbformat outputs) and `_cells.<n>.execution_count`; no
+# Jupyter is involved in these scenarios. These steps set up the next
+# `saved with the cells:` and are forgotten by it. `<n>` is the cell's row in
+# that table, counting from 0.
+#
+#   Given the next save runs cell <n> with the execution count <c> and the outputs:
+#       (doc string: the JSON list of outputs)
+#   Given the next save runs cell <n> with the outputs:
+#       (the same, with no execution count: it is saved as null)
+#   Given the next save runs cell <n> with <k> MB of output text
+#     One stream output whose text is <k> MiB of "x", built in the step.
+#   Given the next save's outputs of cell <n> were made from "<source>"
+#     The page's `_cells.<n>.ran_source`: the source the run had (`\n` is a
+#     line break).
+#
+#   Then the lines of the file "<path>" that differ from its remembered text are all within cell <n>
+#     As the check for a cell's source below, for the whole cell: from the
+#     `{` that opens it to the `}` that closes it.
+#
 # Creating, moving and deleting (task 4.4). These set `world.saved` too.
 #
 #   When a record is created under "<parent>" with the fields:
@@ -832,3 +853,301 @@ Feature: Saving notebook posts
       When the record "de:/blog/analysis" is saved without editing the cells
       Then saving succeeds
       And there is no file "content/blog/analysis/index.de.ipynb"
+
+  # spec: admin-notebook-execution/Results are part of the unsaved post
+  # The saved side. The page side (running, the hidden inputs being filled,
+  # the unsaved indicator) is in browser/notebook_run.feature. A save that
+  # carries outputs for a cell takes them to be the result of running the
+  # source the page says they were made from (`_cells.<n>.ran_source`), or,
+  # when it does not say, the source as posted. A cell whose saved source
+  # differs from the one that was run was edited after its run, and is saved
+  # out of date.
+  Rule: Saving a run's results writes them to the notebook
+
+    Scenario: A run's outputs and execution count are written in standard notebook form
+      Given the notebook "content/blog/x/index.ipynb" with the cells:
+        | kind     | source      |
+        | code     | say_hi()    |
+        | markdown | Notes       |
+      And the next save runs cell 0 with the execution count 7 and the outputs:
+        """
+        [{"output_type": "stream", "name": "stdout", "text": "hi\nthere\n"}]
+        """
+      When the record "/blog/x" is saved with the cells:
+        | from | kind | source      |
+        | 0    |      | (unchanged) |
+        | 1    |      | (unchanged) |
+      Then saving succeeds
+      And the notebook "content/blog/x/index.ipynb" has "/cells/0/outputs" equal to '[{"name": "stdout", "output_type": "stream", "text": ["hi\n", "there\n"]}]'
+      And the notebook "content/blog/x/index.ipynb" has "/cells/0/execution_count" equal to '7'
+      And the notebook "content/blog/x/index.ipynb" has "/cells/0/source" equal to '["say_hi()"]'
+      And the notebook "content/blog/x/index.ipynb" has "/cells/1/source" equal to '["Notes"]'
+
+    Scenario: A run that printed nothing and has no count writes an empty list and null
+      Given the notebook "content/blog/x/index.ipynb" with the cells:
+        | kind | source | output |
+        | code | x = 1  | 1      |
+      And the next save runs cell 0 with the outputs:
+        """
+        []
+        """
+      When the record "/blog/x" is saved with the cells:
+        | from | kind | source      |
+        | 0    |      | (unchanged) |
+      Then saving succeeds
+      And the notebook "content/blog/x/index.ipynb" has "/cells/0/outputs" equal to '[]'
+      And the notebook "content/blog/x/index.ipynb" has "/cells/0/execution_count" equal to 'null'
+
+    Scenario: Rich outputs are written as Jupyter writes them
+      Given the notebook "content/blog/x/index.ipynb" with the cells:
+        | kind | source |
+        | code | 1 + 2  |
+      And the next save runs cell 0 with the execution count 5 and the outputs:
+        """
+        [{"output_type": "execute_result",
+          "data": {"text/plain": "3\n", "text/html": "<b>3</b>", "image/png": "QUJD",
+                   "application/json": {"b": 1, "a": [1]}}},
+         {"output_type": "error", "ename": "ValueError", "evalue": "bad",
+          "traceback": ["line 1", "line 2"]}]
+        """
+      When the record "/blog/x" is saved with the cells:
+        | from | kind | source      |
+        | 0    |      | (unchanged) |
+      Then saving succeeds
+      And the notebook "content/blog/x/index.ipynb" has "/cells/0/outputs/0/data/text~1plain" equal to '["3\n"]'
+      And the notebook "content/blog/x/index.ipynb" has "/cells/0/outputs/0/data/text~1html" equal to '["<b>3</b>"]'
+      And the notebook "content/blog/x/index.ipynb" has "/cells/0/outputs/0/data/image~1png" equal to '"QUJD"'
+      And the notebook "content/blog/x/index.ipynb" has "/cells/0/outputs/0/data/application~1json" equal to '{"a": [1], "b": 1}'
+      And the notebook "content/blog/x/index.ipynb" has "/cells/0/outputs/0/metadata" equal to '{}'
+      And the notebook "content/blog/x/index.ipynb" has "/cells/0/outputs/0/execution_count" equal to '5'
+      And the notebook "content/blog/x/index.ipynb" has "/cells/0/outputs/1/traceback" equal to '["line 1", "line 2"]'
+
+    Scenario: A saved run clears the out-of-date record
+      Given the notebook "content/blog/x/index.ipynb" with the cells:
+        | kind | source   | output |
+        | code | print(1) | 1      |
+      And the record "/blog/x" is saved with the cells:
+        | from | kind | source   |
+        | 0    |      | print(2) |
+      And the notebook "content/blog/x/index.ipynb" has "/cells/0/metadata/motabhai/stale_at" equal to '1'
+      And the next save runs cell 0 with the execution count 2 and the outputs:
+        """
+        [{"output_type": "stream", "name": "stdout", "text": "2\n"}]
+        """
+      When the record "/blog/x" is saved with the cells:
+        | from | kind | source      |
+        | 0    |      | (unchanged) |
+      Then saving succeeds
+      And the notebook "content/blog/x/index.ipynb" has "/cells/0/metadata/motabhai/stale_at" equal to '(absent)'
+      And the notebook "content/blog/x/index.ipynb" has "/cells/0/metadata/motabhai/stale_outputs" equal to '(absent)'
+      And the notebook "content/blog/x/index.ipynb" has "/cells/0/metadata" equal to '{}'
+      And the notebook "content/blog/x/index.ipynb" has "/cells/0/outputs/0/text" equal to '["2\n"]'
+      And the notebook "content/blog/x/index.ipynb" has "/cells/0/execution_count" equal to '2'
+
+    Scenario: Everything else in the notebook stays as it was
+      Given the fixture notebook "basic.ipynb" as "content/blog/x/index.ipynb"
+      And the state of the file "content/blog/x/index.ipynb" is remembered
+      And the next save runs cell 1 with the execution count 9 and the outputs:
+        """
+        [{"output_type": "stream", "name": "stdout", "text": "pi is 3.14\n"}]
+        """
+      When the record "/blog/x" is saved with the cells:
+        | from | kind | source      |
+        | 0    |      | (unchanged) |
+        | 1    |      | (unchanged) |
+        | 2    |      | (unchanged) |
+        | 3    |      | (unchanged) |
+        | 4    |      | (unchanged) |
+      Then saving succeeds
+      And the lines of the file "content/blog/x/index.ipynb" that differ from its remembered text are all within cell 1
+      And the notebook "content/blog/x/index.ipynb" has "/cells/1/outputs/0/text" equal to '["pi is 3.14\n"]'
+      And the notebook "content/blog/x/index.ipynb" has "/cells/1/execution_count" equal to '9'
+      And the notebook "content/blog/x/index.ipynb" has "/cells/0/id" equal to '"basic-0"'
+      And the notebook "content/blog/x/index.ipynb" has "/cells/2/execution_count" equal to '2'
+      And the notebook "content/blog/x/index.ipynb" has "/cells/4/metadata/tags" equal to '["raises-exception"]'
+      And the notebook "content/blog/x/index.ipynb" has "/cells/4/outputs/0/ename" equal to '"ZeroDivisionError"'
+      And the notebook "content/blog/x/index.ipynb" has "/metadata/custom_tool" equal to '{"keep": "me", "n": 1.5}'
+
+    Scenario: Code edited and run in the same save is not out of date
+      Given the notebook "content/blog/x/index.ipynb" with the cells:
+        | kind | source   | output |
+        | code | print(1) | 1      |
+      And the next save runs cell 0 with the execution count 2 and the outputs:
+        """
+        [{"output_type": "stream", "name": "stdout", "text": "2\n"}]
+        """
+      When the record "/blog/x" is saved with the cells:
+        | from | kind | source   |
+        | 0    |      | print(2) |
+      Then saving succeeds
+      And the notebook "content/blog/x/index.ipynb" has "/cells/0/source" equal to '["print(2)"]'
+      And the notebook "content/blog/x/index.ipynb" has "/cells/0/outputs/0/text" equal to '["2\n"]'
+      And the notebook "content/blog/x/index.ipynb" has "/cells/0/metadata" equal to '{}'
+
+    Scenario: Code edited after its run is saved out of date
+      Given the notebook "content/blog/x/index.ipynb" with the cells:
+        | kind | source   | output |
+        | code | print(1) | 1      |
+      And the next save runs cell 0 with the execution count 2 and the outputs:
+        """
+        [{"output_type": "stream", "name": "stdout", "text": "2\n"}]
+        """
+      And the next save's outputs of cell 0 were made from "print(2)"
+      When the record "/blog/x" is saved with the cells:
+        | from | kind | source   |
+        | 0    |      | print(3) |
+      Then saving succeeds
+      And the notebook "content/blog/x/index.ipynb" has "/cells/0/source" equal to '["print(3)"]'
+      And the notebook "content/blog/x/index.ipynb" has "/cells/0/outputs/0/text" equal to '["2\n"]'
+      And the notebook "content/blog/x/index.ipynb" has "/cells/0/execution_count" equal to '2'
+      And the notebook "content/blog/x/index.ipynb" has "/cells/0/metadata/motabhai/stale_at" equal to '2'
+
+    Scenario: Code saved as it was run is not out of date
+      Given the notebook "content/blog/x/index.ipynb" with the cells:
+        | kind | source   | output |
+        | code | print(1) | 1      |
+      And the next save runs cell 0 with the execution count 2 and the outputs:
+        """
+        [{"output_type": "stream", "name": "stdout", "text": "2\n"}]
+        """
+      And the next save's outputs of cell 0 were made from "for i in [2]:\n    print(i)"
+      When the record "/blog/x" is saved with the cells:
+        | from | kind | source                        |
+        | 0    |      | for i in [2]:\n    print(i)  |
+      Then saving succeeds
+      And the notebook "content/blog/x/index.ipynb" has "/cells/0/metadata" equal to '{}'
+
+    Scenario: Saving the outputs the file already has writes nothing
+      Given the fixture notebook "basic.ipynb" as "content/blog/x/index.ipynb"
+      And the state of the file "content/blog/x/index.ipynb" is remembered
+      And the next save runs cell 1 with the execution count 1 and the outputs:
+        """
+        [{"output_type": "stream", "name": "stdout",
+          "text": ["café — naïve ✓ 3.141592653589793\n"]}]
+        """
+      When the record "/blog/x" is saved with the cells:
+        | from | kind | source      |
+        | 0    |      | (unchanged) |
+        | 1    |      | (unchanged) |
+        | 2    |      | (unchanged) |
+        | 3    |      | (unchanged) |
+        | 4    |      | (unchanged) |
+      Then saving succeeds
+      And no line of the file "content/blog/x/index.ipynb" differs from its remembered text
+
+    Scenario Outline: Malformed outputs are refused and nothing is written: <why>
+      Given the notebook "content/blog/x/index.ipynb" with the cells:
+        | kind | source   | output |
+        | code | print(1) | 1      |
+      And the state of the file "content/blog/x/index.ipynb" is remembered
+      And the next save runs cell 0 with the execution count 2 and the outputs:
+        """
+        <outputs>
+        """
+      When the record "/blog/x" is saved with the cells:
+        | from | kind | source   |
+        | 0    |      | print(2) |
+      Then saving fails with the error "motabhai::admin::invalid_outputs" on "_cells.0.outputs"
+      And no line of the file "content/blog/x/index.ipynb" differs from its remembered text
+
+      Examples:
+        | why                          | outputs                                                  |
+        | an entry that is not an object | ["just text"]                                          |
+        | an entry without output_type | [{"name": "stdout", "text": "x"}]                        |
+        | an unknown output_type       | [{"output_type": "widget_view", "data": {}}]             |
+        | a stream without text        | [{"output_type": "stream", "name": "stdout"}]            |
+        | display_data without data    | [{"output_type": "display_data"}]                        |
+        | an error without a name      | [{"output_type": "error", "traceback": []}]              |
+
+    Scenario: The refusal names the output type that is not one of the four
+      Given the notebook "content/blog/x/index.ipynb" with the cells:
+        | kind | source |
+        | code | 1      |
+      And the next save runs cell 0 with the execution count 1 and the outputs:
+        """
+        [{"output_type": "pyout", "text": "1"}]
+        """
+      When the record "/blog/x" is saved with the cells:
+        | from | kind | source      |
+        | 0    |      | (unchanged) |
+      Then saving fails with the error "motabhai::admin::invalid_outputs" on "_cells.0.outputs"
+      And the refusal mentions "pyout"
+      And the refusal mentions "display_data"
+
+    Scenario: Outputs over 20 MB are refused with a clear problem
+      Given the notebook "content/blog/x/index.ipynb" with the cells:
+        | kind | source |
+        | code | big()  |
+      And the state of the file "content/blog/x/index.ipynb" is remembered
+      And the next save runs cell 0 with 21 MB of output text
+      When the record "/blog/x" is saved with the cells:
+        | from | kind | source      |
+        | 0    |      | (unchanged) |
+      Then saving fails with the error "motabhai::admin::invalid_outputs" on "_cells.0.outputs"
+      And the refusal mentions "20 MB"
+      And no line of the file "content/blog/x/index.ipynb" differs from its remembered text
+
+    Scenario: The bound is on the whole notebook, not on a cell
+      Given the notebook "content/blog/x/index.ipynb" with the cells:
+        | kind | source |
+        | code | one()  |
+        | code | two()  |
+      And the state of the file "content/blog/x/index.ipynb" is remembered
+      And the next save runs cell 0 with 11 MB of output text
+      And the next save runs cell 1 with 11 MB of output text
+      When the record "/blog/x" is saved with the cells:
+        | from | kind | source      |
+        | 0    |      | (unchanged) |
+        | 1    |      | (unchanged) |
+      Then saving fails with the error "motabhai::admin::invalid_outputs" on "_cells.1.outputs"
+      And the refusal mentions "20 MB"
+      And no line of the file "content/blog/x/index.ipynb" differs from its remembered text
+
+    Scenario: Outputs of 19 MB are saved
+      Given the notebook "content/blog/x/index.ipynb" with the cells:
+        | kind | source |
+        | code | big()  |
+      And the next save runs cell 0 with 19 MB of output text
+      When the record "/blog/x" is saved with the cells:
+        | from | kind | source      |
+        | 0    |      | (unchanged) |
+      Then saving succeeds
+
+    Scenario: Outputs posted for a Markdown cell are refused
+      Given the notebook "content/blog/x/index.ipynb" with the cells:
+        | kind     | source |
+        | markdown | Notes  |
+        | code     | x = 1  |
+      And the state of the file "content/blog/x/index.ipynb" is remembered
+      And the next save runs cell 0 with the execution count 1 and the outputs:
+        """
+        [{"output_type": "stream", "name": "stdout", "text": "hi\n"}]
+        """
+      When the record "/blog/x" is saved with the cells:
+        | from | kind | source      |
+        | 0    |      | (unchanged) |
+        | 1    |      | (unchanged) |
+      Then saving fails with the error "motabhai::admin::invalid_outputs" on "_cells.0.outputs"
+      And no line of the file "content/blog/x/index.ipynb" differs from its remembered text
+
+    Scenario: After saving a run the build shows the output and prints no warning
+      Given the notebook "content/blog/x/index.ipynb" with the cells:
+        | kind | source   | output |
+        | code | print(1) | 1      |
+      And the record "/blog/x" is saved with the cells:
+        | from | kind | source   |
+        | 0    |      | print(2) |
+      When I run "build" in the site
+      Then the command succeeds
+      And the error output says "blog/x"
+      Given the next save runs cell 0 with the execution count 2 and the outputs:
+        """
+        [{"output_type": "stream", "name": "stdout", "text": "RUN-RESULT\n"}]
+        """
+      And the record "/blog/x" is saved with the cells:
+        | from | kind | source      |
+        | 0    |      | (unchanged) |
+      When I run "build" in the site
+      Then the command succeeds
+      And the error output does not say "blog/x"
+      And the built file "blog/x/index.html" contains "RUN-RESULT"

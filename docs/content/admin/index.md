@@ -353,6 +353,11 @@ moved, deleted and switched between code and Markdown, and nothing is
 written until you save. See [Notebook posts](/notebook-posts) for creating
 one and for what saving keeps.
 
+With `[notebook] execute = true` on a local dev server, each code cell has a
+Run button, with Run all, Interrupt and Restart, and the outputs appear under
+the cell; see [Running cells in the admin](/notebook-posts) for what that
+needs and starts.
+
 ## Themes
 
 - **Themes** in the sidebar lists the installed [themes](/themes), marks

@@ -24,9 +24,9 @@
 //   written until Save.
 // - "Out of date". While a code cell's text differs from the source of the
 //   file's cell whose outputs it shows (`data-original` on its textarea,
-//   rendered by view/cells.rs), its `.cell-output` carries `<span
-//   class="tag stale">Out of date</span>`; typing the original back
-//   removes it. The server renders the mark too when the form it re-renders
+//   rendered by view/cells.rs; after a run, the source that was run, set
+//   by js/run.js), its `.cell-output` carries `<span class="tag
+//   stale">Out of date</span>`; typing the original back removes it. The server renders the mark too when the form it re-renders
 //   already differs from the file (after a cell action or a Restore), and
 //   marks `.cell-output[data-stale]` when the file itself says the outputs
 //   are out of date: that mark stays whatever is typed.
@@ -157,25 +157,33 @@ feature("#fields section.cell", (cell) => {
   }, true);
 
   // The immediate "Out of date" mark.
+  const area = cell.querySelector("textarea[data-editor='code']");
+  if (!area || cell.dataset.kind !== "code") return;
+  area.addEventListener("input", () => markStale(cell));
+  markStale(cell);
+});
+
+/** Puts the "Out of date" mark on the output of a code cell while its text
+ *  differs from the source that produced the output (`data-original` on
+ *  its textarea, which js/run.js changes after a run), and takes it off
+ *  otherwise. Nothing happens for a cell without an output, or whose output
+ *  the file marks out of date (`data-stale`). */
+export function markStale(cell) {
   const output = cell.querySelector(".cell-output");
   const area = cell.querySelector("textarea[data-editor='code']");
   if (!output || !area || cell.dataset.kind !== "code") return;
+  if (output.hasAttribute("data-stale")) return;
   const original = area.dataset.original ?? area.defaultValue;
-  const update = () => {
-    if (output.hasAttribute("data-stale")) return;
-    let mark = output.querySelector(":scope > .tag.stale");
-    if (area.value !== original && !mark) {
-      mark = document.createElement("span");
-      mark.className = "tag stale";
-      mark.textContent = "Out of date";
-      output.prepend(mark);
-    } else if (area.value === original && mark) {
-      mark.remove();
-    }
-  };
-  area.addEventListener("input", update);
-  update();
-});
+  let mark = output.querySelector(":scope > .tag.stale");
+  if (area.value !== original && !mark) {
+    mark = document.createElement("span");
+    mark.className = "tag stale";
+    mark.textContent = "Out of date";
+    output.prepend(mark);
+  } else if (area.value === original && mark) {
+    mark.remove();
+  }
+}
 
 // "Code cell" in the slash menu of a notebook's Markdown cells.
 registerSlashItem({

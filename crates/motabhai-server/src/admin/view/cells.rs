@@ -3,11 +3,19 @@
 //!
 //! The form's cells (`Changes::cells`) say what is shown: kind, source and
 //! order as posted, so an action or a refused save shows the unsaved text.
-//! Outputs are never form inputs: they come from the notebook on disk, by
-//! the cell's `_source`, and only while the cell is code in the form and
-//! was code in the file. They are rendered by the same sanitising renderer
-//! as the site, with images pointing at the admin's output endpoint, so
-//! hidden and unbuilt records show them too.
+//! Outputs come from the notebook on disk, by the cell's `_source`, and
+//! only while the cell is code in the form and was code in the file, unless
+//! the form carries the outputs of a run (`_cells.<n>.outputs` and
+//! `_cells.<n>.execution_count`, hidden inputs of every code cell): those
+//! are shown instead, and carried along by every re-render until saved,
+//! with `_cells.<n>.ran_source` (the text that produced them, which the
+//! "Out of date" mark compares with) and `_cells.<n>.token` (the page's
+//! name for the cell, for `js/run.js`).
+//! They are rendered by the same sanitising renderer as the site. The
+//! file's images point at the admin's output endpoint, so hidden and
+//! unbuilt records show them too; posted outputs are not in the file, so
+//! their images are `data:` addresses made from the output's own bytes
+//! (the admin only, never the built site).
 //!
 //! The form carries `_cells.rev`, the revision of the notebook its cells
 //! were read from, as posted (or the notebook's now for a page opened
@@ -16,10 +24,11 @@
 //! for them, and the problem saying so is shown above the cells, as a save
 //! of them would be refused with it.
 
+use base64::Engine as _;
 use motabhai_core::edit::{self, CellInput, Changes, EditProblem};
 use motabhai_core::notebook::{CellKind, Notebook};
 use motabhai_core::{Database, Format, Model, Record, Value};
-use motabhai_render::notebook::{Context, render_outputs};
+use motabhai_render::notebook::{Context, render_outputs, render_outputs_json};
 use serde::Serialize;
 
 use super::{ADMIN_PATH, query_value};
@@ -32,6 +41,17 @@ pub(crate) struct CellsView {
     pub(super) rev: String,
     /// Problems about the cells as a whole (on `_cells`).
     pub(super) problems: Vec<String>,
+    /// Whether the cells can run, and why not: the run controls' state.
+    pub(super) run: super::super::execute::RunView,
+}
+
+impl CellsView {
+    /// These cells with whether their code can run, which asks Jupyter
+    /// only with probes, and only when the site turned running on.
+    pub(super) fn with_run(mut self, site: &crate::site::Site, db: &Database, key: &str) -> Self {
+        self.run = super::super::execute::run_view(site, db, key);
+        self
+    }
 }
 
 /// One cell of the form.
@@ -67,6 +87,15 @@ pub(super) struct CellView {
     changed: bool,
     /// Code with source and no outputs to show.
     not_run: bool,
+    /// The outputs of a run the form carries, as the JSON the hidden input
+    /// holds (empty for none), and their execution count.
+    outputs_json: String,
+    execution_count: String,
+    /// The source those outputs were made from, when the form says it
+    /// (empty otherwise).
+    ran_source: String,
+    /// The page's name for the cell, as posted (empty for none).
+    token: String,
     problems: Vec<String>,
 }
 
@@ -138,6 +167,7 @@ pub(super) fn of_record(
         ),
         rev,
         problems: own,
+        run: super::super::execute::RunView::default(),
     })
 }
 
@@ -169,7 +199,11 @@ fn cell_views(
         .map(|(index, input)| {
             let prefix = format!("_cells.{index}");
             let mut own = Vec::new();
-            for name in [format!("{prefix}.kind"), format!("{prefix}._source")] {
+            for name in [
+                format!("{prefix}.kind"),
+                format!("{prefix}._source"),
+                format!("{prefix}.outputs"),
+            ] {
                 own.extend(
                     problems
                         .iter()
@@ -178,16 +212,38 @@ fn cell_views(
                 );
                 used.push(name);
             }
+            if let Some(why) = &input.outputs_error
+                && !problems
+                    .iter()
+                    .any(|p| p.field == format!("{prefix}.outputs"))
+            {
+                own.push(format!("{why} (motabhai::admin::invalid_outputs)"));
+            }
             let is_code = input.kind == "code";
+            // The outputs of a run, which a form carries until it is saved.
+            let posted = input.outputs.as_deref().filter(|_| is_code);
             // The file's cell this one started as, while both are code.
             let original = input
                 .from
                 .and_then(|from| Some((from, notebook?.cell(from)?)))
                 .filter(|(_, cell)| is_code && cell.kind() == CellKind::Code);
             let shown = original.filter(|(_, cell)| !cell.outputs_json().is_empty());
-            let output = shown.map(|(_, cell)| render_outputs(&cell, &context).html);
-            let stale = shown.is_some_and(|(from, _)| notebook.is_some_and(|n| n.is_stale(from)));
-            let file_source = shown.map(|(_, cell)| browser_lines(&cell.source()));
+            let output = match posted {
+                Some(list) => Some(render_posted(list)).filter(|html| !html.is_empty()),
+                None => shown.map(|(_, cell)| render_outputs(&cell, &context).html),
+            };
+            let stale = posted.is_none()
+                && shown.is_some_and(|(from, _)| notebook.is_some_and(|n| n.is_stale(from)));
+            // The text that produced the outputs of a run: as the form
+            // says, or else the cell's text as posted.
+            let ran_source = posted.and(input.ran_source.as_deref());
+            // What `cells.js` compares the text with to mark the outputs
+            // out of date: the file's cell, or, for the outputs of a run,
+            // the text that produced them.
+            let file_source = match posted {
+                Some(_) => Some(browser_lines(ran_source.unwrap_or(&input.source))),
+                None => shown.map(|(_, cell)| browser_lines(&cell.source())),
+            };
             let changed = file_source
                 .as_deref()
                 .is_some_and(|o| o != browser_lines(&input.source));
@@ -207,8 +263,16 @@ fn cell_views(
                 image_base: image_base
                     .filter(|_| input.kind == "markdown")
                     .map(str::to_owned),
+                outputs_json: posted
+                    .map_or_default(|list| serde_json::Value::Array(list.to_vec()).to_string()),
+                execution_count: posted
+                    .and(input.execution_count)
+                    .map_or_default(|n| n.to_string()),
+                ran_source: ran_source.map_or_default(browser_lines),
+                token: input.token.clone(),
                 not_run: same_file
                     && is_code
+                    && posted.is_none()
                     && output.is_none()
                     && !input.source.trim().is_empty(),
                 output,
@@ -219,4 +283,23 @@ fn cell_views(
             }
         })
         .collect()
+}
+
+/// The sanitised HTML of outputs a form carries. Their images are not in
+/// any file the admin serves, so each is a `data:` address made from its
+/// own bytes: the page the admin shows is the only place that sees it.
+fn render_posted(list: &[serde_json::Value]) -> String {
+    let first = render_outputs_json(list, &Context::new());
+    let images = |name: &str| {
+        let Some((_, bytes)) = first.files.iter().find(|(known, _)| known == name) else {
+            return name.to_owned();
+        };
+        let png = std::path::Path::new(name)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("png"));
+        let mime = if png { "image/png" } else { "image/jpeg" };
+        let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+        format!("data:{mime};base64,{data}")
+    };
+    render_outputs_json(list, &Context::new().with_images(&images)).html
 }

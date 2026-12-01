@@ -303,7 +303,7 @@ impl Database {
     /// Loads every model and content file of `project`, validating all of
     /// them and reporting every problem found.
     pub fn load(project: &Project) -> Result<Self> {
-        Self::load_inner(project, None)
+        Self::load_inner(project, Vec::new())
     }
 
     /// Loads `project` as [`load`](Self::load) does, but with the content
@@ -314,10 +314,24 @@ impl Database {
     /// that fall back to it. A translation's file need not exist yet.
     /// Nothing is written.
     pub fn load_with(project: &Project, path: &Path, text: &str) -> Result<Self> {
-        Self::load_inner(project, Some((path, text)))
+        Self::load_inner(project, vec![(path, text)])
     }
 
-    fn load_inner(project: &Project, draft: Option<(&Path, &str)>) -> Result<Self> {
+    /// Loads `project` as [`load_with`](Self::load_with) does, with each of
+    /// several content files holding the text given for it instead of what
+    /// is on disk. `motabhai build --execute` loads the notebooks it ran
+    /// this way. Nothing is written.
+    pub fn load_with_files(project: &Project, files: &[(PathBuf, String)]) -> Result<Self> {
+        Self::load_inner(
+            project,
+            files
+                .iter()
+                .map(|(path, text)| (path.as_path(), text.as_str()))
+                .collect(),
+        )
+    }
+
+    fn load_inner(project: &Project, drafts: Vec<(&Path, &str)>) -> Result<Self> {
         let config = project.config();
         let (models, mut errors) = Models::load_project(project.root());
         check_feeds(&models, config, &mut errors);
@@ -328,7 +342,7 @@ impl Database {
             primary: Vec::new(),
             slug_spans: Vec::new(),
             errors,
-            draft,
+            drafts,
         };
         loader.load_dir(&project.root().join(CONTENT_DIR), None, String::new());
         loader.load_alternatives();
@@ -595,8 +609,8 @@ struct Loader<'m> {
     /// The `_slug` span of each record, for duplicate URL errors.
     slug_spans: Vec<std::ops::Range<usize>>,
     errors: Vec<Error>,
-    /// A content file to read as this text rather than from disk.
-    draft: Option<(&'m Path, &'m str)>,
+    /// Content files to read as this text rather than from disk.
+    drafts: Vec<(&'m Path, &'m str)>,
 }
 
 /// What a primary record set itself, which its alternatives fall back to.
@@ -614,9 +628,9 @@ impl Loader<'_> {
     /// The content file `path`: the draft's text if it is the drafted
     /// file, else what is on disk.
     fn read(&self, path: &Path) -> Result<SourceFile> {
-        match self.draft {
-            Some((drafted, text)) if drafted == path => Ok(SourceFile::new(path, text.to_owned())),
-            _ => SourceFile::read(path),
+        match self.drafts.iter().find(|(drafted, _)| *drafted == path) {
+            Some((_, text)) => Ok(SourceFile::new(path, (*text).to_owned())),
+            None => SourceFile::read(path),
         }
     }
 
@@ -667,28 +681,27 @@ impl Loader<'_> {
         Some((listing, file))
     }
 
-    /// Adds the drafted file to the listing of its directory if it is a
+    /// Adds each drafted file in `dir` to its listing if it is a
     /// translation that has no file yet.
     fn list_draft(&self, dir: &Path, listing: &mut Listing) {
-        let Some((drafted, _)) = self.draft else {
-            return;
-        };
-        if drafted.parent() != Some(dir) {
-            return;
-        }
-        let name = drafted.file_name().map(|n| n.to_string_lossy());
-        let Some(lang) = name.as_deref().and_then(alternative_of).map(|(l, _)| l) else {
-            return;
-        };
-        if !listing
-            .alternatives
-            .iter()
-            .any(|(l, path)| l == lang && path == drafted)
-        {
-            listing
+        for &(drafted, _) in &self.drafts {
+            if drafted.parent() != Some(dir) {
+                continue;
+            }
+            let name = drafted.file_name().map(|n| n.to_string_lossy());
+            let Some(lang) = name.as_deref().and_then(alternative_of).map(|(l, _)| l) else {
+                continue;
+            };
+            if !listing
                 .alternatives
-                .push((lang.to_owned(), drafted.to_path_buf()));
-            listing.alternatives.sort();
+                .iter()
+                .any(|(l, path)| l == lang && path == drafted)
+            {
+                listing
+                    .alternatives
+                    .push((lang.to_owned(), drafted.to_path_buf()));
+                listing.alternatives.sort();
+            }
         }
     }
 

@@ -93,6 +93,21 @@ fn notebook_defaults(world: &mut SiteWorld, kernel: String, language: String) {
     );
 }
 
+#[then(
+    expr = "running notebook cells is {word}, the Jupyter program is {string} and the timeout is {int} seconds"
+)]
+fn notebook_execution(world: &mut SiteWorld, state: String, jupyter: String, timeout: u64) {
+    let notebook = &project(world).config().notebook;
+    assert_eq!(
+        (
+            notebook.execute,
+            notebook.jupyter.as_str(),
+            notebook.timeout
+        ),
+        (state == "on", jupyter.as_str(), timeout)
+    );
+}
+
 /// A `| code | name | url_prefix |` table, primary language first.
 #[then("the languages are:")]
 fn languages(world: &mut SiteWorld, step: &Step) {

@@ -29,6 +29,11 @@ enum Command {
         /// Output directory. Defaults to `public` in the project root.
         #[arg(short, long, value_name = "DIR")]
         output: Option<PathBuf>,
+        /// Run every notebook post with Jupyter (`[notebook] jupyter`)
+        /// first and publish the fresh outputs. The notebook files are not
+        /// changed.
+        #[arg(long)]
+        execute: bool,
     },
     /// Run the dev server: rebuild on changes, reload the browser and serve
     /// the admin UI.
@@ -99,7 +104,7 @@ fn run(cli: &Cli) -> miette::Result<()> {
     let project = cli.project.as_deref();
     match &cli.command {
         Command::Check => check(project),
-        Command::Build { output } => build(project, output.as_deref()),
+        Command::Build { output, execute } => build(project, output.as_deref(), *execute),
         Command::Deploy { target, output } => deploy(project, target.as_deref(), output.as_deref()),
         Command::Serve { port, host, output } => serve(project, *host, *port, output.as_deref()),
         Command::New {
@@ -148,21 +153,23 @@ fn check(path: Option<&Path>) -> miette::Result<()> {
     Ok(())
 }
 
-fn build(path: Option<&Path>, output: Option<&Path>) -> miette::Result<()> {
+fn build(path: Option<&Path>, output: Option<&Path>, execute: bool) -> miette::Result<()> {
     let project = load_project(path)?;
     let output = output_dir(&project, output)?;
-    build_with_hooks(&project, &output)
+    build_with_hooks(&project, &output, execute)
 }
 
 /// Builds the site, with its `[hooks]` before and after, warning about
-/// notebook posts with unfinished code cells.
-fn build_with_hooks(project: &Project, output: &Path) -> miette::Result<()> {
+/// notebook posts with unfinished code cells. With `execute`, the notebook
+/// posts are run after the `before_build` hooks, as part of the build.
+fn build_with_hooks(project: &Project, output: &Path, execute: bool) -> miette::Result<()> {
     let hooks = &project.config().hooks;
     for command in &hooks.before_build {
         eprintln!("running {command}");
         motabhai_build::hooks::run(project, command, output)?;
     }
-    let build = motabhai_build::build(project, output)?;
+    let options = motabhai_build::Options::new().with_execute(execute);
+    let build = motabhai_build::build_with(project, output, &options)?;
     for unfinished in &build.unfinished {
         eprintln!("warning: {unfinished}");
     }
@@ -202,7 +209,7 @@ fn deploy(path: Option<&Path>, target: Option<&str>, output: Option<&Path>) -> m
     };
     motabhai_deploy::check(target)?;
     let output = output_dir(&project, output)?;
-    build_with_hooks(&project, &output)?;
+    build_with_hooks(&project, &output, false)?;
     let deployed = motabhai_deploy::deploy(&project, target, &output)?;
     println!("deployed to {}: {deployed}", target.name);
     Ok(())

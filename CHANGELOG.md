@@ -23,6 +23,23 @@
   page was opened. The New page form offers the format and can start a
   post from an uploaded `.ipynb`. A `[notebook]` table in `motabhai.toml`
   sets the kernel and language of new notebooks.
+- Notebook cells can be run from the admin, in
+  [Running cells in the admin](docs/content/notebook-posts/index.md). It is
+  off unless `motabhai.toml` has `[notebook] execute = true`, and works only
+  on a dev server listening on a loopback address. Code cells get **Run**
+  (Ctrl/Cmd+Enter; Shift+Enter runs and moves on), and the notebook gets
+  **Run all**, **Interrupt** and **Restart**. On the first run
+  `motabhai serve` starts a private Jupyter Server and gives each notebook
+  its own kernel, working in the post's directory; outputs stream in under
+  the cell, sanitised like stored ones, and are written to the notebook
+  only on Save. Idle kernels and Jupyter are stopped, and everything stops
+  with the dev server. `[notebook]` also takes `jupyter` (the program) and
+  `timeout`.
+- `motabhai build --execute` runs every notebook post with
+  `jupyter nbconvert` before building and publishes the fresh outputs,
+  without changing any source file. A failing cell, a timeout or a missing
+  Jupyter or kernel fails the build and names the notebook and the cell.
+- `motabhai serve` stops cleanly on Ctrl-C and SIGTERM.
 - The first build after upgrading rebuilds everything once (the build
   state's format changed).
 

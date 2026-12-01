@@ -25,6 +25,7 @@ import "./js/title.js";
 import "./js/preview.js";
 import "./js/draft.js";
 import "./js/cells.js";
+import "./js/run.js";
 import "./js/view.js";
 import "./js/palette.js";
 import "./js/keys.js";

@@ -378,6 +378,30 @@ impl Notebook {
         insert_key(cell, "source", split_source(source));
     }
 
+    /// Replaces the outputs and execution count of the code cell at
+    /// `index` with `outputs` (as [`check_outputs`] accepts them) and
+    /// `count`, written as Jupyter writes them (stream text and text
+    /// values as lists of lines, keys sorted), and removes the cell's
+    /// out-of-date record. Does nothing for other kinds of cell.
+    ///
+    /// # Panics
+    ///
+    /// If there is no cell at `index`.
+    pub fn set_outputs(&mut self, index: usize, outputs: Vec<Value>, count: Option<u64>) {
+        let cell = self.cell_mut(index);
+        if cell_kind(cell) != CellKind::Code {
+            return;
+        }
+        let count = count.map_or(Value::Null, Value::from);
+        let outputs = outputs
+            .into_iter()
+            .map(|output| stored_output(output, &count))
+            .collect();
+        insert_key(cell, "execution_count", count);
+        insert_key(cell, "outputs", Value::Array(outputs));
+        remove_stale(cell);
+    }
+
     /// Inserts a new, empty cell of `kind` at `index`, giving it a unique id
     /// when the notebook's version has cell ids.
     ///
@@ -909,6 +933,111 @@ fn remove_stale(cell: &mut Map<String, Value>) {
     let removed = own.shift_remove(STALE_OUTPUTS_KEY).is_some() || removed;
     if removed && own.is_empty() {
         metadata.shift_remove(MOTABHAI_KEY);
+    }
+}
+
+/// The most bytes of outputs (as compact JSON) that one notebook may be
+/// given by a save.
+pub const MAX_OUTPUTS_BYTES: usize = 20 * 1024 * 1024;
+
+/// Checks that `outputs` can be a code cell's outputs: each is an object
+/// whose `output_type` is `stream`, `display_data`, `execute_result` or
+/// `error`, with what that type needs (`text` for a stream, `data` for the
+/// two that show something, `ename` and `evalue` for an error).
+///
+/// # Errors
+///
+/// A description of the first thing wrong, naming the output (from 1).
+pub fn check_outputs(outputs: &[Value]) -> Result<(), String> {
+    for (i, output) in outputs.iter().enumerate() {
+        let n = i + 1;
+        let Value::Object(map) = output else {
+            return Err(format!("output {n} is not an object"));
+        };
+        let Some(kind) = map.get("output_type").and_then(Value::as_str) else {
+            return Err(format!("output {n} has no output_type"));
+        };
+        let is_text = |v: Option<&Value>| match v {
+            Some(Value::String(_)) => true,
+            Some(Value::Array(lines)) => lines.iter().all(Value::is_string),
+            _ => false,
+        };
+        match kind {
+            "stream" if !is_text(map.get("text")) => {
+                return Err(format!("output {n} is a stream without text"));
+            }
+            "display_data" | "execute_result"
+                if !matches!(map.get("data"), Some(Value::Object(_))) =>
+            {
+                return Err(format!("output {n} is {kind} without data"));
+            }
+            "error" if !(is_text(map.get("ename")) && is_text(map.get("evalue"))) => {
+                return Err(format!("output {n} is an error without ename and evalue"));
+            }
+            "stream" | "display_data" | "execute_result" | "error" => {}
+            other => {
+                return Err(format!(
+                    "output {n} has the output_type {other:?}: use stream, display_data, execute_result or error"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// An output as a notebook stores it: stream text and the text values of
+/// `data` as lists of lines (`text/*`, `application/javascript` and
+/// `image/svg+xml`, as nbformat splits them), the metadata and execution
+/// count the types that have them need, and every object's keys sorted.
+fn stored_output(output: Value, count: &Value) -> Value {
+    let Value::Object(mut map) = output else {
+        return output;
+    };
+    let output_type = map
+        .get("output_type")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    match output_type.as_deref() {
+        Some("stream") => {
+            if let Some(Value::String(text)) = map.get("text") {
+                let lines = split_source(text);
+                map.insert("text".to_owned(), lines);
+            }
+        }
+        Some(kind @ ("display_data" | "execute_result")) => {
+            if let Some(Value::Object(data)) = map.get_mut("data") {
+                for (mime, value) in data.iter_mut() {
+                    let text = mime.starts_with("text/")
+                        || mime == "application/javascript"
+                        || mime == "image/svg+xml";
+                    if text && let Value::String(s) = value {
+                        *value = split_source(s);
+                    }
+                }
+            }
+            if !matches!(map.get("metadata"), Some(Value::Object(_))) {
+                map.insert("metadata".to_owned(), Value::Object(Map::new()));
+            }
+            if kind == "execute_result" && !map.contains_key("execution_count") {
+                map.insert("execution_count".to_owned(), count.clone());
+            }
+        }
+        _ => {}
+    }
+    sorted(Value::Object(map))
+}
+
+/// `value` with the keys of every object in it sorted, as Jupyter writes.
+fn sorted(value: Value) -> Value {
+    match value {
+        Value::Object(map) => {
+            let mut entries: Vec<(String, Value)> =
+                map.into_iter().map(|(k, v)| (k, sorted(v))).collect();
+            entries.sort_by(|a, b| a.0.cmp(&b.0));
+            Value::Object(entries.into_iter().collect())
+        }
+        Value::Array(items) => Value::Array(items.into_iter().map(sorted).collect()),
+        other => other,
     }
 }
 

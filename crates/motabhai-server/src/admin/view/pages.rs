@@ -80,6 +80,7 @@ pub(crate) fn edit(
         &mut used,
         problems,
     );
+    let cells = cells.map(|cells| cells.with_run(site, db, key));
     let system = system_views(Some(record), model, changes, &mut used, problems);
     used.push("file".to_owned());
     let attachment_problems: Vec<ProblemView> = super::problems(

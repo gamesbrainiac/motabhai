@@ -23,6 +23,13 @@
 //!   requests the first `src` of the last response that names a notebook
 //!   image file beside a page (`.../nb-<hash>.<ext>`), as a built page or
 //!   the preview has them.
+//! - `When I post to "<path>" with <n> MB of outputs in cell <c> and:` and
+//!   `When I post to "<path>" with <n> MB of empty outputs in cell <c>
+//!   and:` post the `| name | value |` rows urlencoded, followed by
+//!   `_cells.<c>.outputs` holding a list of about that many megabytes: one
+//!   stream output of that much text, or that many `{}` entries (cheap
+//!   to send, costly to read). `Then the response came within <n> seconds`
+//!   checks how long the last of these took to be answered.
 
 use std::path::Path;
 
@@ -195,4 +202,73 @@ fn request_page_image(world: &mut SiteWorld) {
         .to_owned();
     let address = server(world).address.clone();
     world.response = Some(get(&address, &url));
+}
+
+/// Posts the `| name | value |` rows of `step` and `_cells.<cell>.outputs`
+/// set to `outputs`, as the admin's page would, timing the answer.
+fn post_outputs(world: &mut SiteWorld, step: &Step, path: &str, cell: usize, outputs: &str) {
+    let address = server(world).address().to_owned();
+    let mut body: Vec<String> = rows(step, true)
+        .into_iter()
+        .map(|row| {
+            let value = row.get(1).cloned().unwrap_or_default();
+            format!("{}={}", form_encode(&row[0]), form_encode(&value))
+        })
+        .collect();
+    body.push(format!(
+        "{}={}",
+        form_encode(&format!("_cells.{cell}.outputs")),
+        form_encode(outputs)
+    ));
+    let headers = [
+        (
+            "Content-Type",
+            "application/x-www-form-urlencoded".to_owned(),
+        ),
+        ("Origin", format!("http://{address}")),
+    ];
+    let started = std::time::Instant::now();
+    world.response = Some(send(
+        &address,
+        "POST",
+        path,
+        &headers,
+        body.join("&").as_bytes(),
+    ));
+    world.remembered.insert(
+        "response time".to_owned(),
+        started.elapsed().as_millis().to_string(),
+    );
+}
+
+#[when(expr = "I post to {string} with {int} MB of outputs in cell {int} and:")]
+fn post_large_outputs(world: &mut SiteWorld, step: &Step, path: String, mb: usize, cell: usize) {
+    let text = "x".repeat(mb * 1024 * 1024);
+    let outputs = format!(r#"[{{"output_type": "stream", "name": "stdout", "text": "{text}"}}]"#);
+    post_outputs(world, step, &path, cell, &outputs);
+}
+
+#[when(expr = "I post to {string} with {int} MB of empty outputs in cell {int} and:")]
+fn post_many_outputs(world: &mut SiteWorld, step: &Step, path: String, mb: usize, cell: usize) {
+    let count = mb * 1024 * 1024 / 3;
+    let mut outputs = String::with_capacity(count * 3 + 2);
+    outputs.push('[');
+    for i in 0..count {
+        if i > 0 {
+            outputs.push(',');
+        }
+        outputs.push_str("{}");
+    }
+    outputs.push(']');
+    post_outputs(world, step, &path, cell, &outputs);
+}
+
+#[then(expr = "the response came within {int} seconds")]
+fn answered_within(world: &mut SiteWorld, seconds: u64) {
+    let millis: u64 = world
+        .remembered
+        .get("response time")
+        .and_then(|m| m.parse().ok())
+        .expect("no timed request was made");
+    assert!(millis < seconds * 1000, "the response took {millis} ms");
 }

@@ -79,6 +79,37 @@ impl Server {
     pub fn address(&self) -> &str {
         &self.address
     }
+
+    /// Stops the server as Ctrl-C in a terminal would, rather than killing
+    /// it as dropping it does, and waits for it to exit: SIGTERM, which
+    /// `motabhai serve` handles by stopping what it started. On Windows,
+    /// where the scenarios are not run, it is killed. Fails the step if it
+    /// does not exit in time.
+    pub fn terminate(&mut self) -> std::process::ExitStatus {
+        #[cfg(unix)]
+        {
+            let pid = self.child.id().to_string();
+            let sent = Command::new("kill").args(["-s", "TERM", &pid]).status();
+            assert!(
+                sent.is_ok_and(|s| s.success()),
+                "could not send SIGTERM to the server"
+            );
+        }
+        #[cfg(not(unix))]
+        let _ = self.child.kill();
+        let start = Instant::now();
+        loop {
+            if let Ok(Some(status)) = self.child.try_wait() {
+                return status;
+            }
+            assert!(
+                start.elapsed() < PATIENCE,
+                "the server did not stop within {PATIENCE:?} of SIGTERM:\n{}",
+                read(&self.stderr)
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
 }
 
 pub(super) fn server(world: &SiteWorld) -> &Server {
@@ -135,7 +166,7 @@ fn started_with(world: &mut SiteWorld, args: String) {
 pub struct Response {
     status: u16,
     /// Header names in lower case.
-    headers: Vec<(String, String)>,
+    pub(super) headers: Vec<(String, String)>,
     pub(super) body: String,
 }
 

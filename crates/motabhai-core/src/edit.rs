@@ -44,7 +44,7 @@ use crate::db::{Database, Record, alternative_of, is_index_file};
 use crate::error::{Error, SourceFile};
 use crate::field::{Field, FieldType, Value};
 use crate::model::{DEFAULT_MODEL, Format, Model, Models};
-use crate::notebook::{CellKind, CellPlan, Notebook};
+use crate::notebook::{self, CellKind, CellPlan, Notebook};
 use crate::record::{self, Kind, ParentInfo, check_slug};
 
 /// The system fields a form may set, in the order they are written.
@@ -93,6 +93,30 @@ pub struct CellInput {
     /// Which cell of the file, counting from 0, this one started as (the
     /// form's `_source`). A new cell has none.
     pub from: Option<usize>,
+    /// The outputs a run of this code cell produced, as nbformat output
+    /// objects (the form's `_cells.<n>.outputs`, JSON). When present they
+    /// replace the cell's outputs and execution count and clear its
+    /// out-of-date record, whatever the source; only a code cell may have
+    /// them, they must be well formed (see [`notebook::check_outputs`]),
+    /// and the notebook's posted outputs may total at most
+    /// [`notebook::MAX_OUTPUTS_BYTES`]. Text is written as lists of lines.
+    pub outputs: Option<Vec<serde_json::Value>>,
+    /// The execution count of that run (`_cells.<n>.execution_count`);
+    /// used only together with `outputs`, and `None` writes `null`.
+    pub execution_count: Option<u64>,
+    /// Why the form's `_cells.<n>.outputs` could not be read (it was not
+    /// JSON, or not a list), which refuses the save.
+    pub outputs_error: Option<String>,
+    /// The source that produced `outputs` (`_cells.<n>.ran_source`), when
+    /// the page says it. A cell whose saved source differs from it was
+    /// edited after its run: its outputs are written and marked out of
+    /// date. Without it the outputs are taken to be the result of the
+    /// source as posted. Used only together with `outputs`.
+    pub ran_source: Option<String>,
+    /// The page's own name for the cell (`_cells.<n>.token`), which every
+    /// re-render carries so that a run in progress finds its cell after the
+    /// cells moved. Never saved.
+    pub token: String,
 }
 
 impl Changes {
@@ -387,6 +411,7 @@ fn draft_notebook(db: &Database, record: &Record, model: &Model) -> Result<Chang
                 kind: cell.kind().as_str().to_owned(),
                 source: cell.source(),
                 from: Some(index),
+                ..CellInput::default()
             })
             .collect(),
     );
@@ -755,6 +780,7 @@ fn apply_cells(notebook: &mut Notebook, inputs: &[CellInput], problems: &mut Vec
     let original = notebook.clone();
     let mut plan = Vec::new();
     let mut kinds = Vec::new();
+    check_posted_outputs(inputs, problems);
     for (index, input) in inputs.iter().enumerate() {
         let Some(kind) = CellKind::from_name(input.kind.trim()) else {
             problems.push(EditProblem::new(
@@ -795,13 +821,69 @@ fn apply_cells(notebook: &mut Notebook, inputs: &[CellInput], problems: &mut Vec
         // file's are compared the same way, lone `\r` included.
         let source = input.source.replace("\r\n", "\n");
         let old = before.map_or_default(|cell| cell.source());
-        if same_lines(&source, &old) {
+        if !same_lines(&source, &old) {
+            notebook.set_source(index, &source);
+            let had_outputs = before.is_some_and(|cell| cell.outputs().len() > 0);
+            if kind == CellKind::Code && was == CellKind::Code && had_outputs {
+                notebook.mark_stale(index);
+            }
+        }
+        // Outputs posted with the cell are the result of running it, so
+        // the cell is not out of date, unless the page says they were made
+        // from other source than the one saved: it was edited after its run.
+        if let Some(outputs) = &input.outputs {
+            notebook.set_outputs(index, outputs.clone(), input.execution_count);
+            if input
+                .ran_source
+                .as_deref()
+                .is_some_and(|ran| !same_lines(&source, ran))
+            {
+                notebook.mark_stale(index);
+            }
+        }
+    }
+}
+
+/// Checks the outputs the cells were posted with: readable, for a code
+/// cell, well formed and within [`notebook::MAX_OUTPUTS_BYTES`] in all.
+fn check_posted_outputs(inputs: &[CellInput], problems: &mut Vec<EditProblem>) {
+    let invalid = |index: usize, message: String| {
+        EditProblem::new(
+            format!("_cells.{index}.outputs"),
+            "motabhai::admin::invalid_outputs",
+            message,
+        )
+    };
+    let mut total = 0usize;
+    for (index, input) in inputs.iter().enumerate() {
+        if let Some(why) = &input.outputs_error {
+            problems.push(invalid(index, why.clone()));
             continue;
         }
-        notebook.set_source(index, &source);
-        let had_outputs = before.is_some_and(|cell| cell.outputs().len() > 0);
-        if kind == CellKind::Code && was == CellKind::Code && had_outputs {
-            notebook.mark_stale(index);
+        let Some(outputs) = &input.outputs else {
+            continue;
+        };
+        if input.kind.trim() != "code" {
+            problems.push(invalid(
+                index,
+                "only a code cell has outputs; this cell is not code".to_owned(),
+            ));
+            continue;
+        }
+        if let Err(why) = notebook::check_outputs(outputs) {
+            problems.push(invalid(index, format!("the outputs are not valid: {why}")));
+            continue;
+        }
+        total += outputs.iter().map(|o| o.to_string().len()).sum::<usize>();
+        if total > notebook::MAX_OUTPUTS_BYTES {
+            problems.push(invalid(
+                index,
+                format!(
+                    "the outputs of this notebook are larger than {} MB; clear some outputs and run fewer cells before saving",
+                    notebook::MAX_OUTPUTS_BYTES / (1024 * 1024)
+                ),
+            ));
+            break;
         }
     }
 }

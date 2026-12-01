@@ -19,10 +19,18 @@ use super::respond::{REFUSED, load, not_found, page, problem_page, see_other};
 use super::{ADMIN_PATH, KeyQuery, edit_url, form, view};
 use crate::site::Site;
 
+/// The largest edit form, in bytes: room for the 20 MB of outputs a
+/// notebook may be saved with, which a form carries as percent-encoded
+/// JSON in hidden inputs.
+pub(super) const FORM_LIMIT: usize = 64 * 1024 * 1024;
+
 pub(super) fn routes() -> Router<Arc<Site>> {
     Router::new()
         .route("/admin", get(|| async { see_other(ADMIN_PATH) }))
-        .route("/admin/edit", get(edit_page).post(edit_post))
+        .route(
+            "/admin/edit",
+            get(edit_page).post(edit_post.layer(DefaultBodyLimit::max(FORM_LIMIT))),
+        )
         .route(
             "/admin/new",
             get(new_page).post(new_post.layer(DefaultBodyLimit::max(UPLOAD_LIMIT))),
@@ -87,6 +95,19 @@ async fn edit_post(
         );
     };
     let submitted = form::decode(model, &pairs);
+    if let Some(problem) = &submitted.oversized {
+        let problems = std::slice::from_ref(problem);
+        let context = view::edit(
+            &site,
+            &db,
+            &query.key,
+            &submitted.changes,
+            problems,
+            false,
+            true,
+        );
+        return page(REFUSED, "edit.html", &context);
+    }
     if let Some(action) = &submitted.action {
         let mut changes = submitted.changes;
         form::apply_action(action, &pairs, &mut changes);
@@ -293,6 +314,9 @@ async fn new_post(
             Some(context) => page(status, "new.html", &context),
             None => not_found(&site, Some(&db), "That record is gone."),
         };
+    if let Some(problem) = &submitted.oversized {
+        return again(REFUSED, &submitted.changes, std::slice::from_ref(problem));
+    }
     if let Some(action) = &submitted.action {
         let mut changes = submitted.changes;
         // Choosing a format only shows the form for it.

@@ -22,10 +22,15 @@
 //! - **Errors** are printed to the terminal and shown over every page as an
 //!   overlay until a build succeeds. The previous output stays served
 //!   underneath.
+//! - **Stopping:** Ctrl-C (SIGINT) or SIGTERM stops the server after
+//!   stopping what it started that would outlive it: the Jupyter Server
+//!   that runs notebook cells and its kernels (see the `jupyter` module,
+//!   which also covers a server that is killed outright).
 
 mod admin;
 mod deploy;
 mod http;
+mod jupyter;
 mod site;
 mod watch;
 
@@ -66,15 +71,44 @@ impl Options {
     }
 }
 
-/// Serves `project` until the process is stopped. Prints the URL to
-/// standard output once the server is listening.
+/// Serves `project` until the process is stopped, or until it gets Ctrl-C
+/// (SIGINT) or SIGTERM, when it stops what it started and returns. Prints
+/// the URL to standard output once the server is listening.
 pub fn serve(project: &Project, options: &Options) -> Result<()> {
     motabhai_build::check_output_dir(project, &options.output_dir)?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .map_err(|e| Error::io(project.root(), e))?;
-    runtime.block_on(run(project, options))
+    let result = runtime.block_on(run(project, options));
+    // A build or a file watch may still be running on a blocking thread:
+    // the process is ending, so it is not waited for.
+    runtime.shutdown_timeout(std::time::Duration::from_millis(500));
+    result
+}
+
+/// Resolves when the process is asked to stop: Ctrl-C, or SIGTERM on Unix.
+async fn stop_requested() {
+    let ctrl_c = async {
+        if tokio::signal::ctrl_c().await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    };
+    #[cfg(unix)]
+    let terminate = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut signal) => {
+                signal.recv().await;
+            }
+            Err(_) => std::future::pending::<()>().await,
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+    tokio::select! {
+        () = ctrl_c => {}
+        () = terminate => {}
+    }
 }
 
 async fn run(project: &Project, options: &Options) -> Result<()> {
@@ -99,7 +133,15 @@ async fn run(project: &Project, options: &Options) -> Result<()> {
     let first = site.clone();
     tokio::task::spawn_blocking(move || first.rebuild());
 
-    axum::serve(listener, http::router(site))
-        .await
-        .map_err(|e| Error::io(format!("{address}"), e))
+    // Not axum's graceful shutdown: it would wait for every open
+    // connection, and the live reload and status streams never close.
+    let served = tokio::select! {
+        served = axum::serve(listener, http::router(site.clone())).into_future() => served,
+        () = stop_requested() => {
+            println!("stopping");
+            Ok(())
+        }
+    };
+    site.shutdown().await;
+    served.map_err(|e| Error::io(format!("{address}"), e))
 }

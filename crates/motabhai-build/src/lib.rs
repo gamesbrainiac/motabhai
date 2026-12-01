@@ -49,12 +49,21 @@
 //! the post's own page is not built (a hidden post a template lists
 //! anyway) or is kept from an earlier build.
 //!
-//! # Notebooks are not run
+//! # Notebooks are not run, unless asked
 //!
 //! A build never starts a kernel or any other process for a notebook: it
 //! publishes the outputs stored in it. [`Build::unfinished`] lists the
 //! notebook posts with code cells whose outputs are out of date or that were
 //! never run, on every build, whether their pages were rebuilt or not.
+//!
+//! An executing build ([`Options::execute`], `motabhai build --execute`)
+//! first runs every notebook it would publish (see [`execute`]) and builds
+//! from the executed notebooks instead of the files, which it leaves as
+//! they are. They are loaded as the records' texts, so the build state
+//! compares the executed texts: a page whose outputs came out the same is
+//! kept, and a later build without executing rebuilds from the files. It
+//! lists none of the notebooks it ran as unfinished. If any notebook fails,
+//! nothing is built or written.
 //!
 //! # Stylesheets
 //!
@@ -67,6 +76,7 @@
 //! first (see [`Tailwind`]), then processed the same way.
 
 mod css;
+pub mod execute;
 mod hash;
 pub mod hooks;
 mod media;
@@ -406,6 +416,9 @@ pub struct Options {
     /// A file a running [`Watch`] keeps writing. When set, the Tailwind
     /// stylesheet is read from it rather than by running Tailwind.
     pub tailwind_watch: Option<PathBuf>,
+    /// Whether to run every notebook post through Jupyter first and
+    /// publish the fresh outputs (see [`execute`]).
+    pub execute: bool,
 }
 
 impl Options {
@@ -417,6 +430,7 @@ impl Options {
             state_file: None,
             tailwind: Tailwind::from_env(),
             tailwind_watch: None,
+            execute: false,
         }
     }
 
@@ -438,6 +452,14 @@ impl Options {
     #[must_use]
     pub fn with_tailwind_watch(mut self, file: impl Into<PathBuf>) -> Self {
         self.tailwind_watch = Some(file.into());
+        self
+    }
+
+    /// Runs every notebook post through Jupyter before building when
+    /// `execute` is true.
+    #[must_use]
+    pub fn with_execute(mut self, execute: bool) -> Self {
+        self.execute = execute;
         self
     }
 }
@@ -571,7 +593,16 @@ impl Stage<'_> {
 /// Loads `project` and brings `output_dir` up to date.
 pub fn build_with(project: &Project, output_dir: &Path, options: &Options) -> Result<Build> {
     check_output_dir(project, output_dir)?;
-    let db = Arc::new(Database::load(project)?);
+    let mut db = Database::load(project)?;
+    let mut executed = HashSet::new();
+    if options.execute {
+        let files = execute::run(project, &db)?;
+        if !files.is_empty() {
+            db = Database::load_with_files(project, &files)?;
+            executed = files.into_iter().map(|(path, _)| path).collect();
+        }
+    }
+    let db = Arc::new(db);
     let renderer = Renderer::new(project, db)?;
     let db = renderer.database();
 
@@ -623,7 +654,7 @@ pub fn build_with(project: &Project, output_dir: &Path, options: &Options) -> Re
         let sources: Vec<String> = artifacts.iter().map(|a| a.source.key()).collect();
         state_db.save(&fingerprint, &sources, fresh)
     })?;
-    let unfinished = unfinished(project, db);
+    let unfinished = unfinished(project, db, &executed);
 
     Ok(Build {
         artifacts: artifacts
@@ -649,8 +680,8 @@ pub fn build_with(project: &Project, output_dir: &Path, options: &Options) -> Re
 
 /// The served notebook posts with unfinished code cells, one entry for each
 /// notebook file, in the order of the records. Hidden records are not built,
-/// so they are left out.
-fn unfinished(project: &Project, db: &Database) -> Vec<Unfinished> {
+/// so they are left out, and neither are the `executed` files.
+fn unfinished(project: &Project, db: &Database, executed: &HashSet<PathBuf>) -> Vec<Unfinished> {
     let mut found: Vec<Unfinished> = Vec::new();
     for record in db.records().filter(|r| !r.is_hidden()) {
         if record.format() != motabhai_core::Format::Notebook {
@@ -670,6 +701,9 @@ fn unfinished(project: &Project, db: &Database) -> Vec<Unfinished> {
         // A language without its own notebook shows the primary one.
         let source = record.alt_source().unwrap_or_else(|| record.source());
         let path = source.path();
+        if executed.contains(path) {
+            continue;
+        }
         let file = path
             .strip_prefix(project.root())
             .unwrap_or(path)

@@ -19,6 +19,11 @@ Running cells SHALL be possible only when `motabhai.toml` has `execute = true` u
 - **WHEN** the project is loaded
 - **THEN** a configuration problem is reported at that line
 
+#### Scenario: Turning running off stops Jupyter
+- **GIVEN** a cell running in a site's kernel
+- **WHEN** `execute` is set to `false` and the page interrupts the cell, or any admin page is loaded
+- **THEN** the cell's run ends and no Jupyter process of the site remains
+
 ### Requirement: Running is refused off loopback
 Cells SHALL run only when the dev server listens on a loopback address. On any other address the run endpoints SHALL refuse every request whatever the configuration, as the admin itself is refused there.
 
@@ -41,6 +46,23 @@ Every endpoint that runs, interrupts or restarts SHALL be subject to the admin's
 #### Scenario: A GET cannot run code
 - **WHEN** the run endpoint is requested with GET
 - **THEN** the response is "method not allowed" and nothing runs
+
+#### Scenario: Another origin is refused even with the run key
+- **WHEN** a run request carrying the page's run key has an `Origin` of `null`, of another port, or of `localhost` for a server asked as `127.0.0.1`, or no `Origin` and `Sec-Fetch-Site: cross-site`, or a foreign `Host`
+- **THEN** it is refused and nothing runs
+
+### Requirement: Run requests carry the page's run key
+The dev server SHALL make a secret run key when it starts, never logged. A notebook's edit page SHALL carry it only while running is on. Requests that run, interrupt or restart SHALL send it in the `X-Motabhai-Run` header, compared in constant time; without it, or with another, they SHALL be refused and nothing invoked. No admin response SHALL grant a cross-site request.
+
+#### Scenario: A run without the run key is refused
+- **GIVEN** a site with `execute = true`
+- **WHEN** a run is requested without the run key, or with a wrong one
+- **THEN** the request is refused as not authorised and no process is started
+
+#### Scenario: A run with the page's run key runs
+- **GIVEN** the run key read from a notebook's edit page
+- **WHEN** a run is requested with it
+- **THEN** the cell runs
 
 ### Requirement: Code runs only when asked
 No code SHALL be executed by opening an edit page, editing, previewing, saving, restoring a draft, building without `--execute`, or starting the server. Only an explicit Run, Run all or Restart-and-run-all by the user SHALL execute code, and only the code of the cells that action names.
@@ -115,6 +137,10 @@ Run SHALL execute the cell's code as it is in the editor, saved or not. The cell
 #### Scenario: Output arrives while the cell is running
 - **WHEN** a cell that prints "one", waits, then prints "two" is run
 - **THEN** "one" shows while the cell is still marked running, and "two" later
+
+#### Scenario: Long printed output is sent once and bounded
+- **WHEN** a cell prints 2000 lines
+- **THEN** all of them show, and what the server sent is less than three times their size; a stream output keeps at most 1 MiB, saying how much it dropped
 
 #### Scenario: The unsaved code is what runs
 - **GIVEN** a saved cell "print(1)"

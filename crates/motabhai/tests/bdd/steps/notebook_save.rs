@@ -17,6 +17,16 @@
 //!   the revision of the notebook the page shows; the saves above then post
 //!   their cells with it, as a page opened then would, rather than with the
 //!   notebook's revision at the time of the save.
+//! - `Given the next save runs cell <n> with the execution count <c> and the
+//!   outputs:` (a doc string: a JSON list), `... runs cell <n> with the
+//!   outputs:` (no count) and `... runs cell <n> with <k> MB of output
+//!   text` post, for the next `saved with the cells:` and with cell `<n>`
+//!   of its table (counting from 0, the cell's position in the form), the
+//!   outputs and execution count of a run, as the edit page's hidden inputs
+//!   carry them. The last builds a stream output of <k> MB in the step.
+//! - `Then the lines of the file "<path>" that differ from its remembered
+//!   text are all within cell <n>` is the same as the check for a source,
+//!   for the whole cell (`{` to `}`).
 //! - `When a record is created under "<parent>" with the fields:`,
 //!   `... in the format "<format>" with the fields:` and `... in the format
 //!   "<format>" from the uploaded file "<path>" with the fields:` (table
@@ -98,6 +108,62 @@ fn next_fields(world: &mut SiteWorld, step: &Step) {
     world.remembered.insert(NEXT_FIELDS.to_owned(), json);
 }
 
+/// Where the outputs of the next save are kept, as JSON: a list of
+/// `[cell, count or null, outputs]`.
+const NEXT_OUTPUTS: &str = "next save: outputs";
+
+fn remember_outputs(world: &mut SiteWorld, cell: usize, count: Option<u64>, outputs: Value) {
+    let mut list: Vec<Value> = world
+        .remembered
+        .get(NEXT_OUTPUTS)
+        .map_or_default(|json| serde_json::from_str(json).expect("remembered JSON"));
+    list.push(serde_json::json!([cell, count, outputs]));
+    world
+        .remembered
+        .insert(NEXT_OUTPUTS.to_owned(), Value::Array(list).to_string());
+}
+
+fn json_list(step: &Step) -> Value {
+    let text = step
+        .docstring
+        .as_ref()
+        .expect("the step needs a doc string of outputs");
+    serde_json::from_str(text).unwrap_or_else(|e| panic!("the outputs are not JSON: {e}\n{text}"))
+}
+
+#[given(expr = "the next save runs cell {int} with the execution count {int} and the outputs:")]
+fn next_outputs_counted(world: &mut SiteWorld, step: &Step, cell: usize, count: u64) {
+    remember_outputs(world, cell, Some(count), json_list(step));
+}
+
+#[given(expr = "the next save runs cell {int} with the outputs:")]
+fn next_outputs(world: &mut SiteWorld, step: &Step, cell: usize) {
+    remember_outputs(world, cell, None, json_list(step));
+}
+
+/// Where the source the next save's outputs were made from is kept, as
+/// JSON: a list of `[cell, source]`.
+const NEXT_RAN: &str = "next save: ran source";
+
+#[given(expr = "the next save's outputs of cell {int} were made from {string}")]
+fn next_ran_source(world: &mut SiteWorld, cell: usize, source: String) {
+    let mut list: Vec<Value> = world
+        .remembered
+        .get(NEXT_RAN)
+        .map_or_default(|json| serde_json::from_str(json).expect("remembered JSON"));
+    list.push(serde_json::json!([cell, text(&source)]));
+    world
+        .remembered
+        .insert(NEXT_RAN.to_owned(), Value::Array(list).to_string());
+}
+
+#[given(expr = "the next save runs cell {int} with {int} MB of output text")]
+fn next_outputs_big(world: &mut SiteWorld, cell: usize, megabytes: usize) {
+    let text = "x".repeat(megabytes * 1024 * 1024);
+    let outputs = serde_json::json!([{"output_type": "stream", "name": "stdout", "text": text}]);
+    remember_outputs(world, cell, Some(1), outputs);
+}
+
 /// Where the cells revision of the edit page of a record, opened earlier,
 /// is kept.
 fn opened_key(key: &str) -> String {
@@ -169,9 +235,35 @@ fn saved_with_cells(world: &mut SiteWorld, step: &Step, key: String) {
                 ("(unchanged)", None) => panic!("a new cell has no source to keep"),
                 (source, _) => text(source),
             };
-            CellInput { kind, source, from }
+            CellInput {
+                kind,
+                source,
+                from,
+                ..CellInput::default()
+            }
         })
         .collect();
+    let mut cells: Vec<CellInput> = cells;
+    if let Some(json) = world.remembered.remove(NEXT_OUTPUTS) {
+        let list: Vec<(usize, Option<u64>, Vec<Value>)> =
+            serde_json::from_str(&json).expect("remembered JSON");
+        for (cell, count, outputs) in list {
+            let target = cells
+                .get_mut(cell)
+                .unwrap_or_else(|| panic!("the table has no cell {cell}"));
+            target.outputs = Some(outputs);
+            target.execution_count = count;
+        }
+    }
+    if let Some(json) = world.remembered.remove(NEXT_RAN) {
+        let list: Vec<(usize, String)> = serde_json::from_str(&json).expect("remembered JSON");
+        for (cell, source) in list {
+            cells
+                .get_mut(cell)
+                .unwrap_or_else(|| panic!("the table has no cell {cell}"))
+                .ran_source = Some(source);
+        }
+    }
     changes.cells = Some(cells);
     world.saved = Some(edit::save(&db, &key, &changes));
 }
@@ -403,6 +495,26 @@ fn differing(old: &[&str], new: &[&str]) -> (Vec<usize>, Vec<usize>) {
     (removed, added)
 }
 
+/// The lines, counting from 0, of each cell of a notebook written in
+/// Jupyter's style: from its `{` to the line that closes it.
+fn cell_lines(lines: &[&str]) -> Vec<RangeInclusive<usize>> {
+    let mut ranges = Vec::new();
+    let mut in_cells = false;
+    let mut start = None;
+    for (i, line) in lines.iter().enumerate() {
+        if *line == " \"cells\": [" {
+            in_cells = true;
+        } else if in_cells && start.is_none() && (*line == " ]," || *line == " ]") {
+            break;
+        } else if in_cells && start.is_none() && *line == "  {" {
+            start = Some(i);
+        } else if in_cells && (*line == "  }," || *line == "  }") {
+            ranges.extend(start.take().map(|s| s..=i));
+        }
+    }
+    ranges
+}
+
 fn current_text(world: &mut SiteWorld, path: &str) -> String {
     std::fs::read_to_string(world.root().join(path))
         .unwrap_or_else(|e| panic!("cannot read {path:?}: {e}"))
@@ -441,6 +553,45 @@ fn differ_within_cell(world: &mut SiteWorld, path: String, cell: usize) {
         assert!(
             new_range.contains(&i),
             "the added line {} of {path} is outside the source of cell {cell}: {:?}",
+            i + 1,
+            new[i]
+        );
+    }
+}
+
+#[then(
+    expr = "the lines of the file {string} that differ from its remembered text are all within cell {int}"
+)]
+fn differ_within_whole_cell(world: &mut SiteWorld, path: String, cell: usize) {
+    let before = remembered_text(world, &path);
+    let after = current_text(world, &path);
+    let old: Vec<&str> = before.lines().collect();
+    let new: Vec<&str> = after.lines().collect();
+    let (removed, added) = differing(&old, &new);
+    assert!(
+        !removed.is_empty() || !added.is_empty(),
+        "no line of {path} differs from its remembered text"
+    );
+    let old_range = cell_lines(&old)
+        .get(cell)
+        .cloned()
+        .unwrap_or_else(|| panic!("the remembered {path} has no cell {cell}"));
+    let new_range = cell_lines(&new)
+        .get(cell)
+        .cloned()
+        .unwrap_or_else(|| panic!("{path} has no cell {cell}"));
+    for i in removed {
+        assert!(
+            old_range.contains(&i),
+            "the removed line {} of {path} is outside cell {cell}: {:?}",
+            i + 1,
+            old[i]
+        );
+    }
+    for i in added {
+        assert!(
+            new_range.contains(&i),
+            "the added line {} of {path} is outside cell {cell}: {:?}",
             i + 1,
             new[i]
         );

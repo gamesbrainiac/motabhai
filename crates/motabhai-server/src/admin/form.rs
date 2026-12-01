@@ -15,14 +15,35 @@
 //! `_cells.<n>._source` (the cell of the file it started as; none for a
 //! new cell), with `_cells.rev`, the revision of the notebook file the
 //! cells were read from (`edit::cells_revision`), which actions keep as
-//! posted. The cell buttons send `_action`: `cell-add:<n>:<kind>` (a
+//! posted. A code cell also carries `_cells.<n>.outputs` (JSON, a list of
+//! nbformat outputs; empty for none) and `_cells.<n>.execution_count`: the
+//! results of running it, kept until saved, with `_cells.<n>.ran_source`,
+//! the source that produced them, and `_cells.<n>.token`, the page's name
+//! for the cell (see `js/run.js`). The cell buttons send `_action`: `cell-add:<n>:<kind>` (a
 //! new cell after cell `n`, or first for `-1`), `cell-remove:<n>`,
 //! `cell-up:<n>`, `cell-down:<n>` and `cell-kind:<n>:<kind>`.
+//!
+//! Posted outputs are bounded before any is read, on every route that
+//! decodes a form (save, cell actions, preview, new records): all the
+//! `_cells.<n>.outputs` of a form together may hold at most
+//! [`notebook::MAX_OUTPUTS_BYTES`] of text and [`MAX_POSTED_VALUES`] JSON
+//! values, and a cell at most [`MAX_CELL_OUTPUTS`] outputs. Beyond that
+//! none is read, and the form is refused with
+//! `motabhai::admin::invalid_outputs` ([`Submitted::oversized`]).
 
 use std::collections::BTreeMap;
 
-use motabhai_core::edit::{BlockInput, CellInput, Changes, EDITABLE_SYSTEM_FIELDS, Input};
-use motabhai_core::{FieldType, Model};
+use motabhai_core::edit::{
+    BlockInput, CellInput, Changes, EDITABLE_SYSTEM_FIELDS, EditProblem, Input,
+};
+use motabhai_core::{FieldType, Model, notebook};
+
+/// The most JSON values (counted as the brackets, braces and commas
+/// outside strings) all the posted outputs of a form may hold together.
+pub(crate) const MAX_POSTED_VALUES: usize = 1_000_000;
+
+/// The most outputs one posted cell may have.
+pub(crate) const MAX_CELL_OUTPUTS: usize = 10_000;
 
 /// A submitted form.
 #[derive(Debug)]
@@ -30,6 +51,73 @@ pub(crate) struct Submitted {
     pub changes: Changes,
     /// A block button that was pressed, rather than save.
     pub action: Option<String>,
+    /// The posted outputs are beyond the bounds, so none were read: the
+    /// form is refused with this problem, whatever it asked for.
+    pub oversized: Option<EditProblem>,
+}
+
+/// The cell whose outputs take the form's posted outputs past the bounds,
+/// and why, if they go past them. Reads nothing but the texts' lengths
+/// and brackets.
+fn oversized(pairs: &[(String, String)]) -> Option<(usize, String)> {
+    let mut bytes = 0usize;
+    let mut values = 0usize;
+    for (name, value) in pairs {
+        let Some(index) = name
+            .strip_prefix("_cells.")
+            .and_then(|rest| rest.strip_suffix(".outputs"))
+            .and_then(|index| index.parse::<usize>().ok())
+        else {
+            continue;
+        };
+        bytes += value.len();
+        if bytes > notebook::MAX_OUTPUTS_BYTES {
+            return Some((
+                index,
+                format!(
+                    "the outputs of this form are larger than {} MB, more than a notebook may \
+                     hold; clear some outputs and run fewer cells",
+                    notebook::MAX_OUTPUTS_BYTES / (1024 * 1024)
+                ),
+            ));
+        }
+        values += structure(value);
+        if values > MAX_POSTED_VALUES {
+            return Some((
+                index,
+                format!(
+                    "the outputs of this form hold more than {MAX_POSTED_VALUES} JSON values; \
+                     clear some outputs and run fewer cells"
+                ),
+            ));
+        }
+    }
+    None
+}
+
+/// How many brackets, braces and commas `json` has outside its strings:
+/// at least its number of values, less one.
+fn structure(json: &str) -> usize {
+    let mut count = 0;
+    let mut in_string = false;
+    let mut escaped = false;
+    for byte in json.bytes() {
+        if in_string {
+            match byte {
+                _ if escaped => escaped = false,
+                b'\\' => escaped = true,
+                b'"' => in_string = false,
+                _ => {}
+            }
+        } else {
+            match byte {
+                b'"' => in_string = true,
+                b'[' | b'{' | b',' => count += 1,
+                _ => {}
+            }
+        }
+    }
+    count
 }
 
 /// The first value sent under `name`.
@@ -44,6 +132,7 @@ pub(crate) fn decode(model: &Model, pairs: &[(String, String)]) -> Submitted {
     let mut changes = Changes::default();
     let mut blocks: BTreeMap<&str, BTreeMap<usize, BlockInput>> = BTreeMap::new();
     let mut cells: Option<BTreeMap<usize, CellInput>> = None;
+    let too_large = oversized(pairs);
     let is_flow = |name: &str| {
         model
             .field(name)
@@ -66,12 +155,16 @@ pub(crate) fn decode(model: &Model, pairs: &[(String, String)]) -> Submitted {
                 continue;
             };
             let cell = cells.get_or_insert_default().entry(index).or_default();
-            match sub {
-                "kind" => value.clone_into(&mut cell.kind),
-                "source" => value.clone_into(&mut cell.source),
-                "_source" => cell.from = value.parse().ok(),
-                _ => {}
+            if sub == "outputs"
+                && let Some((at, why)) = &too_large
+            {
+                // None is read: the form is refused.
+                if *at == index {
+                    cell.outputs_error = Some(why.clone());
+                }
+                continue;
             }
+            set_cell_input(cell, sub, value);
             continue;
         }
         if let Some((field, rest)) = name.split_once('.') {
@@ -131,6 +224,53 @@ pub(crate) fn decode(model: &Model, pairs: &[(String, String)]) -> Submitted {
         action: first(pairs, "_action")
             .filter(|a| *a != "save")
             .map(str::to_owned),
+        oversized: too_large.map(|(index, message)| EditProblem {
+            field: format!("{CELLS}.{index}.outputs"),
+            code: "motabhai::admin::invalid_outputs".to_owned(),
+            message,
+        }),
+    }
+}
+
+/// Sets the cell's input `sub` (`kind`, `source`, `_source`, `outputs`,
+/// `execution_count`, `ran_source` or `token`) to `value`; any other is
+/// ignored.
+fn set_cell_input(cell: &mut CellInput, sub: &str, value: &str) {
+    match sub {
+        "kind" => value.clone_into(&mut cell.kind),
+        "source" => value.clone_into(&mut cell.source),
+        "_source" => cell.from = value.parse().ok(),
+        "outputs" => read_outputs(value, cell),
+        // Empty: not known (a run of empty code never happens).
+        "ran_source" => cell.ran_source = Some(value.to_owned()).filter(|v| !v.is_empty()),
+        "token" => value.clone_into(&mut cell.token),
+        "execution_count" => match value.trim() {
+            "" => {}
+            n => match n.parse() {
+                Ok(n) => cell.execution_count = Some(n),
+                Err(_) => {
+                    cell.outputs_error = Some("the execution count is not a number".to_owned());
+                }
+            },
+        },
+        _ => {}
+    }
+}
+
+/// Reads a cell's `outputs` input: JSON text holding a list, or nothing
+/// when it is empty. Anything else is kept as the reason the save is
+/// refused, rather than dropped.
+fn read_outputs(text: &str, cell: &mut CellInput) {
+    if text.trim().is_empty() {
+        return;
+    }
+    match serde_json::from_str::<serde_json::Value>(text) {
+        Ok(serde_json::Value::Array(list)) if list.len() > MAX_CELL_OUTPUTS => {
+            cell.outputs_error = Some(format!("the cell has more than {MAX_CELL_OUTPUTS} outputs"));
+        }
+        Ok(serde_json::Value::Array(list)) => cell.outputs = Some(list),
+        Ok(_) => cell.outputs_error = Some("the outputs are not a list".to_owned()),
+        Err(e) => cell.outputs_error = Some(format!("the outputs are not valid JSON: {e}")),
     }
 }
 
@@ -234,7 +374,16 @@ fn apply_cell_action(action: &str, changes: &mut Changes) {
         }
         ("up", None) if i > 0 => cells.swap(i - 1, i),
         ("down", None) if i + 1 < len => cells.swap(i, i + 1),
-        ("kind", Some(kind)) if KINDS.contains(&kind) => kind.clone_into(&mut cells[i].kind),
+        ("kind", Some(kind)) if KINDS.contains(&kind) => {
+            // Only code has outputs: a cell that stops being code drops them.
+            if kind != "code" {
+                cells[i].outputs = None;
+                cells[i].execution_count = None;
+                cells[i].outputs_error = None;
+                cells[i].ran_source = None;
+            }
+            kind.clone_into(&mut cells[i].kind);
+        }
         _ => {}
     }
 }
