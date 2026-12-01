@@ -154,7 +154,8 @@ fn build(path: Option<&Path>, output: Option<&Path>) -> miette::Result<()> {
     build_with_hooks(&project, &output)
 }
 
-/// Builds the site, with its `[hooks]` before and after.
+/// Builds the site, with its `[hooks]` before and after, warning about
+/// notebook posts with unfinished code cells.
 fn build_with_hooks(project: &Project, output: &Path) -> miette::Result<()> {
     let hooks = &project.config().hooks;
     for command in &hooks.before_build {
@@ -162,6 +163,9 @@ fn build_with_hooks(project: &Project, output: &Path) -> miette::Result<()> {
         motabhai_build::hooks::run(project, command, output)?;
     }
     let build = motabhai_build::build(project, output)?;
+    for unfinished in &build.unfinished {
+        eprintln!("warning: {unfinished}");
+    }
     println!("{}", summary(&build, &relative(output)));
     for command in &hooks.after_build {
         eprintln!("running {command}");

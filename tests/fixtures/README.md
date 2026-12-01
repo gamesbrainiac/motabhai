@@ -46,3 +46,9 @@ that the blog post template shows through thumbnails in a `srcset`.
 Most scenarios build a throwaway site in the scenario itself (`Given a new
 site`), so add a new fixture only when many scenarios share it, or when it
 must be read by the CLI as a whole, as the broken fixtures are.
+
+- `notebook/`: one post that is a Jupyter notebook (`basic.ipynb` from
+  `notebooks/`, plus a `metadata.motabhai` title), under a model that allows
+  the `notebook` format. `features/cli/build.feature` builds it and compares
+  the page with `features/snapshots/notebook/analysis.html`; the plot is the
+  file `nb-321c86c8f4457722.png` beside the page.

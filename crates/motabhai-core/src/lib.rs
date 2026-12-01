@@ -16,6 +16,7 @@ pub mod error;
 pub mod field;
 pub mod media;
 pub mod model;
+pub mod notebook;
 pub mod project;
 pub mod query;
 mod record;
@@ -25,8 +26,8 @@ mod record;
 pub use jiff;
 
 pub use config::{
-    Alternative, CONFIG_FILE, Config, CssConfig, DeployKind, DeployTarget, Hooks, ProjectConfig,
-    THEMES_DIR, TailwindConfig, installed_themes, is_theme_name, set_theme,
+    Alternative, CONFIG_FILE, Config, CssConfig, DeployKind, DeployTarget, Hooks, NotebookConfig,
+    ProjectConfig, THEMES_DIR, TailwindConfig, installed_themes, is_theme_name, set_theme,
 };
 pub use db::{
     Attachment, Database, Record, Resolved, attachment_key, record_key, split_attachment_key,
@@ -34,7 +35,7 @@ pub use db::{
 };
 pub use error::{Error, Result, SourceDiagnostic, SourceFile};
 pub use field::{Block, Field, FieldType, Value};
-pub use model::{BlockModel, Model, Models};
+pub use model::{BlockModel, Format, Model, Models};
 pub use project::Project;
 pub use query::{Filter, OrderKey, Query};
 pub use record::slugify;

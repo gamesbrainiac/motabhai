@@ -35,7 +35,7 @@
       {%- if r.movable %} draggable="true" data-drag-key="{{ r.path }}" data-drag-id="{{ r.id }}"{% endif %}
       {%- if r.droppable %} data-drop-key="{{ r.path }}"{% endif %}>
       <td class="check">{% if r.movable %}<input type="checkbox" aria-label="Select {{ r.label }}" data-bulk-select value="{{ r.path }}">{% endif %}</td>
-      <td class="title" style="--depth: {{ r.depth }}"><a href="{{ r.url }}" class="label">{{ r.label }}</a>
+      <td class="title" style="--depth: {{ r.depth }}"><a href="{{ r.url }}" class="label">{{ r.label }}</a>{% if r.notebook %} <span class="tag notebook">Notebook</span>{% endif %}
         {%- if r.movable %} <button type="button" class="icon-button small ghost rename" aria-label="Rename {{ r.label }}" title="Rename (F2)" data-rename>{{ icon("edit") }}</button>{% endif %}</td>
       <td><code>{{ r.path }}</code></td>
       <td class="model">{{ r.model }}</td>

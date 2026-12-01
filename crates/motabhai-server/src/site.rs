@@ -66,6 +66,8 @@ pub(crate) struct Site {
     reloads: broadcast::Sender<()>,
     /// Whether the admin UI is served.
     admin: bool,
+    /// The output images of the notebooks the admin showed last.
+    notebook_outputs: crate::admin::OutputCache,
 }
 
 impl Site {
@@ -97,6 +99,7 @@ impl Site {
             deploys: Deploys::default(),
             reloads: broadcast::channel(16).0,
             admin,
+            notebook_outputs: crate::admin::OutputCache::default(),
         }
     }
 
@@ -107,6 +110,11 @@ impl Site {
     /// Whether the admin UI is served.
     pub fn admin(&self) -> bool {
         self.admin
+    }
+
+    /// The output images of the notebooks the admin showed last.
+    pub fn notebook_outputs(&self) -> &crate::admin::OutputCache {
+        &self.notebook_outputs
     }
 
     pub fn output_dir(&self) -> &Path {
@@ -210,6 +218,9 @@ impl Site {
                     let _ = write!(line, ", {removed} removed");
                 }
                 println!("{line}");
+                for unfinished in &build.unfinished {
+                    eprintln!("warning: {unfinished}");
+                }
                 let changed = !matches!(self.status.borrow().outcome, Outcome::Built { .. })
                     || rebuilt > 0
                     || removed > 0;

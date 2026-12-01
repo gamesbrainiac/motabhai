@@ -10,6 +10,7 @@ use super::{LanguageLink, edit_url, label, languages, new_url};
 use crate::site::Site;
 
 #[derive(Debug, Serialize)]
+#[allow(clippy::struct_excessive_bools)] // Each one is a mark the template shows.
 struct TreeRow {
     label: String,
     id: String,
@@ -25,6 +26,7 @@ struct TreeRow {
     new_url: Option<String>,
     model: String,
     hidden: bool,
+    notebook: bool,
     languages: Vec<LanguageLink>,
     depth: usize,
 }
@@ -49,6 +51,7 @@ fn rows(db: &Database, record: &Record, depth: usize, out: &mut Vec<TreeRow>) ->
             .then(|| new_url(record.path())),
         model: record.model().to_owned(),
         hidden: record.is_hidden(),
+        notebook: record.format() == motabhai_core::Format::Notebook,
         languages: languages(db, record),
         depth,
     });

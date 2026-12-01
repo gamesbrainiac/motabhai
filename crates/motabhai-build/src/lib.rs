@@ -29,6 +29,33 @@
 //! Every [`Built`] artifact keeps the [`Dependency`] set it was made from,
 //! whether it was rebuilt this time or not.
 //!
+//! # Image files of notebook posts
+//!
+//! A render can make files besides its text: the images of every notebook
+//! body it prints (see [`Rendered::files`](motabhai_render::Rendered::files)),
+//! each in the directory of the page of the record it belongs to and named
+//! after its content. They are further outputs of the artifact whose render
+//! printed them, after its page, so they are pruned when no render prints
+//! them any more, and a page kept as up to date keeps them, or is rebuilt if
+//! one of them is gone.
+//!
+//! The ownership rule: **every render that prints an image claims it**,
+//! whether it is the post's own page, a list or tag page (or a further page
+//! of one) printing the post's body, a feed, or the 404 page. A file may
+//! therefore be the output of several artifacts; it is written once, and
+//! only when it is missing or differs. Since its name is made from its
+//! bytes, every claim is to the same file, and no other kind of output may
+//! share its path. So an `<img>` never points at a missing file, even when
+//! the post's own page is not built (a hidden post a template lists
+//! anyway) or is kept from an earlier build.
+//!
+//! # Notebooks are not run
+//!
+//! A build never starts a kernel or any other process for a notebook: it
+//! publishes the outputs stored in it. [`Build::unfinished`] lists the
+//! notebook posts with code cells whose outputs are out of date or that were
+//! never run, on every build, whether their pages were rebuilt or not.
+//!
 //! # Stylesheets
 //!
 //! Every `.css` file in `assets/` is bundled (its `@import`s inlined),
@@ -47,7 +74,7 @@ mod state;
 pub mod tailwind;
 mod thumbs;
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -175,6 +202,29 @@ impl Source {
     fn named_by_content(artifact: &Artifact) -> bool {
         artifact.outputs.is_empty()
     }
+
+    /// Whether this is rendered by a template, so that its outputs after the
+    /// first are the image files the render made.
+    fn makes_files(&self) -> bool {
+        matches!(
+            self,
+            Self::Page(_)
+                | Self::PaginatedPage(..)
+                | Self::TagPage(..)
+                | Self::Feed(_)
+                | Self::NotFound
+        )
+    }
+}
+
+impl Artifact {
+    /// The image files the render made, which other artifacts may share.
+    fn files(&self) -> &[String] {
+        match self.outputs.split_first() {
+            Some((_, files)) if self.source.makes_files() => files,
+            _ => &[],
+        }
+    }
 }
 
 impl fmt::Display for Source {
@@ -202,7 +252,10 @@ impl fmt::Display for Source {
 pub struct Artifact {
     /// What the outputs are made from.
     pub source: Source,
-    /// The output files. Every artifact has one for now.
+    /// The output files. The first is the one the source is built to; a
+    /// rendered page (of a record, a further page, a tag page, a feed or the
+    /// 404 page) is followed by the image files its render made, which other
+    /// artifacts may share (see [the module docs](crate#image-files-of-notebook-posts)).
     pub outputs: Vec<String>,
 }
 
@@ -229,6 +282,8 @@ pub struct Build {
     /// Files removed from the output directory because nothing produces
     /// them any more, as sorted `/`-separated paths relative to it.
     pub removed: Vec<String>,
+    /// The built notebook posts that have unfinished code cells, by file.
+    pub unfinished: Vec<Unfinished>,
 }
 
 /// How many artifacts of each kind a build has.
@@ -248,9 +303,44 @@ pub struct Counts {
     pub thumbnails: usize,
 }
 
+/// A notebook post with code cells whose stored outputs are out of date or
+/// that were never run, which a build publishes as they are.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Unfinished {
+    /// The notebook file, relative to the project root with `/` between
+    /// names, such as `content/blog/post/index.ipynb`.
+    pub file: String,
+    /// The [key](motabhai_core::Record::key) of the record it is the content
+    /// of; the first one, if it is shared by several languages.
+    pub record: String,
+    /// How many code cells are unfinished
+    /// ([`Notebook::unfinished_cells`](motabhai_core::notebook::Notebook::unfinished_cells)).
+    pub cells: usize,
+}
+
+impl fmt::Display for Unfinished {
+    /// `content/blog/post/index.ipynb: 2 cells have outputs that are out of
+    /// date or were never made; …`.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (cells, have) = if self.cells == 1 {
+            ("cell", "has")
+        } else {
+            ("cells", "have")
+        };
+        write!(
+            f,
+            "{}: {} {cells} {have} outputs that are out of date or were never made; \
+             the build publishes what the notebook stores and runs no code",
+            self.file, self.cells
+        )
+    }
+}
+
 impl Build {
     /// The artifact that produced `output`, a path relative to the output
-    /// directory such as `blog/index.html`.
+    /// directory such as `blog/index.html`: the first one, for an image
+    /// file several renders printed.
     #[must_use]
     pub fn by_output(&self, output: &str) -> Option<&Built> {
         self.artifacts
@@ -426,10 +516,11 @@ impl Stage<'_> {
                     return Ok((Outcome::Kept(inputs), outputs));
                 }
                 let produced = produce(artifact)?;
-                let outputs = match &produced.output {
+                let mut outputs = match &produced.output {
                     Some(name) => vec![name.clone()],
                     None => artifact.outputs.clone(),
                 };
+                outputs.extend(produced.files.keys().cloned());
                 Ok((Outcome::Made(produced), outputs))
             })
             .collect();
@@ -450,13 +541,15 @@ impl Stage<'_> {
 
     /// The inputs and outputs of `artifact` if what the last build stored
     /// for it is still current: the same outputs (or any, for one named by
-    /// its content), all of them still on disk, and every input hashing as
-    /// it did then.
+    /// its content; and any image files after a rendered page), all of them
+    /// still on disk, and every input hashing as it did then.
     fn up_to_date(&self, artifact: &Artifact) -> Option<(BTreeSet<Dependency>, Vec<String>)> {
         let stored = self.stored.get(&artifact.source.key())?;
         let list = stored.inputs.as_ref()?;
         let outputs_match = if Source::named_by_content(artifact) {
             !stored.outputs.is_empty()
+        } else if artifact.source.makes_files() {
+            stored.outputs.starts_with(&artifact.outputs)
         } else {
             stored.outputs == artifact.outputs
         };
@@ -530,6 +623,7 @@ pub fn build_with(project: &Project, output_dir: &Path, options: &Options) -> Re
         let sources: Vec<String> = artifacts.iter().map(|a| a.source.key()).collect();
         state_db.save(&fingerprint, &sources, fresh)
     })?;
+    let unfinished = unfinished(project, db);
 
     Ok(Build {
         artifacts: artifacts
@@ -549,7 +643,50 @@ pub fn build_with(project: &Project, output_dir: &Path, options: &Options) -> Re
             })
             .collect(),
         removed,
+        unfinished,
     })
+}
+
+/// The served notebook posts with unfinished code cells, one entry for each
+/// notebook file, in the order of the records. Hidden records are not built,
+/// so they are left out.
+fn unfinished(project: &Project, db: &Database) -> Vec<Unfinished> {
+    let mut found: Vec<Unfinished> = Vec::new();
+    for record in db.records().filter(|r| !r.is_hidden()) {
+        if record.format() != motabhai_core::Format::Notebook {
+            continue;
+        }
+        let Some(field) = db.model(record.model()).and_then(|m| m.body_field()) else {
+            continue;
+        };
+        let body = record.get(&field.name);
+        let Some(motabhai_core::Value::Notebook(notebook)) = body.as_deref() else {
+            continue;
+        };
+        let cells = notebook.unfinished_cells();
+        if cells == 0 {
+            continue;
+        }
+        // A language without its own notebook shows the primary one.
+        let source = record.alt_source().unwrap_or_else(|| record.source());
+        let path = source.path();
+        let file = path
+            .strip_prefix(project.root())
+            .unwrap_or(path)
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy())
+            .collect::<Vec<_>>()
+            .join("/");
+        if found.iter().any(|u| u.file == file) {
+            continue;
+        }
+        found.push(Unfinished {
+            file,
+            record: record.key().to_owned(),
+            cells,
+        });
+    }
+    found
 }
 
 /// Stage 1: plans the assets, makes the stylesheets that are out of date,
@@ -620,6 +757,21 @@ fn write_all(
         .collect();
     let removed = prune(output_dir, &planned)?;
     std::fs::create_dir_all(output_dir).map_err(|e| Error::io(output_dir, e))?;
+
+    // Image files, once each, however many renders made them.
+    let mut files: BTreeMap<&str, &[u8]> = BTreeMap::new();
+    for outcome in outcomes {
+        if let Outcome::Made(produced) = outcome {
+            for (path, bytes) in &produced.files {
+                files.entry(path).or_insert(bytes);
+            }
+        }
+    }
+    let file_errors: Vec<Error> = files
+        .into_par_iter()
+        .filter_map(|(path, bytes)| write_file(&output_dir.join(path), bytes).err())
+        .collect();
+    Error::from_many(file_errors)?;
 
     let written: Vec<Option<Result<Hashed>>> = artifacts
         .par_iter()
@@ -902,30 +1054,41 @@ fn redirect_page(target: &str) -> String {
     )
 }
 
-/// Fails if two artifacts would write the same file.
+/// Fails if two artifacts would write the same file, unless both claim it
+/// as an image file a render made: named after its content, that is the
+/// same file for both (see [the module docs](crate#image-files-of-notebook-posts)).
 fn check_conflicts(artifacts: &[Artifact]) -> Result<()> {
     let mut errors = Vec::new();
-    let mut claimed: HashMap<&str, &Source> = HashMap::new();
+    // Each output's first claim, and whether it was an image file.
+    let mut claimed: HashMap<&str, (&Source, bool)> = HashMap::new();
     for artifact in artifacts {
+        let files = artifact.files();
         for output in &artifact.outputs {
-            if let Some(first) = claimed.insert(output, &artifact.source) {
-                errors.push(Error::OutputConflict {
+            let shared = files.contains(output);
+            match claimed.get(output.as_str()) {
+                None => {
+                    claimed.insert(output, (&artifact.source, shared));
+                }
+                Some((_, true)) if shared => {}
+                Some((first, _)) => errors.push(Error::OutputConflict {
                     output: output.clone(),
                     first: first.to_string(),
                     second: artifact.source.to_string(),
-                });
+                }),
             }
         }
     }
     Error::from_many(errors)
 }
 
-/// A made artifact, before it is written: its content, its inputs, and its
-/// output's name if it is named by its content.
+/// A made artifact, before it is written: its content, its inputs, its
+/// output's name if it is named by its content, and the image files a
+/// render made, by output path.
 struct Produced {
     content: Content,
     inputs: BTreeSet<Dependency>,
     output: Option<String>,
+    files: BTreeMap<String, Vec<u8>>,
 }
 
 impl Produced {
@@ -934,6 +1097,7 @@ impl Produced {
             content,
             inputs,
             output: None,
+            files: BTreeMap::new(),
         }
     }
 }
@@ -956,7 +1120,10 @@ fn produce(
 ) -> Result<Produced> {
     let record = |key: &str| db.by_key(key).expect("artifacts come from the database");
     let text = |page: motabhai_render::Rendered| {
-        Ok(Produced::new(Content::Text(page.output), page.inputs))
+        Ok(Produced {
+            files: page.files,
+            ..Produced::new(Content::Text(page.output), page.inputs)
+        })
     };
     match &artifact.source {
         Source::Page(key) => text(renderer.render(record(key))?),
@@ -1041,9 +1208,8 @@ fn produce_style(
     };
     let output = Source::named_by_content(artifact).then(|| fingerprinted(path, css.as_bytes()));
     Ok(Produced {
-        content: Content::Text(css),
-        inputs,
         output,
+        ..Produced::new(Content::Text(css), inputs)
     })
 }
 
@@ -1105,6 +1271,18 @@ fn write<'a>(
                 .collect())
         }
     }
+}
+
+/// Writes an image file a render made, unless it is already there with the
+/// same bytes.
+fn write_file(path: &Path, bytes: &[u8]) -> Result<()> {
+    if std::fs::read(path).is_ok_and(|on_disk| on_disk == bytes) {
+        return Ok(());
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| Error::io(parent, e))?;
+    }
+    std::fs::write(path, bytes).map_err(|e| Error::io(path, e))
 }
 
 /// Removes every file under `dir` that is not `planned`, then every

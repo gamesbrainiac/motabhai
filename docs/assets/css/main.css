@@ -287,6 +287,58 @@ pre {
   background: var(--code-bg);
 }
 
+/* Notebook posts. */
+
+.nb-cell {
+  margin: 1.25rem 0;
+}
+
+.nb-input pre {
+  margin: 0;
+}
+
+.nb-output {
+  padding: 0.5rem 1rem;
+  margin: 0.4rem 0 0;
+  overflow-x: auto;
+  border-left: 4px solid var(--border);
+  background: var(--surface);
+  border-radius: 0 6px 6px 0;
+}
+
+.nb-output pre {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+}
+
+.nb-stderr {
+  border-left-color: var(--accent);
+}
+
+.nb-error {
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+}
+
+.nb-output img,
+.nb-output svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.prose table.dataframe {
+  display: table;
+  width: auto;
+}
+
+.prose table.dataframe th,
+.prose table.dataframe td {
+  text-align: right;
+  border-width: 0 0 1px;
+}
+
 /* The home page */
 
 .hero {

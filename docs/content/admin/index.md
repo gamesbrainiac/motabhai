@@ -342,6 +342,17 @@ Saving is always your choice. Nothing is saved on its own.
 - **This browser only.** Drafts do not follow you to another browser or
   another machine, and clearing the browser's site data removes them.
 
+## Notebook posts
+
+A page of a model that allows `"notebook"` in its `formats` can be a Jupyter
+notebook. The Pages table, the page tree and search results mark such a
+page with a Notebook tag, and its edit page shows the notebook's cells in
+place of the body: Markdown cells in the editor above, code cells in a code
+editor with their stored outputs under them, read-only. Cells can be added,
+moved, deleted and switched between code and Markdown, and nothing is
+written until you save. See [Notebook posts](/notebook-posts) for creating
+one and for what saving keeps.
+
 ## Themes
 
 - **Themes** in the sidebar lists the installed [themes](/themes), marks

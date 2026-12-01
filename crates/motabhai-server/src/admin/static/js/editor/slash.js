@@ -98,9 +98,11 @@ function matches(item, query) {
     || item.aliases.some((alias) => alias.startsWith(query));
 }
 
-/** The completion source: "/" at the start of a block, outside code. */
+/** The completion source: "/" at the start of a block, outside code. The
+ *  filter text may have spaces after its first character, so an item of
+ *  two words ("Code cell") can be typed out in full. */
 function source(context) {
-  const word = context.matchBefore(/\/\w*/);
+  const word = context.matchBefore(/\/(?:\w[\w ]*)?/);
   if (!word) return null;
   const line = context.state.doc.lineAt(word.from);
   if (!BEFORE.test(line.text.slice(0, word.from - line.from))) return null;

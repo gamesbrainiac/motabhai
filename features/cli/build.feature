@@ -33,6 +33,19 @@ Feature: motabhai build
     And the built file "css/main.{hash}.css" matches the snapshot "site/main.css"
     And the built file "sitemap.xml" matches the snapshot "site/sitemap.xml"
 
+  Scenario: A notebook post builds to HTML with its images beside it
+    Given a copy of the fixture site "notebook"
+    When I run "build" in the site
+    Then the command succeeds
+    And the built files are:
+      | blog/analysis/index.html            |
+      | blog/analysis/nb-321c86c8f4457722.png |
+      | blog/index.html                     |
+      | index.html                          |
+      | sitemap.xml                         |
+    And the built file "blog/analysis/index.html" matches the snapshot "notebook/analysis.html"
+    And the built file "blog/analysis/index.html" shows an image whose file exists
+
   Scenario: The fixture blog's stylesheet and thumbnails are rebuilt incrementally
     Given a copy of the fixture site "site"
     When I run "build" in the site

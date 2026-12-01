@@ -163,6 +163,18 @@ Saving SHALL change only what was edited: sources of edited cells, the order and
 - **WHEN** a cell is added and the page is saved
 - **THEN** the new cell has an id that no other cell has
 
+### Requirement: A notebook changed on disk is not overwritten
+The edit page SHALL carry the revision of the notebook file its cells were read from. A save, a cell action, a restored draft or a preview whose cells were read from another revision than the file's now SHALL write nothing and say that the notebook changed on disk and the page needs reloading, keeping the typed text, and SHALL keep doing so until the page is reloaded. After a reload the save SHALL succeed.
+
+#### Scenario: A save after Jupyter changed the file is refused
+- **GIVEN** a notebook's edit page is open
+- **WHEN** a cell is inserted at the top in Jupyter and saved, and then a cell is edited on the page and the page is saved
+- **THEN** the file is as Jupyter wrote it, and the page says the notebook changed on disk and still holds the edited text
+
+#### Scenario: Saving after a reload works
+- **WHEN** the page is then reloaded, the cell edited again and the page saved
+- **THEN** the file has Jupyter's new cell and the edit
+
 ### Requirement: A changed notebook is written as Jupyter writes it
 A notebook that is written SHALL be valid version 4 JSON in Jupyter's own style: one-space indentation, each cell's source as a list of lines, non-ASCII characters unescaped, the order of keys as read, and a final newline. A notebook last written by Jupyter and then edited in one cell SHALL therefore differ from its previous text only in that cell and `metadata.motabhai`.
 

@@ -69,7 +69,7 @@ A stream output (stdout or stderr) SHALL be rendered as preformatted text, with 
 - **THEN** the page contains that text escaped and no script element from it
 
 ### Requirement: Rich outputs publish their best safe form
-For a `display_data` or `execute_result` output, the first available of these SHALL be published and the rest ignored: `text/html`, `image/svg+xml`, `image/png`, `image/jpeg`, `text/markdown`, `text/plain`. An output with none of them SHALL publish nothing. Interactive outputs therefore fall back to whichever static form the notebook stored.
+For a `display_data` or `execute_result` output, the first available of these SHALL be published and the rest ignored: `text/html`, `image/png`, `image/jpeg`, `image/svg+xml`, `text/markdown`, `text/plain`. A plot stored both as an image and as SVG therefore publishes the image. An output with none of them SHALL publish nothing. Interactive outputs therefore fall back to whichever static form the notebook stored.
 
 #### Scenario: A table uses its HTML form
 - **GIVEN** an output with both `text/html` (a table) and `text/plain`
@@ -80,6 +80,11 @@ For a `display_data` or `execute_result` output, the first available of these SH
 - **GIVEN** an output with `application/vnd.plotly.v1+json` and `image/png`
 - **WHEN** the site is built
 - **THEN** the page shows the PNG image
+
+#### Scenario: A plot stored as both PNG and SVG publishes the PNG
+- **GIVEN** an output with `image/svg+xml`, `image/png` and `text/plain`
+- **WHEN** the site is built
+- **THEN** the page shows the PNG image and not the SVG
 
 #### Scenario: An output with only an unknown form is dropped
 - **GIVEN** an output with only `application/vnd.jupyter.widget-view+json`
@@ -103,7 +108,7 @@ PNG and JPEG outputs SHALL be written as files in the page's output directory, n
 - **THEN** the image file is gone from the output directory
 
 ### Requirement: HTML and SVG outputs are sanitised
-HTML and SVG outputs SHALL be published with scripts, event handler attributes, `javascript:` addresses, `<style>` elements, forms, frames, embeds and objects removed, keeping tables, text formatting, links, images, `class` attributes and the SVG drawing elements. Sanitising SHALL apply to outputs only, never to Markdown cells, which are the author's own writing.
+HTML and SVG outputs SHALL be published with scripts, event handler attributes, `javascript:` addresses, `<style>` elements, `style` attributes of HTML elements, forms, frames, embeds and objects removed, keeping tables, text formatting, links, images, `class` attributes and the SVG drawing elements, whose `style` keeps only fill, stroke, opacity and font properties with plain values. Sanitising SHALL apply to outputs only, never to Markdown cells, which are the author's own writing.
 
 #### Scenario: A script in an output is removed
 - **GIVEN** an HTML output `<table><tr><td>1</td></tr></table><script>alert(1)</script>`
@@ -116,6 +121,11 @@ HTML and SVG outputs SHALL be published with scripts, event handler attributes, 
 - **THEN** the page does not contain "<gone>"
 
 Examples: `<img src=x onerror=alert(1)>` loses "onerror"; `<a href="javascript:alert(1)">x</a>` loses "javascript:"; `<iframe src="https://example.com">` loses "iframe"; an SVG with `<script>` loses "script".
+
+#### Scenario: An SVG keeps its fills given by style
+- **GIVEN** an SVG output whose shapes are coloured by `style="fill: #ffffff"` and `style="stroke: #1f77b4"`
+- **WHEN** the site is built
+- **THEN** the page's SVG keeps those fills and strokes
 
 #### Scenario: A DataFrame keeps its classes
 - **GIVEN** an HTML output `<table class="dataframe">`

@@ -1,0 +1,11 @@
+# Allows both formats; the post in this fixture is a notebook.
+[model]
+formats = ["markdown", "notebook"]
+
+[fields.title]
+type = "string"
+required = true
+
+[fields.body]
+type = "markdown"
+body = true

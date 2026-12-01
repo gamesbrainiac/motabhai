@@ -40,6 +40,27 @@ pub struct Config {
     pub deploy: Vec<DeployTarget>,
     /// The `[hooks]` table.
     pub hooks: Hooks,
+    /// The `[notebook]` table: defaults for new notebook posts.
+    pub notebook: NotebookConfig,
+}
+
+/// The `[notebook]` table of `motabhai.toml`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct NotebookConfig {
+    /// The kernelspec name of a new notebook, such as `python3`.
+    pub kernel: String,
+    /// The language of a new notebook's code cells, such as `python`.
+    pub language: String,
+}
+
+impl Default for NotebookConfig {
+    fn default() -> Self {
+        Self {
+            kernel: "python3".to_owned(),
+            language: "python".to_owned(),
+        }
+    }
 }
 
 impl Config {
@@ -325,6 +346,14 @@ struct RawConfig {
     #[serde(default)]
     deploy: crate::de::Entries<RawDeploy>,
     hooks: Option<RawHooks>,
+    notebook: Option<RawNotebook>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawNotebook {
+    kernel: Option<Spanned<String>>,
+    language: Option<Spanned<String>>,
 }
 
 /// Every key any type of deploy target takes; `validate_deploy` checks that
@@ -482,6 +511,10 @@ fn validate(file: &SourceFile, raw: RawConfig) -> Result<Config> {
         after_build: h.after_build,
     });
 
+    let notebook = raw.notebook.map_or_else(NotebookConfig::default, |n| {
+        validate_notebook(file, n, &mut errors)
+    });
+
     Error::from_many(errors)?;
     Ok(Config {
         project: ProjectConfig {
@@ -496,7 +529,36 @@ fn validate(file: &SourceFile, raw: RawConfig) -> Result<Config> {
         sitemap: raw.sitemap.and_then(|s| s.enabled).unwrap_or(true),
         deploy,
         hooks,
+        notebook,
     })
+}
+
+fn validate_notebook(
+    file: &SourceFile,
+    raw: RawNotebook,
+    errors: &mut Vec<Error>,
+) -> NotebookConfig {
+    let defaults = NotebookConfig::default();
+    let mut check = |value: Option<Spanned<String>>, default: String, key: &str| match value {
+        None => default,
+        Some(v) if v.get_ref().trim().is_empty() => {
+            errors.push(
+                file.error(
+                    "motabhai::config::invalid_notebook",
+                    Some(v.span()),
+                    format!("`notebook.{key}` must not be empty"),
+                )
+                .with_label("empty value")
+                .into(),
+            );
+            default
+        }
+        Some(v) => v.into_inner(),
+    };
+    NotebookConfig {
+        kernel: check(raw.kernel, defaults.kernel, "kernel"),
+        language: check(raw.language, defaults.language, "language"),
+    }
 }
 
 /// Checks that `project.theme` names a theme installed beside the config.

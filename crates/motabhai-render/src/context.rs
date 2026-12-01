@@ -1,6 +1,6 @@
 //! State shared by every render, and the state of one render.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
@@ -61,6 +61,9 @@ impl Shared {
 pub(crate) struct Ctx {
     pub shared: Arc<Shared>,
     pub deps: Recorder,
+    /// The files the render made, by output path (see
+    /// [`Rendered::files`](crate::Rendered::files)).
+    pub files: Files,
     /// The URL path of the page being rendered, which relative links in
     /// templates resolve against.
     pub page_url: String,
@@ -81,6 +84,7 @@ impl Ctx {
         Self {
             shared,
             deps: Recorder::default(),
+            files: Files::default(),
             page_url,
             alt,
             depth: std::sync::atomic::AtomicUsize::new(0),
@@ -120,5 +124,24 @@ impl Ctx {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .take()
+    }
+}
+
+/// The files one render made, shared by every object it hands out.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Files(Arc<Mutex<BTreeMap<String, Vec<u8>>>>);
+
+impl Files {
+    /// Adds the file at `path` in the output directory, unless it is known.
+    pub fn add(&self, path: String, bytes: Vec<u8>) {
+        self.lock().entry(path).or_insert(bytes);
+    }
+
+    pub fn take(&self) -> BTreeMap<String, Vec<u8>> {
+        std::mem::take(&mut *self.lock())
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Vec<u8>>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

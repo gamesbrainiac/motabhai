@@ -110,6 +110,61 @@ pub const RESERVED_FIELDS: [&str; 9] = [
     "tag_pages",
 ];
 
+/// A file format a record's content can be written in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    /// `index.md`: Markdown with front matter.
+    Markdown,
+    /// `index.ipynb`: a Jupyter notebook.
+    Notebook,
+}
+
+impl Format {
+    /// The name used in `formats` of a model file.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Markdown => "markdown",
+            Self::Notebook => "notebook",
+        }
+    }
+
+    /// The extension of a content file in this format: `md` or `ipynb`.
+    #[must_use]
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::Markdown => "md",
+            Self::Notebook => "ipynb",
+        }
+    }
+
+    /// The format whose content files have the extension `extension`.
+    #[must_use]
+    pub fn from_extension(extension: &str) -> Option<Self> {
+        [Self::Markdown, Self::Notebook]
+            .into_iter()
+            .find(|f| f.extension() == extension)
+    }
+
+    /// The file holding a record's content in this format: `index.md` or
+    /// `index.ipynb`.
+    #[must_use]
+    pub fn index_file(self) -> &'static str {
+        match self {
+            Self::Markdown => "index.md",
+            Self::Notebook => "index.ipynb",
+        }
+    }
+
+    fn parse(name: &str) -> Option<Self> {
+        match name {
+            "markdown" => Some(Self::Markdown),
+            "notebook" => Some(Self::Notebook),
+            _ => None,
+        }
+    }
+}
+
 /// A validated model.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -123,6 +178,9 @@ pub struct Model {
     pub template: String,
     /// The declared fields, in file order.
     pub fields: Vec<Field>,
+    /// The formats records of this model may be written in; `[Markdown]`
+    /// unless the model lists others.
+    pub formats: Vec<Format>,
     /// How children of records with this model behave.
     pub children: ChildConfig,
     /// Whether records with this model may have attachments.
@@ -548,9 +606,16 @@ struct RawFeed {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawBlockFile {
-    block: Option<RawModelTable>,
+    block: Option<RawBlockTable>,
     #[serde(default)]
     fields: Entries<RawField>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawBlockTable {
+    label: Option<String>,
+    template: Option<Spanned<String>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -558,6 +623,7 @@ struct RawBlockFile {
 struct RawModelTable {
     label: Option<String>,
     template: Option<Spanned<String>>,
+    formats: Option<Spanned<toml::Value>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -621,6 +687,7 @@ pub(crate) fn parse(
     let table = raw.model.unwrap_or(RawModelTable {
         label: None,
         template: None,
+        formats: None,
     });
     let template = match table.template {
         Some(t) if t.get_ref().trim().is_empty() => {
@@ -638,7 +705,43 @@ pub(crate) fn parse(
         None => format!("{id}.html"),
     };
 
+    let formats_span = table.formats.as_ref().map(Spanned::span);
+    let formats = table.formats.map_or_else(
+        || vec![Format::Markdown],
+        |f| validate_formats(file, &f, &mut errors),
+    );
+    let flow_types: Vec<_> = raw
+        .fields
+        .0
+        .iter()
+        .filter(|(_, f)| f.get_ref().ty.get_ref() == "flow")
+        .map(|(_, f)| f.get_ref().ty.span())
+        .collect();
     let fields = validate_fields(file, raw.fields, Owner::Model(block_ids), &mut errors);
+    if formats.contains(&Format::Notebook) {
+        for span in flow_types {
+            errors.push(
+                file.error(
+                    "motabhai::model::notebook_with_flow",
+                    Some(span),
+                    "a model that allows notebooks cannot have a flow field",
+                )
+                .with_help("notebooks have no flow; remove the field or drop \"notebook\" from `model.formats`")
+                .into(),
+            );
+        }
+        if !fields.iter().any(|f| f.body && f.ty == FieldType::Markdown) {
+            errors.push(
+                file.error(
+                    "motabhai::model::notebook_needs_body",
+                    formats_span,
+                    "a model that allows notebooks needs a `markdown` field with `body = true`",
+                )
+                .with_help("a notebook's cells are stored in the body field")
+                .into(),
+            );
+        }
+    }
     let children = raw
         .children
         .map_or_default(|c| validate_children(file, c, ids, &mut errors));
@@ -654,6 +757,7 @@ pub(crate) fn parse(
         label: table.label.unwrap_or_else(|| humanize(id)),
         template,
         fields,
+        formats,
         children,
         attachments: AttachmentConfig {
             enabled: raw.attachments.and_then(|a| a.enabled).unwrap_or(true),
@@ -663,6 +767,45 @@ pub(crate) fn parse(
         feed,
         source: file.path().to_path_buf(),
     })
+}
+
+fn validate_formats(
+    file: &SourceFile,
+    raw: &Spanned<toml::Value>,
+    errors: &mut Vec<Error>,
+) -> Vec<Format> {
+    let span = raw.span();
+    let mut bad = |message: String| {
+        errors.push(
+            file.error(
+                "motabhai::model::invalid_formats",
+                Some(span.clone()),
+                message,
+            )
+            .with_help("use a non-empty list such as `[\"markdown\", \"notebook\"]`")
+            .into(),
+        );
+        vec![Format::Markdown]
+    };
+    let toml::Value::Array(items) = raw.get_ref() else {
+        return bad("`model.formats` must be a list".to_owned());
+    };
+    if items.is_empty() {
+        return bad("`model.formats` must name at least one format".to_owned());
+    }
+    let mut formats = Vec::new();
+    for item in items {
+        let Some(format) = item.as_str().and_then(Format::parse) else {
+            return bad(format!(
+                "`model.formats` has {item}, which is not \"markdown\" or \"notebook\""
+            ));
+        };
+        if formats.contains(&format) {
+            return bad(format!("`model.formats` lists \"{}\" twice", format.name()));
+        }
+        formats.push(format);
+    }
+    formats
 }
 
 /// Parses one flow block model file.
@@ -684,7 +827,7 @@ fn parse_block(file: &SourceFile, id: &str) -> Result<BlockModel, Error> {
     }
     let raw: RawBlockFile =
         toml::from_str(file.text()).map_err(|e| Error::from(file.toml_error(&e, 0)))?;
-    let table = raw.block.unwrap_or(RawModelTable {
+    let table = raw.block.unwrap_or(RawBlockTable {
         label: None,
         template: None,
     });

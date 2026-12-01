@@ -23,6 +23,7 @@
   --danger: #b42318;
   --danger-text: #ffffff;
   --success: #1d7037;
+  --warning: #7a4b00;
 
   /* Code editor syntax */
   --syn-heading: #1a1a18;
@@ -93,6 +94,7 @@
     --danger: #f3908b;
     --danger-text: #1f0d0c;
     --success: #7bcf95;
+    --warning: #e6c068;
     --syn-heading: #ecebe6;
     --syn-link: #8fa9f7;
     --syn-code: #f0a37a;
@@ -128,6 +130,7 @@
   --danger: #f3908b;
   --danger-text: #1f0d0c;
   --success: #7bcf95;
+  --warning: #e6c068;
   --syn-heading: #ecebe6;
   --syn-link: #8fa9f7;
   --syn-code: #f0a37a;

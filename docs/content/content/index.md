@@ -58,6 +58,48 @@ brackets. See [Models and field types](/models) for what each type takes.
 Every file is checked, and all problems across the site are reported
 together.
 
+## Notebooks
+
+A page can be a Jupyter notebook instead: an `index.ipynb` (nbformat 4)
+where `index.md` would be, for a model whose `formats` include
+`"notebook"` (see [Models and field types](/models)). A page in a format
+its model does not allow is `motabhai::content::format_not_allowed`, and a
+directory holding both `index.md` and `index.ipynb` is
+`motabhai::content::two_content_files`. Any other `.ipynb` file in a page's
+directory is an attachment.
+
+The notebook's fields and system fields are the keys of the object at
+`metadata.motabhai`, with the names, defaults, required rules and checks of
+front matter. Values are JSON: `strings` and `checkboxes` are arrays of
+strings, and dates and datetimes are strings such as `"2026-11-30"`. A
+notebook without `metadata.motabhai` sets no fields. The notebook's cells
+are the body, so `metadata.motabhai` cannot set the body field
+(`motabhai::content::notebook_body_in_metadata`).
+
+```json
+{
+  "metadata": {
+    "motabhai": {
+      "title": "Analysis",
+      "pub_date": "2026-11-30",
+      "tags": ["data", "python"],
+      "_hidden": false
+    }
+  }
+}
+```
+
+In JupyterLab, open the property inspector (the gear icon in the right
+sidebar) and edit the notebook's metadata there, or use Edit, then
+Notebook Metadata, and add a `motabhai` object. Classic Jupyter has Edit,
+then Edit Notebook Metadata.
+
+A file that is not valid JSON, or whose cells are malformed, is
+`motabhai::content::invalid_notebook`, with the line and column of a syntax
+error. Another `nbformat` than 4 is
+`motabhai::content::unsupported_notebook_version`. Templates read the
+page's format as `this.format`; see [Templates](/templates).
+
 ## System fields
 
 Keys starting with `_` control how the page is treated. Templates read them

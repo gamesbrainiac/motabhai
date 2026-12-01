@@ -1,6 +1,6 @@
-// The editor's core: a CodeMirror 6 view in place of a Markdown, HTML or
-// TOML textarea (data-editor="markdown", "html" or "toml"), and the
-// growing of text and strings textareas (data-autogrow).
+// The editor's core: a CodeMirror 6 view in place of a Markdown, HTML,
+// TOML or code textarea (data-editor="markdown", "html", "toml" or
+// "code"), and the growing of text and strings textareas (data-autogrow).
 //
 // The textarea stays in the form and stays the value: it is only hidden,
 // every change is copied into it and announced with an `input` event, so
@@ -14,12 +14,17 @@
 // compartment (mode.js), the slash menu (slash.js) and the typing
 // shortcuts (input.js). Those modules each export a function returning
 // CodeMirror extensions, so work on one of them never touches this file.
+//
+// A code editor (a notebook's code cell, design D7) is plain source: the
+// language named by data-language, through the same table as fenced code
+// blocks (none for a language it does not know), and no toolbar, live
+// mode, slash menu or empty-editor hint.
 
 import {
   EditorState, EditorView, keymap, placeholder, history, historyKeymap,
   defaultKeymap, indentWithTab, markdown, markdownLanguage, html, search, searchKeymap, openSearchPanel,
   syntaxHighlighting, HighlightStyle, tags, indentOnInput, Prec,
-  StreamLanguage, toml, highlightActiveLine,
+  StreamLanguage, toml, highlightActiveLine, bracketMatching,
   LanguageDescription, LanguageSupport, javascript, json, css, python, rust, sql, yaml, shell,
 } from "../../vendor/codemirror.js";
 import { tools, toolbar, forgetToggles } from "./toolbar.js";
@@ -91,6 +96,10 @@ function counts(text) {
  *  shortcuts. */
 function language(kind, textarea) {
   if (kind === "html") return html();
+  if (kind === "code") {
+    const description = codeLanguages(textarea.dataset.language);
+    return [description?.support || [], bracketMatching()];
+  }
   if (kind === "toml") return [StreamLanguage.define(toml), highlightActiveLine()];
   return [
     markdown({ base: markdownLanguage, codeLanguages }),
@@ -125,7 +134,7 @@ document.addEventListener("htmx:afterSwap", sweep);
 
 /**
  * Puts a CodeMirror view in place of `textarea` (data-editor="markdown",
- * "html" or "toml"), with a toolbar for Markdown and a line and word count
+ * "html", "toml" or "code"), with a toolbar for Markdown and a line and word count
  * below, keeping the textarea as the form's value.
  * @param {HTMLTextAreaElement} textarea
  */
@@ -135,6 +144,7 @@ export function attachEditor(textarea) {
   wrap.className = "code-editor";
   // A Markdown editor's mode is kept by mode.js; the others are source only.
   if (kind !== "markdown") wrap.dataset.mode = "source";
+  if (kind === "code") wrap.classList.add("is-code");
   const count = document.createElement("div");
   count.className = "editor-count";
   count.setAttribute("aria-live", "off");
@@ -192,12 +202,13 @@ export function attachEditor(textarea) {
         keymap.of([...searchKeymap, ...historyKeymap, ...defaultKeymap]),
         language(kind, textarea),
         syntaxHighlighting(highlight),
-        EditorView.lineWrapping,
+        kind === "code" ? [] : EditorView.lineWrapping,
         EditorView.contentAttributes.of({
           "aria-label": textarea.labels?.[0]?.textContent.replace(/\s*\*\s*$/, "").trim() || "",
           "aria-multiline": "true",
         }),
-        placeholder(kind === "markdown" ? hint(textarea) : textarea.placeholder || ""),
+        kind === "code" && !textarea.placeholder ? []
+          : placeholder(kind === "markdown" ? hint(textarea) : textarea.placeholder || ""),
         EditorView.updateListener.of((update) => {
           if (!update.docChanged) return;
           const text = update.state.doc.toString();

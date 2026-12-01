@@ -4,11 +4,15 @@
 
 See `proposal.md` for the motivation. What shapes the approach:
 
-- After `notebook-posts`, a cell's outputs are data on the cell in `motabhai-core`'s `Notebook`, rendered by `motabhai_render::notebook`, shown read-only under the cell on the edit page, and never part of the edit form. Cells are form inputs (`_cells.<n>.*`) and cell actions re-render `#fields` through htmx.
+- After `notebook-posts`, a cell's outputs are data on the cell in `motabhai-core`'s `Notebook`, rendered by `motabhai_render::notebook` (`render`, `render_outputs(cell, ctx)`, `render_outputs_json(list, ctx)` and `render_output(json, ctx)` for one raw nbformat output, all through the same sanitiser; `Context::with_images` chooses image addresses), shown read-only under the cell on the edit page (`view/cells.rs`, `templates/cells.html`, `.cell-output`), and never part of the edit form. Cells are form inputs (`_cells`, `_cells.rev`, `_cells.<n>.kind|source|_source`, decoded in `form.rs` into `Changes.cells: Vec<CellInput { kind, source, from }>`) and cell actions re-render `#fields` through htmx. `static/js/cells.js` owns cell behaviour in the page; `.cell-output` is contained by CSS so output markup cannot overlay the admin.
+- A save is refused when `_cells.rev` is not the revision of the file (`motabhai::admin::notebook_changed`), so results can only be saved onto the notebook they were run against.
+- A cell is out of date when its `metadata.motabhai.stale_at` equals its execution count and `stale_outputs` matches a fingerprint of its outputs; `Notebook::clear_leftover_stale` removes both keys.
+- The build collects `Build::unfinished` (one entry per notebook file with stale or never-run cells) and the CLI prints the warnings.
+- `GET /admin/notebook/output` serves the image files of the notebook on disk, from a small cache in `Site`.
 - The admin already streams from server to browser with server-sent events (the build status and the deploy output, `deploy.rs` running child processes and `tokio-stream`), and its scripts already consume them (`js/deploy.js`).
 - The admin is served only on loopback, and `admin/guard.rs` refuses foreign `Host`s and cross-site writes.
 - `motabhai-server` runs on tokio with axum; the workspace has no WebSocket client. The build crate is synchronous (rayon) and has `ureq`.
-- The BDD suite skips `@browser` scenarios without Chromium unless `MOTABHAI_REQUIRE_BROWSER=1`; CI and the container set it. `features/cli/deploy.feature` uses a stand-in server for S3.
+- The BDD suite skips `@browser` scenarios without Chromium unless `MOTABHAI_REQUIRE_BROWSER=1`; CI and the container set it. CircleCI runs the non-browser scenarios in the `check` job and the browser ones in a `browser` job of four shards (`MOTABHAI_BROWSER_SHARD=i/n`), so `@browser @jupyter` scenarios need Jupyter in both jobs. `features/cli/deploy.feature` uses a stand-in server for S3.
 - The checks also compile and lint for Windows without running.
 
 ## Goals / Non-Goals
@@ -52,7 +56,7 @@ All under the guard, POST only, each taking `key` (and `lang`):
 
 `run` checks, in order: admin on loopback, `execute = true`, the record exists and is a notebook, Jupyter found, kernel installed; each failure is a JSON problem with a `reason` code the page turns into the spec's messages. It then takes the notebook's run lock (so cells run one at a time per kernel), sends an `execute_request`, and relays the kernel's `iopub` messages for that request as events:
 
-- `output`: `{ html, raw }`, where `raw` is the nbformat output object and `html` is `motabhai_render::notebook::render_output(raw)`, the same sanitised rendering as stored outputs, with images as the admin output URLs;
+- `output`: `{ html, raw }`, where `raw` is the nbformat output object and `html` is `motabhai_render::notebook::render_output(raw, ctx)`, the same sanitised rendering as stored outputs (the function exists since `notebook-posts`);
 - `clear` (for `clear_output`), `status` (`running`, then `ok`, `error` or `interrupted` with the execution count), `problem` (kernel died, Jupyter exited).
 
 Stream chunks are merged into the previous stream output of the same name, as nbformat stores them. `stdin` requests are answered with an empty reply and a `problem` event saying input prompts are not supported.
@@ -61,7 +65,7 @@ Run all is the page calling `run` per cell in order and stopping on `error`; the
 
 ### D3. Results live in the form until Save
 
-The page keeps each run's `raw` outputs and execution count and writes them, as JSON, into two hidden inputs the cell template already carries empty: `_cells.<n>.outputs` and `_cells.<n>.execution_count`. `form::decode` puts them on `CellInput { outputs: Option<Vec<Json>>, execution_count }`; `edit::save` replaces the cell's outputs when present, validates their shape (the four nbformat output types, bounded total size of 20 MB per notebook), and removes `stale_at`. Cell actions and the preview carry the inputs along like any other, so a moved cell keeps its fresh outputs and the preview shows them.
+The page keeps each run's `raw` outputs and execution count and writes them, as JSON, into two hidden inputs the cell template already carries empty: `_cells.<n>.outputs` and `_cells.<n>.execution_count`. `form::decode` puts them on `CellInput { outputs: Option<Vec<Json>>, execution_count }`; `edit::save` replaces the cell's outputs when present, validates their shape (the four nbformat output types, bounded total size of 20 MB per notebook), and removes `stale_at` and `stale_outputs`. `view/cells.rs` shows a cell's posted outputs when the form carries them, in place of the file's, and then neither "Out of date" nor "Not run"; the mark `cells.js` adds while the source differs from `data-original` is cleared by a run and returns when the source is edited after it. Cell actions and the preview carry the inputs along like any other, so a moved cell keeps its fresh outputs and the preview shows them.
 
 Because run-time images are not in the file yet, the admin serves them from the form's own data: `html` references `blob:` URLs the page makes from `raw` for PNG and JPEG, so nothing new is stored on the server between run and save.
 
@@ -91,14 +95,15 @@ Executed notebooks are not cached between builds: `--execute` means "run them", 
 
 ### D7. Testing with and without Jupyter
 
-- **Real Jupyter** for behaviour that is about running: scenarios tagged `@jupyter`, which need `jupyter server`, `nbconvert` and `ipykernel`. Like `@browser`: skipped with one printed line when Jupyter is not found, failing instead when `MOTABHAI_REQUIRE_JUPYTER=1`, which the container and CircleCI set after installing Debian's `python3-ipykernel`, `python3-jupyter-server` and `jupyter-nbconvert` (or `pip` in a virtual environment if a package is missing in trixie; the task verifies).
+- **Real Jupyter** for behaviour that is about running: scenarios tagged `@jupyter`, which need `jupyter server`, `nbconvert` and `ipykernel`. Like `@browser`: skipped with one printed line when Jupyter is not found, failing instead when `MOTABHAI_REQUIRE_JUPYTER=1`, which the container and CircleCI (the `check` and `browser` jobs) set after installing Debian's `python3-ipykernel`, `python3-jupyter-server` and `jupyter-nbconvert` (or `pip` in a virtual environment if a package is missing in trixie; the task verifies).
+- **On the maintainer's Mac** Jupyter is not installed system-wide: the scenarios find it through `MOTABHAI_JUPYTER`, pointing at a virtual environment made with `uv` under `target/` (task 1.1 records the command in `features/README.md`).
 - **A stand-in `jupyter`** for behaviour that is about Jupyter going wrong (`tests/fixtures/fake-jupyter/`: a POSIX shell script selected by `[notebook] jupyter`, which can exit with a message, never answer, or report no kernels), so those scenarios need no Python. Not run on Windows, like the rest of the suite.
 - **No Jupyter at all** for the refusals: not enabled, not loopback, foreign origin, wrong method, Markdown record. These assert that no process was started by pointing `jupyter` at a stand-in that writes a marker file when invoked.
 - Timing-sensitive scenarios (streaming order, interrupt, idle reaping) use cells that wait on a file the scenario creates rather than on sleeps, where the kernel language allows.
 
 ### D8. BDD and guardrails
 
-As the earlier changes: scenarios first with `# spec:` comments, `.coverage-pending`, `scripts/check-specs`. Added here: a dedicated security review task over D1 to D3 before merge, and a scenario group that is the security requirements verbatim (the refusals of D7), which must stay green on every later change.
+As the earlier changes: scenarios first with `# spec:` comments, `.coverage-pending`, `scripts/check-specs`; steps in a new file per area; every task's scenarios run by the coordinator before it is ticked; an independent report-only review before the final gate (the review of `notebook-posts` found two high-severity defects every per-task check had missed). Added here: a dedicated security review task over D1 to D3 before merge, and a scenario group that is the security requirements verbatim (the refusals of D7), which must stay green on every later change.
 
 ## Risks / Trade-offs
 

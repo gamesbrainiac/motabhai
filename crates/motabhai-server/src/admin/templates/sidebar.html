@@ -14,6 +14,7 @@
     <span class="twist" aria-hidden="true"></span>
     {%- endif %}
     <a href="{{ n.url }}" class="label"{% if n.current %} aria-current="page"{% endif %}>{{ n.label }}</a>
+    {%- if n.notebook %} <span class="tag notebook">Notebook</span>{% endif %}
     {%- if n.hidden %} <span class="tag">hidden</span>{% endif %}
     {%- if n.languages %}
     <span class="langs-mini">

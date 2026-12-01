@@ -63,6 +63,20 @@ body = true
 |---|---|---|
 | `label` | the humanised ID (`blog-post` becomes "Blog post") | The name the admin UI shows. |
 | `template` | `<id>.html` | The template pages of this model render with, unless they set `_template`. It must not be empty (`motabhai::model::empty_template`). |
+| `formats` | `["markdown"]` | The content file formats pages of this model may use: `"markdown"` for `index.md`, `"notebook"` for a Jupyter notebook, `index.ipynb`. A non-empty list of those two, without repeats (`motabhai::model::invalid_formats`). A page in a format the model does not list is `motabhai::content::format_not_allowed`. |
+
+A model that lists `"notebook"` needs a `markdown` field with `body = true`,
+which receives the notebook's cells (`motabhai::model::notebook_needs_body`),
+and cannot have `flow` fields (`motabhai::model::notebook_with_flow`).
+
+```toml
+[model]
+formats = ["markdown", "notebook"]
+
+[fields.body]
+type = "markdown"
+body = true
+```
 
 ## Fields
 

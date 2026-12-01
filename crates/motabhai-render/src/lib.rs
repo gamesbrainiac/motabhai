@@ -56,10 +56,12 @@ mod filters;
 pub mod images;
 mod links;
 mod markdown;
+pub mod notebook;
+mod notebook_sanitize;
 mod objects;
 mod values;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -91,6 +93,15 @@ pub struct Rendered {
     pub output: String,
     /// Everything the render read.
     pub inputs: BTreeSet<Dependency>,
+    /// The files the output refers to that the render made, by their path
+    /// in the output directory (as `/`-separated names on disk, such as
+    /// `blog/post/nb-3f2a9c1b0d4e5f67.png`): the images of every notebook
+    /// body it printed (see [`notebook`]), each in the directory of the
+    /// page of the record it belongs to. The same path always has the same
+    /// bytes, since a name is made from its content, so files several
+    /// renders made (a post and a list of posts printing its body, or a
+    /// feed) are the same file.
+    pub files: BTreeMap<String, Vec<u8>>,
 }
 
 /// Renders records with the project's templates. Cheap to share between
@@ -268,6 +279,7 @@ impl Renderer {
             Ok(output) => Ok(Rendered {
                 output,
                 inputs: ctx.deps.take(),
+                files: ctx.files.take(),
             }),
             Err(error) => Err(self.convert_error(&error, ctx.take_code(), record)),
         }

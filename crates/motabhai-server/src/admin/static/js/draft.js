@@ -9,7 +9,8 @@
 // - The form's values are its "snapshot": the pairs of `new FormData(form)`
 //   (strings only) without `_action` and the `_add.*` flow block pickers.
 //   The snapshot at attach time is the baseline. The form is dirty when its
-//   snapshot differs from the baseline, or when the page is the answer to a
+//   snapshot differs from the baseline other than in a notebook's
+//   `_cells.rev` (see `sameEdits`), or when the page is the answer to a
 //   refused save (`data-refused`). `[data-unsaved]` is unhidden on attach
 //   and stays rendered, a live region whose text changes: "Unsaved changes"
 //   while dirty, empty while clean (one appearing with its text is not
@@ -93,6 +94,20 @@ function same(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
+/** The name of a notebook form's revision input: which file its cells were
+ * read from. It is kept in drafts, so a restored draft is saved against the
+ * file it was made from (and refused if that changed), but it is not
+ * something the person typed: two snapshots that differ only in it hold the
+ * same edits. */
+const REVISION_INPUT = "_cells.rev";
+
+/** Whether two snapshots hold the same edits: equal but for the revision
+ * input. */
+function sameEdits(a, b) {
+  const edits = (pairs) => pairs.filter(([name]) => name !== REVISION_INPUT);
+  return same(edits(a), edits(b));
+}
+
 function forget(key) {
   try {
     localStorage.removeItem(key);
@@ -133,7 +148,7 @@ function attach(form) {
   const state = { form, baseline, offered: null, restoring: false, hideBanner, refresh };
 
   function dirty() {
-    return refused || !same(snapshot(form), baseline);
+    return refused || !sameEdits(snapshot(form), baseline);
   }
 
   function hideBanner() {
@@ -206,8 +221,8 @@ function attach(form) {
     if (!entry?.pending) return entry;
     const landed =
       entry.revision !== form.dataset.revision ||
-      same(entry.pairs, baseline) ||
-      (entry.saved !== undefined && same(entry.saved, baseline));
+      sameEdits(entry.pairs, baseline) ||
+      (entry.saved !== undefined && sameEdits(entry.saved, baseline));
     if (landed) {
       forget(key);
       return null;
@@ -230,7 +245,7 @@ function attach(form) {
     const entry = read(key);
     if (entry !== null && !isDraft(entry)) forget(key);
     const stored = settled(isDraft(entry) ? entry : null);
-    if (stored && same(stored.pairs, baseline)) forget(key);
+    if (stored && sameEdits(stored.pairs, baseline)) forget(key);
     else if (stored) offer(stored);
   }
 
@@ -332,10 +347,11 @@ async function restore(state, entry) {
   }
 }
 
-/** Focuses the body editor, or else the first field of the form. */
+/** Focuses the body editor (a notebook's first cell), or else the first
+ *  field of the form. */
 function focusForm(form) {
   const target =
-    form.querySelector("#fields .doc-body textarea[data-editor]") ||
+    form.querySelector("#fields .doc-body textarea[data-editor], #fields section.cell textarea") ||
     [...form.querySelectorAll("#fields input, #fields select, #fields textarea")].find(
       (el) => el.type !== "hidden" && !el.disabled && el.getClientRects().length > 0,
     );

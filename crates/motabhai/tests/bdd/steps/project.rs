@@ -84,6 +84,15 @@ fn language_is(world: &mut SiteWorld, language: String) {
     assert_eq!(config(world).language, language);
 }
 
+#[then(expr = "the notebook kernel is {string} and its language is {string}")]
+fn notebook_defaults(world: &mut SiteWorld, kernel: String, language: String) {
+    let notebook = &project(world).config().notebook;
+    assert_eq!(
+        (notebook.kernel.as_str(), notebook.language.as_str()),
+        (kernel.as_str(), language.as_str())
+    );
+}
+
 /// A `| code | name | url_prefix |` table, primary language first.
 #[then("the languages are:")]
 fn languages(world: &mut SiteWorld, step: &Step) {

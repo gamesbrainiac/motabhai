@@ -1,0 +1,6 @@
+[children]
+model = "analysis"
+
+[fields.title]
+type = "string"
+required = true

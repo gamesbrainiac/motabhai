@@ -8,6 +8,7 @@
 //! inputs of a form) and `themes`. Every page's context has the shell's
 //! under `shell`.
 
+mod cells;
 mod dashboard;
 mod databags;
 mod fields;
@@ -25,6 +26,7 @@ use motabhai_core::edit::EditProblem;
 use motabhai_core::{Database, Record, Value, record_key};
 use serde::Serialize;
 
+pub(crate) use cells::notebook_of;
 pub(crate) use dashboard::{build_status, dashboard, deploy, deploy_progress, destination};
 pub(crate) use databags::{databag_delete, databag_edit, databags};
 pub(super) use media::of_record;

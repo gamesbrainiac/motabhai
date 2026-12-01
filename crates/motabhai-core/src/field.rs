@@ -8,9 +8,12 @@
 
 use std::cmp::Ordering;
 use std::fmt;
+use std::sync::Arc;
 
 use jiff::civil;
 use jiff::tz::Offset;
+
+use crate::notebook::Notebook;
 
 /// The type of a model field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -452,6 +455,10 @@ pub enum Value {
     List(Vec<String>),
     /// A `flow` field: its blocks, in order.
     Flow(Vec<Block>),
+    /// The body of a record stored as a Jupyter notebook (`index.ipynb`):
+    /// the whole notebook, whose cells are the body. Shared, since every
+    /// language of a record without its own notebook holds the same one.
+    Notebook(Arc<Notebook>),
 }
 
 /// One block of a `flow` field.
@@ -486,6 +493,7 @@ impl Value {
             Self::Date(_) | Self::DateTime(_) => true,
             Self::List(items) => !items.is_empty(),
             Self::Flow(blocks) => !blocks.is_empty(),
+            Self::Notebook(notebook) => notebook.cell_count() > 0,
         }
     }
 

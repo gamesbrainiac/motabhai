@@ -26,7 +26,7 @@ const PATIENCE: Duration = Duration::from_secs(30);
 pub struct Server {
     child: Child,
     /// `127.0.0.1:<port>`.
-    address: String,
+    pub(super) address: String,
     stdout: Shared,
     stderr: Shared,
 }
@@ -81,7 +81,7 @@ impl Server {
     }
 }
 
-fn server(world: &SiteWorld) -> &Server {
+pub(super) fn server(world: &SiteWorld) -> &Server {
     world.server.as_ref().expect("no server was started")
 }
 
@@ -136,7 +136,7 @@ pub struct Response {
     status: u16,
     /// Header names in lower case.
     headers: Vec<(String, String)>,
-    body: String,
+    pub(super) body: String,
 }
 
 #[when(expr = "I request {string}")]
@@ -227,12 +227,12 @@ fn follow(world: &mut SiteWorld, file: String, page: String) {
     world.response = Some(get(&address, &url));
 }
 
-fn get(address: &str, path: &str) -> Response {
+pub(super) fn get(address: &str, path: &str) -> Response {
     send(address, "GET", path, &[], &[])
 }
 
 /// Sends one request. `headers` may replace `Host`.
-fn send(
+pub(super) fn send(
     address: &str,
     method: &str,
     path: &str,
@@ -273,7 +273,7 @@ fn send(
 // Forms.
 
 /// Percent-encodes a form value, as a browser does.
-fn form_encode(text: &str) -> String {
+pub(super) fn form_encode(text: &str) -> String {
     let mut out = String::new();
     for byte in text.bytes() {
         match byte {
@@ -378,7 +378,7 @@ fn upload(world: &mut SiteWorld, name: String, text: String, path: String) {
     world.response = Some(send(&address, "POST", &path, &headers, body.as_bytes()));
 }
 
-fn response(world: &SiteWorld) -> &Response {
+pub(super) fn response(world: &SiteWorld) -> &Response {
     world.response.as_ref().expect("no request was made")
 }
 

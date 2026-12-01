@@ -10,7 +10,8 @@ use crate::links;
 use crate::markdown;
 
 /// A field value as templates see it. Markdown renders to HTML (resolving
-/// links against `record`, the record it belongs to), HTML is marked safe,
+/// links against `record`, the record it belongs to), a notebook to the
+/// HTML of its cells (see [`crate::notebook`]), HTML is marked safe,
 /// dates become ISO 8601 text, and a flow field becomes its blocks.
 pub(crate) fn to_template(
     ctx: &Arc<Ctx>,
@@ -33,6 +34,9 @@ pub(crate) fn to_template(
         Value::DateTime(datetime) => TemplateValue::from(datetime.to_string()),
         Value::List(items) => TemplateValue::from(items.clone()),
         Value::Flow(_) => crate::content::FlowObject::value(ctx, record, field),
+        Value::Notebook(notebook) => {
+            TemplateValue::from_safe_string(crate::notebook::page_html(ctx, record, notebook, None))
+        }
         // `Value` is non-exhaustive; a new kind of value shows as text until
         // it gets its own conversion.
         #[allow(unreachable_patterns)]

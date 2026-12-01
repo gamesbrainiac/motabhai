@@ -58,17 +58,36 @@ pub enum Error {
         source: std::io::Error,
     },
 
-    /// A directory under `content/` has no `index.md`, so it is not a record.
-    #[error("{} has no index.md", display_path(.dir))]
+    /// A directory under `content/` has neither `index.md` nor
+    /// `index.ipynb`, so it is not a record.
+    #[error("{} has no index.md or index.ipynb", display_path(.dir))]
     #[diagnostic(
         code(motabhai::content::missing_index),
         help(
-            "every directory under `content/` is a record and needs an `index.md`, even an empty one"
+            "every directory under `content/` is a record and needs an `index.md` (even an empty one) or, for a model allowing notebooks, an `index.ipynb`"
         )
     )]
     MissingIndex {
-        /// The directory without an `index.md`.
+        /// The directory without a content file.
         dir: PathBuf,
+    },
+
+    /// A record directory holds its content, or one translation of it,
+    /// both as Markdown and as a notebook.
+    #[error("{} has both {first} and {second}", display_path(.dir))]
+    #[diagnostic(
+        code(motabhai::content::two_content_files),
+        help(
+            "a record's content is either Markdown or a notebook; remove or rename one of the files"
+        )
+    )]
+    TwoContentFiles {
+        /// The record directory.
+        dir: PathBuf,
+        /// The Markdown file's name, such as `index.md`.
+        first: String,
+        /// The notebook's name, such as `index.ipynb`.
+        second: String,
     },
 
     /// The build output directory is one that emptying would destroy
@@ -399,6 +418,16 @@ impl SourceDiagnostic {
     #[must_use]
     pub fn with_help(mut self, help: impl Into<String>) -> Self {
         self.help = Some(help.into());
+        self
+    }
+
+    /// Drops the span, for a problem in a file whose positions are not
+    /// tracked (a notebook's metadata), so it is reported against the file
+    /// as a whole. The label, which described the span, goes with it.
+    #[must_use]
+    pub(crate) fn without_span(mut self) -> Self {
+        self.span = None;
+        self.label = None;
         self
     }
 

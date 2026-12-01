@@ -110,6 +110,10 @@ name = "English"
 name = "Deutsch"
 url_prefix = "/de/"
 
+[notebook]
+kernel = "python3"
+language = "python"
+
 [sitemap]
 enabled = true
 
@@ -175,6 +179,18 @@ See [Translations](/translations).
 
 The primary language is `project.language`. It may have a table too, to
 give it a name or move it under a prefix.
+
+### `[notebook]`
+
+What a new notebook post starts with when the admin creates a blank one.
+See [Content files](/content) for notebook pages.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `kernel` | string | `"python3"` | The kernelspec name written into a new notebook. |
+| `language` | string | `"python"` | The language of the new notebook's code cells. |
+
+An empty value is `motabhai::config::invalid_notebook`.
 
 ### `[sitemap]`
 

@@ -222,6 +222,7 @@ impl Reported {
                 let code = miette::Diagnostic::code(&e).map_or_default(|c| c.to_string());
                 let location = match &e {
                     Error::MissingIndex { dir }
+                    | Error::TwoContentFiles { dir, .. }
                     | Error::NoConfig { dir }
                     | Error::NotEmpty { dir }
                     | Error::UnsafeOutput { dir, .. } => {

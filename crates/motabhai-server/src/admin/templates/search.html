@@ -11,6 +11,7 @@
     <a class="result-link" data-result href="{{ i.url }}">
     {%- endif %}
       <span class="result-title">{{ i.title }}</span>
+      {%- if i.notebook %} <span class="tag notebook">Notebook</span>{% endif %}
       {%- if i.hidden %} <span class="tag">hidden</span>{% endif %}
       {%- if i.language %} <span class="tag">{{ i.language }}</span>{% endif %}
       {%- if i.path or i.meta %} <span class="result-meta">{% if i.path %}<code>{{ i.path }}</code>{% endif %}{% if i.path and i.meta %} · {% endif %}{{ i.meta }}</span>{% endif %}

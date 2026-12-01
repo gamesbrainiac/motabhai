@@ -102,6 +102,7 @@ pub(crate) fn render(ctx: &Arc<Ctx>, record: &Record) -> Result<Rendered, Templa
     Ok(Rendered {
         output: xml,
         inputs: ctx.deps.take(),
+        files: ctx.files.take(),
     })
 }
 
@@ -130,6 +131,12 @@ fn write_entry(
         Some(Value::Markdown(source)) => Some(markdown::to_html(source, &|target| {
             absolute(&links::resolve(ctx, target, entry.url_path()))
         })),
+        Some(Value::Notebook(notebook)) => Some(crate::notebook::page_html(
+            ctx,
+            entry,
+            notebook,
+            Some(absolute),
+        )),
         Some(Value::Html(html)) => Some(html.clone()),
         Some(Value::String(text)) => Some(escape(text)),
         _ => None,

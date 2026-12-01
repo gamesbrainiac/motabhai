@@ -1,0 +1,7 @@
+# A site with one notebook post, for the snapshot of what the build publishes
+# for a notebook (see tests/fixtures/README.md).
+
+[project]
+name = "Notebook Fixture"
+url = "https://example.org/"
+language = "en"

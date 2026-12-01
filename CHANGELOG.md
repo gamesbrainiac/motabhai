@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+- A blog post can be a Jupyter notebook, in the new
+  [Notebook posts](docs/content/notebook-posts/index.md) guide. A model
+  that sets `formats = ["markdown", "notebook"]` under `[model]` accepts
+  `index.ipynb` in place of `index.md`; the notebook's cells are the body
+  and its fields live under `metadata.motabhai`. The build publishes
+  Markdown cells as Markdown, code cells as highlighted code, and the
+  outputs the notebook stores: text, tracebacks, images written as files
+  beside the page, and HTML and SVG after sanitising. Cell tags
+  (`hide-cell`, `hide-input`, `hide-output`) leave parts out. Builds never
+  run code, and warn about cells whose outputs are out of date or were
+  never made. Templates get `this.format`.
+- The admin edits notebook posts as a document of cells: Markdown cells in
+  the live-preview editor, code cells in a code editor, stored outputs
+  shown read-only under their cell. Cells can be added, moved, deleted and
+  switched between Markdown and code; editing code marks its output "Out of
+  date" until the cell is run again in Jupyter. Saving keeps outputs, ids
+  and everything motabhai does not know, writes the file the way Jupyter
+  does, and refuses to overwrite a notebook that changed on disk since the
+  page was opened. The New page form offers the format and can start a
+  post from an uploaded `.ipynb`. A `[notebook]` table in `motabhai.toml`
+  sets the kernel and language of new notebooks.
+- The first build after upgrading rebuilds everything once (the build
+  state's format changed).
+
 ## 0.1.1 (2026-12-01)
 
 - The admin's edit page works like a document editor, in the

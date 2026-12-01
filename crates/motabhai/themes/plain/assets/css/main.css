@@ -68,3 +68,62 @@ pre {
   justify-content: space-between;
   margin-top: 3rem;
 }
+
+/* Notebook posts: a cell is a block, a code cell is its input then its
+   outputs, and an output has a rule down its left edge. */
+
+.nb-cell {
+  margin: 1.25rem 0;
+}
+
+.nb-input pre {
+  margin: 0;
+}
+
+.nb-output {
+  padding-left: 0.75rem;
+  margin: 0.5rem 0 0;
+  overflow-x: auto;
+  border-left: 3px solid var(--muted);
+}
+
+.nb-output pre {
+  padding: 0;
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.nb-stderr {
+  background: rgb(200 120 0 / 12%);
+}
+
+.nb-error {
+  background: rgb(210 40 40 / 12%);
+  border-left-color: #d1242f;
+}
+
+.nb-output img,
+.nb-output svg {
+  max-width: 100%;
+  height: auto;
+}
+
+table.dataframe {
+  font-size: 0.875rem;
+  border-collapse: collapse;
+}
+
+table.dataframe th,
+table.dataframe td {
+  padding: 0.25rem 0.6rem;
+  text-align: right;
+  border-bottom: 1px solid var(--muted);
+}
+
+table.dataframe th {
+  font-weight: 600;
+}
+
+table.dataframe tbody tr:nth-child(even) {
+  background: rgb(128 128 128 / 10%);
+}

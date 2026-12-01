@@ -384,6 +384,69 @@ pre code {
   background: none;
 }
 
+/* Notebook posts: a cell is a block, a code cell is its input then its
+   outputs, and an output has a rule down its left edge. */
+
+.nb-cell {
+  margin: 1.5rem 0;
+}
+
+.nb-input pre {
+  margin: 0;
+}
+
+.nb-output {
+  padding: 0.5rem 1rem;
+  margin: 0.5rem 0 0;
+  overflow-x: auto;
+  background: var(--surface);
+  border-left: 4px solid var(--link-hover);
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+
+.nb-output pre {
+  padding: 0;
+  margin: 0;
+  font-size: 0.875rem;
+  background: none;
+}
+
+.nb-stderr {
+  border-left-color: var(--navy);
+}
+
+.nb-error {
+  background: color-mix(in srgb, var(--coral) 18%, var(--surface));
+  border-left-color: var(--coral);
+}
+
+.nb-output img,
+.nb-output svg {
+  max-width: 100%;
+  height: auto;
+}
+
+table.dataframe {
+  font-size: 0.875rem;
+  border-collapse: collapse;
+}
+
+table.dataframe th,
+table.dataframe td {
+  padding: 0.3rem 0.7rem;
+  text-align: right;
+  border-bottom: 1px solid var(--border);
+}
+
+table.dataframe th {
+  font-weight: 600;
+  color: var(--heading);
+}
+
+table.dataframe tbody tr:nth-child(even) {
+  background: var(--code);
+}
+
 /* Line numbers, added to each block of code by the script in layout.html.
    They stay in place when a long line scrolls. */
 

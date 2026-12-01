@@ -123,6 +123,65 @@ Feature: Project config and discovery
         | code           | location          |
         | motabhai::toml | motabhai.toml:3:1 |
 
+    Scenario: Notebook defaults apply without a notebook table
+      Given a new site
+      And the file "motabhai.toml":
+        """
+        [project]
+        name = "Site"
+        """
+      When the project is opened
+      Then the notebook kernel is "python3" and its language is "python"
+
+    Scenario: The notebook table sets the kernel and language of new notebooks
+      Given a new site
+      And the file "motabhai.toml":
+        """
+        [project]
+        name = "Site"
+
+        [notebook]
+        kernel = "ir"
+        language = "r"
+        """
+      When the project is opened
+      Then the notebook kernel is "ir" and its language is "r"
+
+    Scenario Outline: An empty notebook kernel or language is rejected
+      Given a new site
+      And the file "motabhai.toml":
+        """
+        [project]
+        name = "Site"
+
+        [notebook]
+        <key> = ""
+        """
+      When the project is opened
+      Then opening fails with these errors:
+        | code                               | location           |
+        | motabhai::config::invalid_notebook | motabhai.toml:<at> |
+
+      Examples:
+        | key      | at  |
+        | kernel   | 5:10 |
+        | language | 5:12 |
+
+    Scenario: An unknown key in the notebook table is rejected
+      Given a new site
+      And the file "motabhai.toml":
+        """
+        [project]
+        name = "Site"
+
+        [notebook]
+        kernal = "python3"
+        """
+      When the project is opened
+      Then opening fails with these errors:
+        | code           | location          |
+        | motabhai::toml | motabhai.toml:5:1 |
+
     Scenario: A value of the wrong type points at the value
       Given a new site
       And the file "motabhai.toml":

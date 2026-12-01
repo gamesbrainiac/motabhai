@@ -42,13 +42,17 @@ Podman.
 | `alternatives.feature` | languages in the config, `index.<lang>.md`, fallback, URL prefixes, the language switcher |
 | `pagination.feature` | `[pagination]`, `this.pagination`, pages appearing and disappearing |
 | `virtual_pages.feature` | tag pages, Atom feeds, `sitemap.xml` and `404.html` |
+| `notebooks.feature` | the notebook content format: `formats` in a model, `index.ipynb`, fields in `metadata.motabhai`, validation, translations, notebook records in the tree |
+| `notebook_rendering.feature` | publishing notebook posts: how cells and outputs are built into pages |
+| `notebook_saving.feature` | saving a notebook post from the admin: cells, metadata, what is preserved, how the file is written, creating from a form or an uploaded notebook |
+| `admin_notebooks.feature` | the admin over HTTP for notebook posts: the New page form's format choice and upload, the edit page's cells, outputs and stale marks, the cell buttons, validation, and the notebook mark in lists |
 | `editing.feature` | saving records as the admin does: form text to TOML, what is kept, what is refused, translations |
 | `admin.feature` | the admin UI over HTTP: the shell and its page tree (branches, filter), the Pages table, forms, flow block editor, create/move/delete, attachments, edit button, preview, the live preview's endpoint (drafts), the writing layout, the draft revision and the restore action, image bases, the search behind the command palette, the media library, databags, safety |
 | `dashboard.feature` | the admin's dashboard at `/admin/` (build status, counts, recent and hidden pages), the build status stream, the git changes panel (in a repository, outside one, without git), the deploy panel and deploying from the admin (rsync, GitHub Pages, S3, failures, one at a time, cross-site) |
 | `themes.feature` | themes: `theme` in the config, a theme's templates and assets, the site's own files replacing them, rebuilds, the admin's themes page |
 | `hooks.feature` | `[hooks]`: commands before and after `build` and `deploy`, not `serve` |
 | `incremental.feature` | what a second build redoes, pruning, build state, the 1,000-post exit check |
-| `browser/*.feature` | `@browser` scenarios: what the admin's scripts and htmx do, in a headless Chromium (`admin.feature`: saving and flow blocks; `shell.feature`: the tree, filter, theme toggle, toasts, dialogs, drawer; `editor.feature`: the code editor, its toolbar and shortcuts; `preview.feature`: the live preview, its badge and the view toggle; `palette.feature`: the command palette and the single-key shortcuts; `media.feature`: filtering and copying links in the media library; `databags.feature`: the TOML editor, saving, and a refused save marking its line; `dashboard.feature`: the build status indicator and the dashboard following builds, and a deploy's confirmation and streamed output; `live_preview.feature`: Markdown shown formatted in place, the Source toggle; `slash_menu.feature`: the slash menu, the empty-editor hint and typing shortcuts; `writing_layout.feature`: the document-like edit page and its default view; `drafts.feature`: the unsaved indicator and drafts kept in the browser; `cycle.feature`: the whole admin cycle in one scenario) |
+| `browser/*.feature` | `@browser` scenarios: what the admin's scripts and htmx do, in a headless Chromium (`admin.feature`: saving and flow blocks; `shell.feature`: the tree, filter, theme toggle, toasts, dialogs, drawer; `editor.feature`: the code editor, its toolbar and shortcuts; `preview.feature`: the live preview, its badge and the view toggle; `palette.feature`: the command palette and the single-key shortcuts; `media.feature`: filtering and copying links in the media library; `databags.feature`: the TOML editor, saving, and a refused save marking its line; `dashboard.feature`: the build status indicator and the dashboard following builds, and a deploy's confirmation and streamed output; `live_preview.feature`: Markdown shown formatted in place, the Source toggle; `slash_menu.feature`: the slash menu, the empty-editor hint and typing shortcuts; `writing_layout.feature`: the document-like edit page and its default view; `drafts.feature`: the unsaved indicator and drafts kept in the browser; `notebook.feature`: the notebook cell editor: Markdown, code and raw cells, adding, moving, deleting and switching cells, outputs and the out-of-date mark, drafts; `cycle.feature`: the whole admin cycle in one scenario) |
 | `cli/*.feature` | the `motabhai` binary, one file per command (`serve.feature` runs the dev server over HTTP; `deploy.feature` deploys to git repositories, rsync and a stand-in S3 server; `build.feature` also builds the docs site) |
 | `snapshots/` | expected build output, compared by `matches the snapshot` |
 
@@ -139,6 +143,19 @@ page does with it.
   "<text>"` polls for what the server does in the background (a build, a
   deploy), and `I listen for build status events` with `a build status
   event soon says "<text>"` follows `/admin/events`.
+  For the notebook cell editor, a cell is named by its 1-based position on
+  the page: `I put the cursor in cell <n>`, `I type "<text>" into cell <n>`,
+  `I press "<keys>" in cell <n>`, `I click "<name>" on cell <n>` (a button
+  of that cell), `there are <n> cells`, `cell <n> is a Markdown|code|raw
+  cell`, `cell <n> holds "<text>"` (the form's value) and `cell <n> shows
+  "<text>"` (what the editor shows), `cell <n> shows the hint "<text>"`,
+  `cell <n> has no toolbar`, `cell <n> is a plain text area`, `cell <n> is
+  marked "<text>"`, `the cursor is in cell <n>`, `the focus has left cell
+  <n>`, `the text "<text>" in cell <n> is in the keyword colour`, `the first
+  line of cell <n> starts with white space`, `the output of cell <n> shows
+  "<text>"`, `... is not editable`, `... is marked "<text>"` / `is not
+  marked "<text>"` and `... has an image that has loaded`, and `the page
+  title is not "<text>"`.
   `soon` versions (`the page soon shows`, `the page soon stops showing`,
   `the frame "<name>" soon shows`) wait for scripts and requests to finish.
 - **Clicking is what a person can reach:** `I click` skips elements that

@@ -23,6 +23,15 @@
 //! a save on its own: the text it would write, checked the same way, for
 //! showing a draft (see [`Database::load_with`]) without writing it.
 //!
+//! A notebook record (`index.ipynb`) is saved the same way, with its fields
+//! in `metadata.motabhai` instead of front matter and its cells, not a body
+//! field, as the rest of the input ([`Changes::cells`]). The field rules
+//! above apply to `metadata.motabhai` as they do to front matter (they are
+//! the same code); the cells are rebuilt from the cells of the file, so a
+//! cell keeps its id, outputs and metadata, and only what was edited
+//! changes. The notebook is written as Jupyter writes it, and only when it
+//! differs from the file.
+//!
 //! The other functions create, move and delete records and their
 //! attachments, checking first that the result is still a valid site.
 
@@ -31,10 +40,11 @@ use std::path::{Path, PathBuf};
 
 use toml_edit::{ArrayOfTables, DocumentMut, Item, Table};
 
-use crate::db::{Database, INDEX_FILE, Record};
+use crate::db::{Database, Record, alternative_of, is_index_file};
 use crate::error::{Error, SourceFile};
 use crate::field::{Field, FieldType, Value};
-use crate::model::{DEFAULT_MODEL, Model, Models};
+use crate::model::{DEFAULT_MODEL, Format, Model, Models};
+use crate::notebook::{CellKind, CellPlan, Notebook};
 use crate::record::{self, Kind, ParentInfo, check_slug};
 
 /// The system fields a form may set, in the order they are written.
@@ -51,7 +61,38 @@ pub const EDITABLE_SYSTEM_FIELDS: [&str; 5] = [
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Changes {
     /// Each field's input, by name. System fields are named with their `_`.
+    /// For a notebook record, an input for the body field is ignored: its
+    /// body is [`cells`](Self::cells).
     pub fields: BTreeMap<String, Input>,
+    /// For a notebook record, its cells in their new order; cells of the
+    /// file that no input names are removed. `None` leaves the cells as
+    /// they are. Ignored for a Markdown record.
+    pub cells: Option<Vec<CellInput>>,
+    /// For a notebook record, the [`cells_revision`] of the notebook the
+    /// cells were read from (the form's `_cells.rev`). Cells posted with a
+    /// revision that is not the notebook's now are refused: their `from`
+    /// indexes name cells of a file that has changed since. `None`, as
+    /// from a form without it, takes the indexes as they are.
+    pub cells_rev: Option<String>,
+}
+
+/// One cell of a notebook record's input.
+///
+/// Build it with `..CellInput::default()` for the fields you do not set:
+/// more may be added.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CellInput {
+    /// The cell's kind: `markdown`, `code` or `raw`. A kind other than the
+    /// file's cell's switches it: code that becomes Markdown or raw loses
+    /// its outputs and execution count, and Markdown or raw that becomes
+    /// code starts with none. The source is kept either way.
+    pub kind: String,
+    /// The cell's source, as typed. Only a source that differs from the
+    /// file's cell's text is written, so an unedited cell keeps its form.
+    pub source: String,
+    /// Which cell of the file, counting from 0, this one started as (the
+    /// form's `_source`). A new cell has none.
+    pub from: Option<usize>,
 }
 
 impl Changes {
@@ -165,15 +206,40 @@ pub fn record_dir(record: &Record) -> PathBuf {
         .map_or_else(PathBuf::new, Path::to_path_buf)
 }
 
-/// The file a record's own fields are written to: `index.md`, or
-/// `index.<lang>.md` in another language, which may not exist yet.
+/// The file a record's own fields are written to: `index.md` (or
+/// `index.ipynb`), or `index.<lang>.md` (or `index.<lang>.ipynb`) in
+/// another language, which may not exist yet.
 #[must_use]
 pub fn record_file(db: &Database, record: &Record) -> PathBuf {
     if is_primary(db, record) {
         record.source().path().to_path_buf()
     } else {
-        record_dir(record).join(format!("index.{}.md", record.alt()))
+        record_dir(record).join(format!(
+            "index.{}.{}",
+            record.alt(),
+            record.format().extension()
+        ))
     }
+}
+
+/// The notebook a notebook record's own fields and cells are written to,
+/// and the text of its file. A translation without a file yet starts as a
+/// copy of the primary language's notebook without its fields, and has no
+/// text.
+fn own_notebook(db: &Database, record: &Record) -> Result<(Notebook, Option<String>), Rejected> {
+    let parse = |text: &str| {
+        Notebook::parse(text).map_err(|e| vec![EditProblem::new("", e.code(), e.to_string())])
+    };
+    if is_primary(db, record) {
+        let text = record.source().text();
+        return Ok((parse(text)?, Some(text.to_owned())));
+    }
+    if let Some(source) = record.alt_source() {
+        return Ok((parse(source.text())?, Some(source.text().to_owned())));
+    }
+    let mut notebook = parse(record.source().text())?;
+    notebook.set_motabhai_metadata(serde_json::Map::new());
+    Ok((notebook, None))
 }
 
 /// The text of the file a record's own fields come from: empty for a
@@ -186,14 +252,64 @@ fn own_text(db: &Database, record: &Record) -> String {
     }
 }
 
+/// The revision of the notebook a notebook record's cells are read from:
+/// the [`fingerprint`](crate::notebook::fingerprint) of the text of its own
+/// file, or, for a translation without one, of the primary language's
+/// notebook it starts from. `None` for a record that is not a notebook.
+///
+/// An edit page carries the revision it was rendered from (as
+/// [`Changes::cells_rev`]), and a save of cells made from another revision
+/// is refused, since the cells' `from` indexes would name the wrong cells.
+#[must_use]
+pub fn cells_revision(db: &Database, record: &Record) -> Option<String> {
+    if record.format() != Format::Notebook {
+        return None;
+    }
+    let text = if is_primary(db, record) {
+        record.source().text()
+    } else {
+        record
+            .alt_source()
+            .map_or_else(|| record.source().text(), SourceFile::text)
+    };
+    Some(crate::notebook::fingerprint(text.as_bytes()))
+}
+
+/// The code of the problem refusing cells made from another revision of
+/// the notebook (see [`cells_revision`]).
+pub const NOTEBOOK_CHANGED: &str = "motabhai::admin::notebook_changed";
+
+/// The problem refusing cells made from another revision of the notebook,
+/// on `_cells`.
+#[must_use]
+pub fn notebook_changed() -> EditProblem {
+    EditProblem::new(
+        "_cells",
+        NOTEBOOK_CHANGED,
+        "the notebook changed on disk after this page was opened, so these cells \
+         no longer match its cells: copy any text you want to keep, then reload \
+         the page to edit the notebook as it is now",
+    )
+}
+
 // The starting values of a form.
 
 /// The values a form for `key` starts with: what the record's own file
 /// sets, as text. Defaults and, in a translation, the primary language's
 /// values are not included.
+///
+/// For a notebook record, the fields are those `metadata.motabhai` sets,
+/// and [`Changes::cells`] lists every cell of the notebook in order, each
+/// with its kind, its source and its index in the file as `from`, with
+/// [`Changes::cells_rev`] the notebook's [`cells_revision`]. The
+/// outputs and states of those cells (out of date, never run) are read from
+/// the record's body, a [`Value::Notebook`], by the same index.
 pub fn draft(db: &Database, key: &str) -> Result<Changes, Rejected> {
     let record = find(db, key)?;
     let model = model_of(db, record)?;
+    if record.format() == Format::Notebook {
+        return draft_notebook(db, record, model);
+    }
     let text = own_text(db, record);
     let file = SourceFile::new(record_file(db, record), text);
     let doc = record::split(&file).map_err(|e| from_error(&e))?;
@@ -232,6 +348,48 @@ pub fn draft(db: &Database, key: &str) -> Result<Changes, Rejected> {
         };
         changes.fields.insert(field.name.clone(), input);
     }
+    Ok(changes)
+}
+
+fn draft_notebook(db: &Database, record: &Record, model: &Model) -> Result<Changes, Rejected> {
+    let (notebook, _) = own_notebook(db, record)?;
+    let metadata = notebook.motabhai_metadata();
+    let raw = |name: &str| {
+        metadata
+            .and_then(|m| m.get(name))
+            .and_then(record::json_to_toml)
+    };
+    let mut changes = Changes::default();
+    for name in EDITABLE_SYSTEM_FIELDS {
+        if let Some(raw) = raw(name) {
+            changes
+                .fields
+                .insert(name.to_owned(), Input::Values(form_text(&raw)));
+        }
+    }
+    for field in model.fields.iter().filter(|f| !f.body) {
+        let Some(raw) = raw(&field.name) else {
+            continue;
+        };
+        let input = if field.ty == FieldType::Flow {
+            Input::Blocks(draft_blocks(&raw))
+        } else {
+            Input::Values(form_text(&raw))
+        };
+        changes.fields.insert(field.name.clone(), input);
+    }
+    changes.cells_rev = cells_revision(db, record);
+    changes.cells = Some(
+        notebook
+            .cells()
+            .enumerate()
+            .map(|(index, cell)| CellInput {
+                kind: cell.kind().as_str().to_owned(),
+                source: cell.source(),
+                from: Some(index),
+            })
+            .collect(),
+    );
     Ok(changes)
 }
 
@@ -285,8 +443,9 @@ fn form_text(raw: &toml::Value) -> Vec<String> {
 /// [`save`] would do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pending {
-    /// The content file the save writes: the record's `index.md`, or its
-    /// `index.<lang>.md`, which may not exist yet.
+    /// The content file the save writes: the record's `index.md` or
+    /// `index.ipynb`, or its `index.<lang>.md` or `index.<lang>.ipynb`,
+    /// which may not exist yet.
     pub path: PathBuf,
     /// The whole text of that file after the save.
     pub text: String,
@@ -297,15 +456,48 @@ pub struct Pending {
 
 /// Works out what saving `changes` to the record `key` would write, with
 /// every check a save makes, and writes nothing.
+///
+/// For a notebook record, `text` is the whole notebook as it would be
+/// written. It is unchanged when the notebook after the changes is the
+/// same JSON as the file's, whatever the file's style. Out-of-date records
+/// that no longer apply are removed only along with another change. Cells
+/// whose [`Changes::cells_rev`] is not the notebook's revision now are
+/// refused with [`notebook_changed`].
 pub fn prepare(db: &Database, key: &str, changes: &Changes) -> Result<Pending, Rejected> {
     let record = find(db, key)?;
     let model = model_of(db, record)?;
     let primary = is_primary(db, record);
     let path = record_file(db, record);
-    let old = own_text(db, record);
     let shown = |name: &str| record.get(name).map(std::borrow::Cow::into_owned);
-    let new = apply(&old, model, db.models(), changes, primary, &shown)?;
-    if new == old {
+    let (new, differs) = match record.format() {
+        Format::Markdown => {
+            let old = own_text(db, record);
+            let new = apply(&old, model, db.models(), changes, primary, &shown)?;
+            let differs = new != old;
+            (new, differs)
+        }
+        Format::Notebook => {
+            if changes.cells.is_some()
+                && let Some(posted) = &changes.cells_rev
+                && Some(posted) != cells_revision(db, record).as_ref()
+            {
+                return Err(vec![notebook_changed()]);
+            }
+            let (mut notebook, file) = own_notebook(db, record)?;
+            let before = notebook.clone();
+            apply_notebook(&mut notebook, model, db.models(), changes, primary, &shown)?;
+            // A leftover out-of-date record is tidied only by a save that
+            // writes anyway: on its own it is no reason to write.
+            if notebook != before {
+                notebook.clear_leftover_stale();
+            }
+            match file {
+                Some(file) if notebook == before => (file, false),
+                _ => (notebook.to_string(), notebook != before),
+            }
+        }
+    };
+    if !differs {
         return Ok(Pending {
             path,
             text: new,
@@ -531,6 +723,188 @@ fn assemble(
         _ => out.push_str(doc.body),
     }
     out
+}
+
+/// Applies `changes` to a notebook record's notebook: its cells, then its
+/// fields in `metadata.motabhai`. Arguments are as for [`apply`].
+fn apply_notebook(
+    notebook: &mut Notebook,
+    model: &Model,
+    models: &Models,
+    changes: &Changes,
+    complete: bool,
+    shown: &dyn Fn(&str) -> Option<Value>,
+) -> Result<(), Rejected> {
+    let mut problems = Vec::new();
+    if let Some(cells) = &changes.cells {
+        apply_cells(notebook, cells, &mut problems);
+    }
+    if let Err(found) = apply_metadata(notebook, model, models, changes, complete, shown) {
+        problems.extend(found);
+    }
+    if !problems.is_empty() {
+        return Err(problems);
+    }
+    Ok(())
+}
+
+/// Rebuilds the cells of `notebook` from `inputs`: each input's cell of the
+/// file, or a new one, with its kind switched and its source set where they
+/// differ. Code with outputs whose source changes is marked out of date.
+fn apply_cells(notebook: &mut Notebook, inputs: &[CellInput], problems: &mut Vec<EditProblem>) {
+    let original = notebook.clone();
+    let mut plan = Vec::new();
+    let mut kinds = Vec::new();
+    for (index, input) in inputs.iter().enumerate() {
+        let Some(kind) = CellKind::from_name(input.kind.trim()) else {
+            problems.push(EditProblem::new(
+                format!("_cells.{index}.kind"),
+                "motabhai::admin::invalid_cell",
+                format!(
+                    "{:?} is not a kind of cell: use markdown, code or raw",
+                    input.kind
+                ),
+            ));
+            continue;
+        };
+        kinds.push(kind);
+        match input.from {
+            None => plan.push(CellPlan::New(kind)),
+            Some(from) if from < original.cell_count() => plan.push(CellPlan::Existing(from)),
+            Some(from) => problems.push(EditProblem::new(
+                format!("_cells.{index}._source"),
+                "motabhai::admin::invalid_cell",
+                format!(
+                    "the notebook has no cell {from} (it has {}); it may have changed since the page was opened",
+                    original.cell_count()
+                ),
+            )),
+        }
+    }
+    if !problems.is_empty() {
+        return;
+    }
+    notebook.rebuild_cells(plan);
+    for (index, (input, kind)) in inputs.iter().zip(kinds).enumerate() {
+        let before = input.from.and_then(|from| original.cell(from));
+        let was = before.map_or(kind, |cell| cell.kind());
+        if kind != was {
+            notebook.set_kind(index, kind);
+        }
+        // A browser sends every line break as `\r\n` (or `\n`), so the
+        // file's are compared the same way, lone `\r` included.
+        let source = input.source.replace("\r\n", "\n");
+        let old = before.map_or_default(|cell| cell.source());
+        if same_lines(&source, &old) {
+            continue;
+        }
+        notebook.set_source(index, &source);
+        let had_outputs = before.is_some_and(|cell| cell.outputs().len() > 0);
+        if kind == CellKind::Code && was == CellKind::Code && had_outputs {
+            notebook.mark_stale(index);
+        }
+    }
+}
+
+/// Whether two sources are the same text once every line break (`\r\n`,
+/// `\r` or `\n`) is `\n`.
+fn same_lines(a: &str, b: &str) -> bool {
+    let normal = |text: &str| text.replace("\r\n", "\n").replace('\r', "\n");
+    normal(a) == normal(b)
+}
+
+/// Applies the field inputs of `changes` to `metadata.motabhai`, with the
+/// rules of front matter: the metadata is read as front matter would hold
+/// it, changed by [`apply`], and written back. Keys keep their order and,
+/// when their value means the same, their JSON; new keys go after them, and
+/// keys of no field are left alone.
+fn apply_metadata(
+    notebook: &mut Notebook,
+    model: &Model,
+    models: &Models,
+    changes: &Changes,
+    complete: bool,
+    shown: &dyn Fn(&str) -> Option<Value>,
+) -> Result<(), Rejected> {
+    let old = notebook.motabhai_metadata().cloned().unwrap_or_default();
+    let as_toml = |key: &str, value: &serde_json::Value| {
+        let raw = record::json_to_toml(value)?;
+        Some(match model.field(key) {
+            Some(field) => record::json_dates(field, &raw).into_owned(),
+            None => raw,
+        })
+    };
+    let table: toml::Table = old
+        .iter()
+        .filter_map(|(key, value)| Some((key.clone(), as_toml(key, value)?)))
+        .collect();
+    let invalid = |message: String| {
+        vec![EditProblem::new(
+            "",
+            "motabhai::content::invalid_notebook",
+            message,
+        )]
+    };
+    let front = toml::to_string(&table)
+        .map_err(|e| invalid(format!("cannot read `metadata.motabhai`: {e}")))?;
+    let mut fields = changes.clone();
+    fields.cells = None;
+    for field in model.fields.iter().filter(|f| f.body) {
+        fields.fields.remove(&field.name);
+    }
+    let text = apply(
+        &format!("+++\n{front}+++\n"),
+        model,
+        models,
+        &fields,
+        complete,
+        shown,
+    )?;
+    let file = SourceFile::new("", text);
+    let doc = record::split(&file).map_err(|e| from_error(&e))?;
+    let new: toml::Table = toml::from_str(doc.front_matter)
+        .map_err(|e| invalid(format!("cannot write `metadata.motabhai`: {e}")))?;
+
+    let mut out = serde_json::Map::new();
+    for (key, value) in &old {
+        let value = match (as_toml(key, value), new.get(key)) {
+            // A value front matter cannot hold, such as `null`.
+            (None, None) => value.clone(),
+            (Some(before), Some(after)) if before == *after => value.clone(),
+            (_, Some(after)) => toml_to_json(after),
+            (Some(_), None) => continue,
+        };
+        out.insert(key.clone(), value);
+    }
+    for (key, value) in &new {
+        if !old.contains_key(key) {
+            out.insert(key.clone(), toml_to_json(value));
+        }
+    }
+    if out != old {
+        notebook.set_motabhai_metadata(out);
+    }
+    Ok(())
+}
+
+/// A front matter value as the JSON `metadata.motabhai` holds: dates and
+/// date-times as strings.
+fn toml_to_json(value: &toml::Value) -> serde_json::Value {
+    use serde_json::Value as Json;
+    match value {
+        toml::Value::String(s) => Json::String(s.clone()),
+        toml::Value::Integer(i) => Json::from(*i),
+        toml::Value::Float(f) => serde_json::Number::from_f64(*f).map_or(Json::Null, Json::Number),
+        toml::Value::Boolean(b) => Json::Bool(*b),
+        toml::Value::Datetime(dt) => Json::String(dt.to_string()),
+        toml::Value::Array(items) => Json::Array(items.iter().map(toml_to_json).collect()),
+        toml::Value::Table(table) => Json::Object(
+            table
+                .iter()
+                .map(|(k, v)| (k.clone(), toml_to_json(v)))
+                .collect(),
+        ),
+    }
 }
 
 fn missing(field: &str, name: &str) -> EditProblem {
@@ -1074,15 +1448,48 @@ fn child_path(parent: &str, id: &str) -> String {
     }
 }
 
+/// How a new record starts, beyond its fields: what [`create`] takes from
+/// the "New page" form's Format control and upload.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Creation {
+    /// The format to write the record in. `None` is the format of an
+    /// [`upload`](Self::upload) (a notebook) if there is one, else the first
+    /// of the model's `formats`. A format the model does not allow is
+    /// refused.
+    pub format: Option<Format>,
+    /// A notebook to start from, for the notebook format.
+    pub upload: Option<Upload>,
+}
+
+/// An uploaded file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Upload {
+    /// The file's name, as the browser sent it; problems name it.
+    pub name: String,
+    /// The file's bytes.
+    pub bytes: Vec<u8>,
+}
+
 /// Creates the record `id` under `parent` with `model` and the fields in
-/// `changes`. An empty `id` is made from the `title` field. Returns the new
-/// record's key.
+/// `changes`, in the format `creation` gives. An empty `id` is made from
+/// the `title` field. Returns the new record's key.
+///
+/// A Markdown record is an `index.md` with the fields in its front matter.
+/// A notebook record is an `index.ipynb` with the fields in
+/// `metadata.motabhai`: a blank notebook for the site's `[notebook]` kernel
+/// with one empty Markdown cell, or the uploaded notebook with its cells,
+/// outputs and metadata kept and the fields that `changes` gives a value
+/// replacing those of the same name in its `metadata.motabhai`. An upload
+/// that is not a version 4 notebook is refused, as a problem on `_upload`
+/// naming the file; a format the model does not allow is refused as a
+/// problem on `_format`. Nothing is written when an edit is refused.
 pub fn create(
     db: &Database,
     parent: &str,
     id: &str,
     model: &str,
     changes: &Changes,
+    creation: &Creation,
 ) -> Result<String, Rejected> {
     let parent = primary_only(db, parent, "add children to")?;
     let Some(model_def) = db.model(model) else {
@@ -1092,6 +1499,12 @@ pub fn create(
             format!("there is no model {model:?}"),
         )]);
     };
+    let format = creation
+        .format
+        .or(creation.upload.as_ref().map(|_| Format::Notebook))
+        .or(model_def.formats.first().copied())
+        .unwrap_or(Format::Markdown);
+    check_format(model_def, format, creation)?;
     let id = match id.trim() {
         "" => crate::slugify(changes.text("title").unwrap_or_default()),
         id => id.to_owned(),
@@ -1101,15 +1514,22 @@ pub fn create(
     if dir.exists() {
         return Err(vec![exists("_id", &dir)]);
     }
-    let start = if model == inferred_model(db, parent) {
-        "+++\n+++\n".to_owned()
-    } else {
-        format!("+++\n_model = {}\n+++\n", toml_edit::Value::from(model))
+    let explicit = model != inferred_model(db, parent);
+    let defaults = |name: &str| model_def.field(name).and_then(|f| f.default.clone());
+    let new = match format {
+        Format::Markdown => {
+            let start = if explicit {
+                format!("+++\n_model = {}\n+++\n", toml_edit::Value::from(model))
+            } else {
+                "+++\n+++\n".to_owned()
+            };
+            apply(&start, model_def, db.models(), changes, true, &defaults)?
+        }
+        Format::Notebook => {
+            new_notebook(db, model_def, explicit, changes, creation, &defaults)?.to_string()
+        }
     };
-    let new = apply(&start, model_def, db.models(), changes, true, &|name| {
-        model_def.field(name).and_then(|f| f.default.clone())
-    })?;
-    let path = dir.join(INDEX_FILE);
+    let path = dir.join(format.index_file());
     let parent_model = db.model(parent.model());
     validate(
         &path,
@@ -1123,6 +1543,91 @@ pub fn create(
     std::fs::create_dir_all(&dir).map_err(|e| vec![EditProblem::io(&dir, &e)])?;
     std::fs::write(&path, new).map_err(|e| vec![EditProblem::io(&path, &e)])?;
     Ok(child_path(parent.path(), &id))
+}
+
+/// Refuses a format the model does not allow, and an upload for a format
+/// other than notebooks.
+fn check_format(model: &Model, format: Format, creation: &Creation) -> Result<(), Rejected> {
+    if !model.formats.contains(&format) {
+        let allowed: Vec<&str> = model.formats.iter().map(|f| f.name()).collect();
+        return Err(vec![EditProblem::new(
+            "_format",
+            "motabhai::content::format_not_allowed",
+            format!(
+                "the `{}` model does not allow {} records: its formats are {}",
+                model.id,
+                format.name(),
+                allowed.join(", ")
+            ),
+        )]);
+    }
+    if let Some(upload) = &creation.upload
+        && format != Format::Notebook
+    {
+        return Err(vec![EditProblem::new(
+            "_upload",
+            "motabhai::admin::upload_not_notebook",
+            format!(
+                "{:?} can only start a record in the notebook format",
+                upload.name
+            ),
+        )]);
+    }
+    Ok(())
+}
+
+/// The notebook of a new notebook record: blank or uploaded, with `_model`
+/// when `explicit` and the fields of `changes` in `metadata.motabhai`.
+fn new_notebook(
+    db: &Database,
+    model: &Model,
+    explicit: bool,
+    changes: &Changes,
+    creation: &Creation,
+    defaults: &dyn Fn(&str) -> Option<Value>,
+) -> Result<Notebook, Rejected> {
+    let mut notebook = match &creation.upload {
+        None => {
+            let config = &db.config().notebook;
+            Notebook::blank(&config.kernel, &config.language)
+        }
+        Some(upload) => {
+            let refused = |code: &str, problem: String| {
+                vec![EditProblem::new(
+                    "_upload",
+                    code,
+                    format!(
+                        "{} is not a notebook motabhai can use: {problem}",
+                        upload.name
+                    ),
+                )]
+            };
+            let text = std::str::from_utf8(&upload.bytes).map_err(|_| {
+                refused(
+                    "motabhai::content::invalid_notebook",
+                    "it is not UTF-8 text".to_owned(),
+                )
+            })?;
+            Notebook::parse(text).map_err(|e| refused(e.code(), e.to_string()))?
+        }
+    };
+    let mut fields = notebook.motabhai_metadata().cloned().unwrap_or_default();
+    fields.shift_remove("_model");
+    if explicit {
+        fields.shift_insert(0, "_model".to_owned(), model.id.as_str().into());
+    }
+    notebook.set_motabhai_metadata(fields);
+    // An upload keeps the values of fields the form leaves empty.
+    let mut changes = changes.clone();
+    changes.cells = None;
+    if creation.upload.is_some() {
+        changes.fields.retain(|_, input| match input {
+            Input::Values(values) => values.iter().any(|v| !v.trim().is_empty()),
+            Input::Blocks(_) => true,
+        });
+    }
+    apply_metadata(&mut notebook, model, db.models(), &changes, true, defaults)?;
+    Ok(notebook)
 }
 
 /// Moves the record `key`, with its children, translations and
@@ -1174,6 +1679,11 @@ pub fn move_record(db: &Database, key: &str, parent: &str, id: &str) -> Result<S
         return Err(vec![exists("_id", &to)]);
     }
     // A record that relied on its old parent for its model keeps it.
+    if record.format() == Format::Notebook {
+        keep_notebook_model(db, record, target)?;
+        std::fs::rename(&from, &to).map_err(|e| vec![EditProblem::io(&from, &e)])?;
+        return Ok(new_key);
+    }
     let text = record.source().text();
     let explicit = toml::from_str::<toml::Table>(
         record::split(record.source()).map_or("", |d| d.front_matter),
@@ -1200,6 +1710,21 @@ pub fn move_record(db: &Database, key: &str, parent: &str, id: &str) -> Result<S
     }
     std::fs::rename(&from, &to).map_err(|e| vec![EditProblem::io(&from, &e)])?;
     Ok(new_key)
+}
+
+/// Writes `_model` into a notebook record's `metadata.motabhai` if it
+/// relied on its parent for its model and `target` would give it another.
+fn keep_notebook_model(db: &Database, record: &Record, target: &Record) -> Result<(), Rejected> {
+    let path = record.source().path();
+    let mut notebook = Notebook::parse(record.source().text())
+        .map_err(|e| vec![EditProblem::new("", e.code(), e.to_string())])?;
+    let mut fields = notebook.motabhai_metadata().cloned().unwrap_or_default();
+    if fields.contains_key("_model") || inferred_model(db, target) == record.model() {
+        return Ok(());
+    }
+    fields.insert("_model".to_owned(), record.model().into());
+    notebook.set_motabhai_metadata(fields);
+    std::fs::write(path, notebook.to_string()).map_err(|e| vec![EditProblem::io(path, &e)])
 }
 
 /// `text` with its front matter replaced by `front`.
@@ -1282,11 +1807,7 @@ pub fn add_attachment(
     if name.is_empty() || name.starts_with('.') || name.contains('\0') {
         return Err(invalid(format!("{name:?} is not a name for an attachment")));
     }
-    let is_alternative = name
-        .strip_prefix("index.")
-        .and_then(|rest| rest.strip_suffix(".md"))
-        .is_some_and(|lang| !lang.is_empty() && !lang.contains('.'));
-    if name == INDEX_FILE || is_alternative {
+    if is_index_file(name) || alternative_of(name).is_some() {
         return Err(invalid(format!("{name:?} is the name of a content file")));
     }
     let path = record_dir(primary).join(name);

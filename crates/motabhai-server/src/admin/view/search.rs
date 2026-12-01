@@ -28,6 +28,7 @@ struct Item {
     /// What the palette's script does, for a button.
     command: Option<&'static str>,
     hidden: bool,
+    notebook: bool,
     /// The language of a translation.
     language: Option<String>,
     /// The path of a page, shown as code.
@@ -42,6 +43,7 @@ impl Item {
             url: Some(url),
             command: None,
             hidden: false,
+            notebook: false,
             language: None,
             path: None,
         }
@@ -225,6 +227,7 @@ fn pages(db: &Database, query: &str) -> (Vec<Item>, usize) {
         let mut item = Item::link(name.clone(), edit_url(record.key())).meta(model);
         item.path = Some(record.path().to_owned());
         item.hidden = record.is_hidden();
+        item.notebook = record.format() == motabhai_core::Format::Notebook;
         item.language = (!primary).then(|| record.alt().to_owned());
         found.push((score, name.to_lowercase(), record.key().to_owned(), item));
     }
