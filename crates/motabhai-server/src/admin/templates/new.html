@@ -20,7 +20,7 @@
   {%- endif %}
 </div>
 {{ general(problems) }}
-<form method="post" action="{{ action }}" class="editor card">
+<form method="post" action="{{ action }}"{% if notebook %} enctype="multipart/form-data"{% endif %} class="editor card">
   <button type="submit" name="_action" value="save" class="default-submit" tabindex="-1" aria-hidden="true">Create</button>
   <div class="field{% if id_problems %} invalid{% endif %}">
     <label for="slug-id">ID</label>
@@ -28,6 +28,22 @@
     {% include "slug.html" %}
     {{ problem_list(id_problems) }}
   </div>
+  {%- if formats %}
+  <fieldset class="field format">
+    <legend>Format</legend>
+    {%- for f in formats %}
+    <label><input type="radio" name="_format" value="{{ f.value }}"{% if f.checked %} checked{% endif %} data-submit-action="format"> {{ f.label }}</label>
+    {%- endfor %}
+    <noscript><button type="submit" name="_action" value="format">Show the form for this format</button></noscript>
+  </fieldset>
+  {%- endif %}
+  {%- if notebook %}
+  <div class="field">
+    <label for="in-notebook">Notebook</label>
+    <p class="help">Optional: an .ipynb file to start from. Left out, the post starts as a blank notebook.</p>
+    <input id="in-notebook" type="file" name="_notebook" accept=".ipynb">
+  </div>
+  {%- endif %}
   <div id="fields">
     {%- for f in fields %}
     {{ field(f, action, slug=true) }}

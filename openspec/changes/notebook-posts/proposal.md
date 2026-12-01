@@ -2,7 +2,7 @@
 
 ## Why
 
-Posts that explain something with code and its results (a data analysis, a tutorial) are written in Jupyter notebooks, and today publishing one means exporting it to Markdown by hand and pasting outputs in as images. Letting a blog post *be* a notebook file removes that step: the file Jupyter edits is the file motabhai publishes and the admin edits. This is the second of three changes: `notion-like-editor` (Markdown editing) comes first, and `notebook-execution` (running cells) follows.
+Posts that explain something with code and its results (a data analysis, a tutorial) are written in Jupyter notebooks, and today publishing one means exporting it to Markdown by hand and pasting outputs in as images. Letting a blog post *be* a notebook file removes that step: the file Jupyter edits is the file motabhai publishes and the admin edits. This is the second of three changes: `notion-like-editor` (Markdown editing) is built and released, and `notebook-execution` (running cells) follows.
 
 ## What Changes
 
@@ -25,13 +25,15 @@ Not in this change: running cells (the `notebook-execution` change), converting 
 
 ### Modified Capabilities
 
-None in `openspec/specs/` yet. This change depends on `notion-like-editor` being built first: it uses its writing layout, live-preview editor, slash menu and drafts, and extends its "New page" form, which that change left untouched.
+- `admin-writing-layout`: "Which records get the writing layout" now covers notebook records, and no longer says the "New page" form is unchanged (it gains the format choice and upload of `admin-notebook-editor`); it keeps the form layout.
+
+`admin-markdown-editor` is not modified: its slash menu requirement lists the items every Markdown editor has, and the "Code cell" item that a notebook's Markdown cells add is specified in `admin-notebook-editor` ("Cells can be added, removed, moved and changed"). `admin-draft-recovery` is not modified either: cells are values the form submits, so its requirements already cover them, and "Drafts cover notebook posts" in `admin-notebook-editor` states what that means for cells. This change builds on `notion-like-editor`, which is built and archived (`openspec/changes/archive/2026-12-01-notion-like-editor/`).
 
 ## Impact
 
 - **`motabhai-core`**: `model.rs` (the `formats` setting), `db.rs` and `record.rs` (finding and reading `index.ipynb` and `index.<lang>.ipynb`), `edit.rs` (drafting and saving notebooks), new `notebook.rs` (the notebook document, reading and writing). New dependency: `serde_json` with `preserve_order`.
 - **`motabhai-render`**: new `notebook.rs` rendering cells and outputs; `content.rs`/`objects.rs` so `this.body` is the rendered notebook and `this.format` exists. New dependency: `ammonia` for sanitising HTML and SVG outputs.
 - **`motabhai-build`**: output images written beside the page and recorded as build outputs; a warning for posts with stale or missing outputs.
-- **`motabhai-server`**: `form.rs`, `view/`, `pages.rs`, templates `edit.html`, `new.html`, a new `cells.html`; scripts `js/cells.js`, a code-cell mode in `js/editor/`; styles.
+- **`motabhai-server`**: `form.rs`, `view/`, `pages.rs`, templates `edit.html`, `new.html`, a new `cells.html`; scripts `js/cells.js`, a `code` editor kind in `js/editor/core.js`; styles.
 - **Scenarios**: new `features/notebooks.feature` (content, rendering, saving), rules in `features/admin.feature`, new `features/browser/notebook.feature`; fixture notebooks under `tests/fixtures/`.
 - **Docs**: a "Notebook posts" page in `docs/content/`, and the models reference gains `formats`.

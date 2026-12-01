@@ -4,22 +4,37 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::Router;
-use axum::extract::{Query, State};
+use axum::extract::{DefaultBodyLimit, FromRequest, Multipart, Query, Request, State};
+use axum::handler::Handler;
 use axum::http::StatusCode;
+use axum::http::header::CONTENT_TYPE;
 use axum::response::Response;
 use axum::routing::get;
+use motabhai_core::Format;
 use motabhai_core::Resolved;
-use motabhai_core::edit;
+use motabhai_core::edit::{self, EditProblem};
 
+use super::attachments::UPLOAD_LIMIT;
 use super::respond::{REFUSED, load, not_found, page, problem_page, see_other};
 use super::{ADMIN_PATH, KeyQuery, edit_url, form, view};
 use crate::site::Site;
 
+/// The largest edit form, in bytes: room for the 20 MB of outputs a
+/// notebook may be saved with, which a form carries as percent-encoded
+/// JSON in hidden inputs.
+pub(super) const FORM_LIMIT: usize = 64 * 1024 * 1024;
+
 pub(super) fn routes() -> Router<Arc<Site>> {
     Router::new()
         .route("/admin", get(|| async { see_other(ADMIN_PATH) }))
-        .route("/admin/edit", get(edit_page).post(edit_post))
-        .route("/admin/new", get(new_page).post(new_post))
+        .route(
+            "/admin/edit",
+            get(edit_page).post(edit_post.layer(DefaultBodyLimit::max(FORM_LIMIT))),
+        )
+        .route(
+            "/admin/new",
+            get(new_page).post(new_post.layer(DefaultBodyLimit::max(UPLOAD_LIMIT))),
+        )
         .route("/admin/slug", get(slug))
         .route("/admin/move", get(move_page).post(move_post))
         .route("/admin/delete", get(delete_page).post(delete_post))
@@ -80,6 +95,19 @@ async fn edit_post(
         );
     };
     let submitted = form::decode(model, &pairs);
+    if let Some(problem) = &submitted.oversized {
+        let problems = std::slice::from_ref(problem);
+        let context = view::edit(
+            &site,
+            &db,
+            &query.key,
+            &submitted.changes,
+            problems,
+            false,
+            true,
+        );
+        return page(REFUSED, "edit.html", &context);
+    }
     if let Some(action) = &submitted.action {
         let mut changes = submitted.changes;
         form::apply_action(action, &pairs, &mut changes);
@@ -113,6 +141,9 @@ struct NewQuery {
     /// Left out, the page asks where the new record goes.
     parent: Option<String>,
     model: Option<String>,
+    /// The format the form is shown for.
+    #[serde(rename = "_format")]
+    format: Option<String>,
 }
 
 async fn new_page(State(site): State<Arc<Site>>, Query(query): Query<NewQuery>) -> Response {
@@ -131,16 +162,98 @@ async fn new_page(State(site): State<Arc<Site>>, Query(query): Query<NewQuery>) 
         "",
         &edit::Changes::default(),
         &[],
+        query.format.as_deref().and_then(|name| {
+            [Format::Markdown, Format::Notebook]
+                .into_iter()
+                .find(|f| f.name() == name)
+        }),
     ) {
         Some(context) => page(StatusCode::OK, "new.html", &context),
         None => not_found(&site, Some(&db), &format!("There is no record {parent:?}.")),
     }
 }
 
+/// What the New page form posted, in either encoding.
+struct NewPost {
+    pairs: Vec<(String, String)>,
+    /// The notebook file chosen, when the form was multipart.
+    upload: Option<edit::Upload>,
+    /// Problems with reading the request itself.
+    problems: Vec<EditProblem>,
+}
+
+/// Reads the form: urlencoded (the Markdown case) or multipart (the
+/// notebook case, which may carry a file).
+async fn read_new_post(site: &Arc<Site>, request: Request) -> NewPost {
+    let multipart = request
+        .headers()
+        .get(CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("multipart/form-data"));
+    let mut post = NewPost {
+        pairs: Vec::new(),
+        upload: None,
+        problems: Vec::new(),
+    };
+    let refused = |field: &str, message: String| EditProblem {
+        field: field.to_owned(),
+        code: "motabhai::admin::upload".to_owned(),
+        message,
+    };
+    if !multipart {
+        match axum::Form::<Vec<(String, String)>>::from_request(request, site).await {
+            Ok(axum::Form(pairs)) => post.pairs = pairs,
+            Err(error) => post.problems.push(refused("_notebook", error.body_text())),
+        }
+        return post;
+    }
+    let mut parts = match Multipart::from_request(request, site).await {
+        Ok(parts) => parts,
+        Err(error) => {
+            post.problems.push(refused("_notebook", error.body_text()));
+            return post;
+        }
+    };
+    loop {
+        let field = match parts.next_field().await {
+            Ok(Some(field)) => field,
+            Ok(None) => break,
+            Err(error) => {
+                post.problems.push(refused("_notebook", error.body_text()));
+                break;
+            }
+        };
+        let name = field.name().unwrap_or_default().to_owned();
+        let file = field.file_name().map(str::to_owned);
+        let bytes = match field.bytes().await {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                post.problems.push(refused("_notebook", error.body_text()));
+                break;
+            }
+        };
+        match file {
+            Some(file) if name == "_notebook" => {
+                if !file.is_empty() {
+                    post.upload = Some(edit::Upload {
+                        name: file,
+                        bytes: bytes.to_vec(),
+                    });
+                }
+            }
+            Some(_) => {}
+            None => post
+                .pairs
+                .push((name, String::from_utf8_lossy(&bytes).into_owned())),
+        }
+    }
+    post
+}
+
 async fn new_post(
     State(site): State<Arc<Site>>,
     Query(query): Query<NewQuery>,
-    axum::Form(pairs): axum::Form<Vec<(String, String)>>,
+    request: Request,
 ) -> Response {
     let db = match load(&site) {
         Ok(db) => db,
@@ -167,35 +280,65 @@ async fn new_post(
             &format!("There is no model {model_id:?}."),
         );
     };
+    let NewPost {
+        pairs,
+        upload,
+        mut problems,
+    } = read_new_post(&site, request).await;
     let submitted = form::decode(model, &pairs);
     let id = form::first(&pairs, "_id").unwrap_or_default();
-    if let Some(action) = &submitted.action {
-        let mut changes = submitted.changes;
-        form::apply_action(action, &pairs, &mut changes);
-        return match view::new(&site, &db, parent_key, Some(model_id), id, &changes, &[]) {
-            Some(context) => page(StatusCode::OK, "new.html", &context),
+    let named = form::first(&pairs, "_format").filter(|f| !f.is_empty());
+    let format = named.and_then(|name| {
+        [Format::Markdown, Format::Notebook]
+            .into_iter()
+            .find(|f| f.name() == name)
+    });
+    if let (Some(name), None) = (named, format) {
+        problems.push(EditProblem {
+            field: "_format".to_owned(),
+            code: "motabhai::admin::format_unknown".to_owned(),
+            message: format!("{name:?} is not a format."),
+        });
+    }
+    let again =
+        |status: StatusCode, changes: &edit::Changes, problems: &[EditProblem]| match view::new(
+            &site,
+            &db,
+            parent_key,
+            Some(model_id),
+            id,
+            changes,
+            problems,
+            format,
+        ) {
+            Some(context) => page(status, "new.html", &context),
             None => not_found(&site, Some(&db), "That record is gone."),
         };
+    if let Some(problem) = &submitted.oversized {
+        return again(REFUSED, &submitted.changes, std::slice::from_ref(problem));
     }
-    match edit::create(&db, parent_key, id, model_id, &submitted.changes) {
+    if let Some(action) = &submitted.action {
+        let mut changes = submitted.changes;
+        // Choosing a format only shows the form for it.
+        if action != "format" {
+            form::apply_action(action, &pairs, &mut changes);
+        }
+        return again(StatusCode::OK, &changes, &[]);
+    }
+    if !problems.is_empty() {
+        return again(REFUSED, &submitted.changes, &problems);
+    }
+    let creation = edit::Creation {
+        format,
+        upload,
+        created: Some(today()),
+    };
+    match edit::create(&db, parent_key, id, model_id, &submitted.changes, &creation) {
         Ok(key) => {
             site.mark_dirty();
             see_other(&edit_url(&key))
         }
-        Err(problems) => {
-            match view::new(
-                &site,
-                &db,
-                parent_key,
-                Some(model_id),
-                id,
-                &submitted.changes,
-                &problems,
-            ) {
-                Some(context) => page(REFUSED, "new.html", &context),
-                None => not_found(&site, Some(&db), "That record is gone."),
-            }
-        }
+        Err(problems) => again(REFUSED, &submitted.changes, &problems),
     }
 }
 
@@ -340,4 +483,14 @@ async fn jump(State(site): State<Arc<Site>>, Query(query): Query<JumpQuery>) -> 
         };
         url = format!("{parent}/");
     }
+}
+
+/// Today's date here, which a new page records as its `_created`.
+/// `MOTABHAI_TODAY` (a date such as `2026-11-29`) replaces it, so that
+/// what a test creates does not depend on the day it runs.
+fn today() -> motabhai_core::jiff::civil::Date {
+    std::env::var("MOTABHAI_TODAY")
+        .ok()
+        .and_then(|text| text.trim().parse().ok())
+        .unwrap_or_else(|| motabhai_core::jiff::ZonedDateTime::now().date())
 }

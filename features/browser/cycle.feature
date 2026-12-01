@@ -160,3 +160,160 @@ Feature: The whole admin cycle in a browser
     And no draft banner is shown
     And the frame "preview" soon shows "Luggage"
     And the frame "preview" soon shows "Passport"
+
+  Scenario: A notebook post is uploaded, edited, saved and built
+    Given the file "models/blog.toml":
+      """
+      [children]
+      model = "blog-post"
+      """
+    And the file "models/blog-post.toml":
+      """
+      [model]
+      formats = ["markdown", "notebook"]
+
+      [fields.title]
+      type = "string"
+
+      [fields.body]
+      type = "markdown"
+      body = true
+      """
+    And the file "templates/blog.html":
+      """
+      <h1>Blog</h1>
+      """
+    And the file "templates/blog-post.html":
+      """
+      <h1>{{ this.title }}</h1><main>{{ this.body }}</main>
+      """
+    And the file "content/blog/index.md":
+      """
+      +++
+      _model = "blog"
+      +++
+      """
+    And the fixture notebook "basic.ipynb" as "upload/basic.ipynb"
+    When the server is started in the site
+    And I open "/admin/new?parent=/blog&model=blog-post" in the browser
+    And I choose the format "Notebook"
+    Then the page soon shows "Optional: an .ipynb file to start from."
+    When I type "Trip log" into "Title"
+    And I choose the notebook file "upload/basic.ipynb"
+    And I click "Create"
+    Then the browser is soon at "/admin/edit?key=/blog/trip-log"
+    And there are 5 cells
+    And the notebook "content/blog/trip-log/index.ipynb" has "/cells/1/id" equal to '"basic-1"'
+    When I type "Edited **intro**" into cell 1
+    And I type "print(2)" into cell 2
+    And I click "Add Markdown cell below" on cell 5
+    Then there are 6 cells
+    When I type "A new closing note" into cell 6
+    And I click "Move up" on cell 6
+    Then cell 5 holds "A new closing note"
+    And cell 2 holds "print(2)"
+    And the output of cell 2 is marked "Out of date"
+    When I press "Control+S"
+    Then the browser is soon at "/admin/edit?key=/blog/trip-log&saved"
+    And there are 6 cells
+    And the output of cell 2 is marked "Out of date"
+    And the output of cell 3 is not marked "Out of date"
+    And the notebook "content/blog/trip-log/index.ipynb" has "/cells/1/metadata/motabhai/stale_at" equal to '1'
+    And the notebook "content/blog/trip-log/index.ipynb" has "/cells/1/source" equal to '["print(2)"]'
+    And the notebook "content/blog/trip-log/index.ipynb" has "/cells/0/source" equal to '["Edited **intro**"]'
+    And the notebook "content/blog/trip-log/index.ipynb" has "/cells/4/source" equal to '["A new closing note"]'
+    And the notebook "content/blog/trip-log/index.ipynb" has "/cells/1/id" equal to '"basic-1"'
+    And the notebook "content/blog/trip-log/index.ipynb" has "/cells/1/outputs/0/name" equal to '"stdout"'
+    And the notebook "content/blog/trip-log/index.ipynb" has "/cells/2/id" equal to '"basic-2"'
+    And the notebook "content/blog/trip-log/index.ipynb" has "/cells/2/outputs/0/output_type" equal to '"display_data"'
+    And the notebook "content/blog/trip-log/index.ipynb" has "/cells/5/id" equal to '"basic-4"'
+    And the notebook "content/blog/trip-log/index.ipynb" has "/cells/5/outputs/0/ename" equal to '"ZeroDivisionError"'
+    And the notebook "content/blog/trip-log/index.ipynb" has "/metadata/custom_tool" equal to '{"keep": "me", "n": 1.5}'
+    And the notebook "content/blog/trip-log/index.ipynb" has "/metadata/motabhai/title" equal to '"Trip log"'
+    And the notebook "content/blog/trip-log/index.ipynb" gives every cell an id of its own
+    When I open "/blog/trip-log/" in the browser
+    Then the page soon shows "Edited intro"
+    And the page soon shows "A new closing note"
+    And the built file "blog/trip-log/index.html" shows an image whose file exists
+
+  @jupyter
+  Scenario: A notebook post runs code on an attachment, is saved, built and goes out of date
+    Given the site uses the test Jupyter
+    And the file "models/blog.toml":
+      """
+      [children]
+      model = "blog-post"
+      """
+    And the file "models/blog-post.toml":
+      """
+      [model]
+      formats = ["markdown", "notebook"]
+
+      [fields.title]
+      type = "string"
+
+      [fields.body]
+      type = "markdown"
+      body = true
+      """
+    And the file "templates/blog.html":
+      """
+      <h1>Blog</h1>
+      """
+    And the file "templates/blog-post.html":
+      """
+      <h1>{{ this.title }}</h1><main>{{ this.body }}</main>
+      """
+    And the file "content/blog/index.md":
+      """
+      +++
+      _model = "blog"
+      +++
+      """
+    And the file "upload/data.csv":
+      """
+      x,y
+      1,2
+      2,4
+      3,6
+      """
+    When the server is started in the site
+    And I open "/admin/new?parent=/blog&model=blog-post" in the browser
+    And I choose the format "Notebook"
+    Then the page soon shows "Optional: an .ipynb file to start from."
+    When I type "Ran log" into "Title"
+    And I click "Create"
+    Then the browser is soon at "/admin/edit?key=/blog/ran-log"
+    When I click "Attachments"
+    And I choose the file "upload/data.csv" in "Files to upload"
+    And I click "Upload"
+    Then the page soon shows "data.csv"
+    And the file "content/blog/ran-log/data.csv" exists
+    When I click "Add code cell below" on cell 1
+    Then there are 2 cells
+    When I type "import csv, matplotlib.pyplot as plt; rows = list(csv.DictReader(open('data.csv'))); print(len(rows), 'rows'); plt.plot([int(r['x']) for r in rows], [int(r['y']) for r in rows]); plt.show()" into cell 2
+    And I click "Run" on cell 2
+    Then cell 2 is in the run state "ok"
+    And the output of cell 2 shows "3 rows"
+    And the output of cell 2 has an image made in the page
+    And the run status soon says "Cell 2 finished"
+    When I press "Control+S"
+    Then the browser is soon at "/admin/edit?key=/blog/ran-log&saved"
+    And the output of cell 2 shows "3 rows"
+    And the output of cell 2 is not marked "Out of date"
+    And the notebook "content/blog/ran-log/index.ipynb" has "/cells/1/outputs/0/output_type" equal to '"stream"'
+    And the notebook "content/blog/ran-log/index.ipynb" has "/cells/1/outputs/1/output_type" equal to '"display_data"'
+    And the notebook "content/blog/ran-log/index.ipynb" has "/cells/1/outputs/1/data/text~1plain/0" equal to '"<Figure size 640x480 with 1 Axes>"'
+    And the notebook "content/blog/ran-log/index.ipynb" has "/cells/1/execution_count" equal to '1'
+    When I open "/blog/ran-log/" in the browser
+    Then the page soon shows "3 rows"
+    And the built file "blog/ran-log/index.html" shows an image whose file exists
+    When I open "/admin/edit?key=/blog/ran-log" in the browser
+    And I type "print('changed')" into cell 2
+    And I press "Control+S"
+    Then the browser is soon at "/admin/edit?key=/blog/ran-log&saved"
+    And the output of cell 2 is marked "Out of date"
+    When I run "build" in the site
+    Then the command succeeds
+    And the error output says "ran-log"
+    And the error output says "out of date"

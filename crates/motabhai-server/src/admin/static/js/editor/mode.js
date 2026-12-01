@@ -15,6 +15,11 @@
 // out of the page) or, should it be found first, when its DOM is no
 // longer in the page.
 //
+// A Markdown editor whose textarea has data-mode="source" is always in
+// source mode, whatever the page's mode: a notebook's Markdown cells,
+// which have their own Preview button instead (cells.js). Its toolbar has
+// no Source button.
+//
 // Each Markdown editor's .code-editor carries data-mode="live" or
 // "source", kept current; css/46-live-core.css and the browser scenarios
 // read it. HTML and TOML editors never get the compartment, and core.js
@@ -39,13 +44,21 @@ const listeners = new Set();
 
 /** The extensions the Markdown editor over `textarea` has in `mode`. */
 function extensionsFor(mode, textarea) {
-  return mode === "live" ? live(textarea) : [];
+  return mode === "live" && !sourceOnly(textarea) ? live(textarea) : [];
 }
 
-/** Marks the view's .code-editor with the current mode. */
-function label(view) {
+/**
+ * Whether the Markdown editor over `textarea` is always in source mode.
+ * @param {HTMLTextAreaElement} textarea
+ */
+export function sourceOnly(textarea) {
+  return textarea.dataset.mode === "source";
+}
+
+/** Marks the view's .code-editor with the mode it is in. */
+function label(view, textarea) {
   const wrap = view.dom.closest(".code-editor");
-  if (wrap) wrap.dataset.mode = current;
+  if (wrap) wrap.dataset.mode = sourceOnly(textarea) ? "source" : current;
 }
 
 /** Drops the views whose DOM has left the page. */
@@ -77,7 +90,7 @@ export function setMode(mode) {
   prune();
   for (const [view, { compartment, textarea }] of views) {
     view.dispatch({ effects: compartment.reconfigure(extensionsFor(current, textarea)) });
-    label(view);
+    label(view, textarea);
   }
   for (const listener of listeners) listener(current);
 }
@@ -105,7 +118,7 @@ export function modeExtension(textarea) {
     compartment.of(extensionsFor(current, textarea)),
     ViewPlugin.define((view) => {
       views.set(view, { compartment, textarea });
-      label(view);
+      label(view, textarea);
       return { destroy: () => views.delete(view) };
     }),
   ];

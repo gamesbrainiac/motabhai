@@ -66,6 +66,17 @@ pub(crate) struct Site {
     reloads: broadcast::Sender<()>,
     /// Whether the admin UI is served.
     admin: bool,
+    /// The output images of the notebooks the admin showed last.
+    notebook_outputs: crate::admin::OutputCache,
+    /// The private Jupyter Server that runs notebook cells, once a run
+    /// started it. Stopped by [`Site::shutdown`].
+    jupyter: Arc<crate::jupyter::Jupyter>,
+    /// The run key: 32 random bytes in hex, made when the server starts and
+    /// never logged. The edit page of a notebook carries it while running
+    /// is on, and requests that run, interrupt or restart must send it
+    /// back (`admin/execute.rs`). `None` when no randomness was to be had:
+    /// then nothing runs.
+    run_key: Option<String>,
 }
 
 impl Site {
@@ -97,7 +108,30 @@ impl Site {
             deploys: Deploys::default(),
             reloads: broadcast::channel(16).0,
             admin,
+            notebook_outputs: crate::admin::OutputCache::default(),
+            jupyter: Arc::default(),
+            run_key: crate::jupyter::random_hex(32).ok(),
         }
+    }
+
+    /// The run key (see the field), for the edit page.
+    pub fn run_key(&self) -> Option<&str> {
+        self.run_key.as_deref()
+    }
+
+    /// Whether `sent` is the run key, compared in constant time.
+    pub fn is_run_key(&self, sent: Option<&[u8]>) -> bool {
+        let (Some(key), Some(sent)) = (self.run_key.as_deref(), sent) else {
+            return false;
+        };
+        let key = key.as_bytes();
+        if key.len() != sent.len() {
+            return false;
+        }
+        key.iter()
+            .zip(sent)
+            .fold(0_u8, |diff, (a, b)| diff | (a ^ b))
+            == 0
     }
 
     pub fn root(&self) -> &Path {
@@ -107,6 +141,22 @@ impl Site {
     /// Whether the admin UI is served.
     pub fn admin(&self) -> bool {
         self.admin
+    }
+
+    /// The output images of the notebooks the admin showed last.
+    pub fn notebook_outputs(&self) -> &crate::admin::OutputCache {
+        &self.notebook_outputs
+    }
+
+    /// The Jupyter Server that runs notebook cells.
+    pub fn jupyter(&self) -> &Arc<crate::jupyter::Jupyter> {
+        &self.jupyter
+    }
+
+    /// Stops what the site started that outlives a request: the Jupyter
+    /// Server and its kernels. For the dev server's shutdown.
+    pub async fn shutdown(&self) {
+        self.jupyter.stop().await;
     }
 
     pub fn output_dir(&self) -> &Path {
@@ -210,6 +260,9 @@ impl Site {
                     let _ = write!(line, ", {removed} removed");
                 }
                 println!("{line}");
+                for unfinished in &build.unfinished {
+                    eprintln!("warning: {unfinished}");
+                }
                 let changed = !matches!(self.status.borrow().outcome, Outcome::Built { .. })
                     || rebuilt > 0
                     || removed > 0;

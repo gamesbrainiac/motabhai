@@ -94,6 +94,15 @@ fn broken(site: &Site, error: &motabhai_core::Error) -> Response {
 
 /// The site, loaded afresh, or a page showing why it does not load.
 pub(super) fn load(site: &Site) -> Result<Database, Box<Response>> {
+    let db = load_quiet(site)?;
+    // Running turned off, or another Jupyter named: the one running goes.
+    super::execute::settle(site, &db);
+    Ok(db)
+}
+
+/// The site, loaded afresh, as [`load`] does, without stopping a Jupyter
+/// the site no longer wants (for the endpoints that do that themselves).
+pub(super) fn load_quiet(site: &Site) -> Result<Database, Box<Response>> {
     Project::open(site.root())
         .and_then(|project| Database::load(&project))
         .map_err(|error| Box::new(broken(site, &error)))

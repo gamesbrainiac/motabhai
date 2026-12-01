@@ -18,8 +18,9 @@ use crate::hash::Hash;
 
 /// Bumped whenever the tables change, or what is stored in them means
 /// something new; an older file is started afresh. Version 2: pages depend
-/// on asset URLs rather than asset bytes.
-const SCHEMA_VERSION: i64 = 2;
+/// on asset URLs rather than asset bytes. Version 3: a page's outputs list
+/// the image files its render made after the page.
+const SCHEMA_VERSION: i64 = 3;
 
 const SCHEMA: &str = "
     CREATE TABLE meta (key TEXT PRIMARY KEY, value BLOB NOT NULL);

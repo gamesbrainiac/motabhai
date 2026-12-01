@@ -59,7 +59,7 @@ fn found(browser: &Browser, find: &str) -> bool {
 
 /// Checks that `check` holds now and keeps holding for [`QUIET`], for things
 /// that must not happen, which cannot be waited for.
-fn stays(what: &str, mut check: impl FnMut() -> bool) {
+pub(super) fn stays(what: &str, mut check: impl FnMut() -> bool) {
     let start = Instant::now();
     loop {
         assert!(check(), "{what}");

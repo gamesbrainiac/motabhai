@@ -765,6 +765,7 @@ Feature: The admin UI
       And the file "content/hello-world/index.md" is:
         """
         +++
+        _created = 2026-11-30
         title = "Hello, World!"
         +++
         """
@@ -809,6 +810,7 @@ Feature: The admin UI
       Then the file "content/blog/one/index.md" is:
         """
         +++
+        _created = 2026-11-30
         title = "One"
         +++
         """
@@ -816,6 +818,7 @@ Feature: The admin UI
         """
         +++
         _model = "page"
+        _created = 2026-11-30
         title = "Two"
         +++
         """
@@ -1109,6 +1112,7 @@ Feature: The admin UI
       And the file "content/blog/second-post/index.md" is:
         """
         +++
+        _created = 2026-11-30
         title = "Second post"
         +++
         """
@@ -2623,10 +2627,40 @@ Feature: The admin UI
       And the response contains "data-writing"
       And the response contains 'class="doc-title"'
 
-    Scenario: The New page form is unchanged
+    Scenario: A notebook post is edited as a document
+      Given the file "models/page.toml":
+        """
+        [model]
+        formats = ["markdown", "notebook"]
+
+        [fields.title]
+        type = "string"
+        required = true
+
+        [fields.body]
+        type = "markdown"
+        body = true
+        """
+      And the notebook "content/about/index.ipynb" with the cells:
+        | kind     | source |
+        | markdown | Hello  |
+      And the notebook "content/about/index.ipynb" with the metadata:
+        """
+        {"title": "About"}
+        """
+      When the file "content/about/index.md" is removed
+      And the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response status is 200
+      And the response contains "data-writing"
+      And the response contains 'class="doc-title"'
+      And the response contains 'name="_cells"'
+
+    Scenario: The New page form keeps the form layout
       When the server is started in the site
       And I request "/admin/new?parent=/&model=page"
       Then the response status is 200
+      And the response contains 'name="title"'
       And the response does not contain "data-writing"
       And the response does not contain "doc-title"
       And the response does not contain "properties"

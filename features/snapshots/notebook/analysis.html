@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Analysis | Notebook Fixture</title>
+</head>
+<body>
+<article>
+<h1>Analysis</h1>
+<div class="nb-cell nb-markdown"><h1>Basic notebook</h1>
+<p>A café — naïve ✓ test with <em>emphasis</em>.</p>
+</div>
+<div class="nb-cell nb-code"><div class="nb-input"><pre style="background-color:#ffffff;background-color:light-dark(#ffffff,#2b303b);color:#323232;color:light-dark(#323232,#c0c5ce);">
+<span style="font-weight:bold;color:light-dark(#a71d5d,#b48ead);">import </span><span style="color:light-dark(#323232,#c0c5ce);">math
+</span><span style="color:light-dark(#62a35c,#96b5b4);">print</span><span style="color:light-dark(#323232,#c0c5ce);">(</span><span style="color:light-dark(#183691,#c0c5ce);">&#x27;</span><span style="color:light-dark(#183691,#a3be8c);">café — naïve ✓</span><span style="color:light-dark(#183691,#c0c5ce);">&#x27;</span><span style="color:light-dark(#323232,#c0c5ce);">, math.pi)</span></pre>
+</div><div class="nb-output"><pre>café — naïve ✓ 3.141592653589793
+</pre></div></div>
+<div class="nb-cell nb-code"><div class="nb-input"><pre style="background-color:#ffffff;background-color:light-dark(#ffffff,#2b303b);color:#323232;color:light-dark(#323232,#c0c5ce);">
+<span style="font-weight:bold;color:light-dark(#a71d5d,#b48ead);">import </span><span style="color:light-dark(#323232,#c0c5ce);">matplotlib.pyplot </span><span style="font-weight:bold;color:light-dark(#a71d5d,#b48ead);">as </span><span style="color:light-dark(#323232,#c0c5ce);">plt
+fig, ax </span><span style="font-weight:bold;color:light-dark(#a71d5d,#c0c5ce);">= </span><span style="color:light-dark(#323232,#c0c5ce);">plt.</span><span style="color:light-dark(#323232,#8fa1b3);">subplots</span><span style="color:light-dark(#323232,#c0c5ce);">(</span><span style="color:light-dark(#323232,#bf616a);">figsize</span><span style="font-weight:bold;color:light-dark(#a71d5d,#c0c5ce);">=</span><span style="color:light-dark(#323232,#c0c5ce);">(</span><span style="color:light-dark(#0086b3,#d08770);">2</span><span style="color:light-dark(#323232,#c0c5ce);">, </span><span style="color:light-dark(#0086b3,#d08770);">1.2</span><span style="color:light-dark(#323232,#c0c5ce);">), </span><span style="color:light-dark(#323232,#bf616a);">dpi</span><span style="font-weight:bold;color:light-dark(#a71d5d,#c0c5ce);">=</span><span style="color:light-dark(#0086b3,#d08770);">50</span><span style="color:light-dark(#323232,#c0c5ce);">)
+ax.</span><span style="color:light-dark(#323232,#8fa1b3);">plot</span><span style="color:light-dark(#323232,#c0c5ce);">([</span><span style="color:light-dark(#0086b3,#d08770);">0</span><span style="color:light-dark(#323232,#c0c5ce);">, </span><span style="color:light-dark(#0086b3,#d08770);">1</span><span style="color:light-dark(#323232,#c0c5ce);">, </span><span style="color:light-dark(#0086b3,#d08770);">2</span><span style="color:light-dark(#323232,#c0c5ce);">], [</span><span style="color:light-dark(#0086b3,#d08770);">0</span><span style="color:light-dark(#323232,#c0c5ce);">, </span><span style="color:light-dark(#0086b3,#d08770);">1</span><span style="color:light-dark(#323232,#c0c5ce);">, </span><span style="color:light-dark(#0086b3,#d08770);">0</span><span style="color:light-dark(#323232,#c0c5ce);">])
+plt.</span><span style="color:light-dark(#323232,#8fa1b3);">show</span><span style="color:light-dark(#323232,#c0c5ce);">()</span></pre>
+</div><div class="nb-output"><img src="/blog/analysis/nb-321c86c8f4457722.png" alt=""></div></div>
+<div class="nb-cell nb-code"><div class="nb-input"><pre style="background-color:#ffffff;background-color:light-dark(#ffffff,#2b303b);color:#323232;color:light-dark(#323232,#c0c5ce);">
+<span style="font-weight:bold;color:light-dark(#a71d5d,#b48ead);">import </span><span style="color:light-dark(#323232,#c0c5ce);">pandas </span><span style="font-weight:bold;color:light-dark(#a71d5d,#b48ead);">as </span><span style="color:light-dark(#323232,#c0c5ce);">pd
+pd.</span><span style="color:light-dark(#323232,#8fa1b3);">DataFrame</span><span style="color:light-dark(#323232,#c0c5ce);">({</span><span style="color:light-dark(#183691,#c0c5ce);">&#x27;</span><span style="color:light-dark(#183691,#a3be8c);">a</span><span style="color:light-dark(#183691,#c0c5ce);">&#x27;</span><span style="color:light-dark(#323232,#c0c5ce);">: [</span><span style="color:light-dark(#0086b3,#d08770);">1</span><span style="color:light-dark(#323232,#c0c5ce);">, </span><span style="color:light-dark(#0086b3,#d08770);">2</span><span style="color:light-dark(#323232,#c0c5ce);">], </span><span style="color:light-dark(#183691,#c0c5ce);">&#x27;</span><span style="color:light-dark(#183691,#a3be8c);">b</span><span style="color:light-dark(#183691,#c0c5ce);">&#x27;</span><span style="color:light-dark(#323232,#c0c5ce);">: [</span><span style="color:light-dark(#183691,#c0c5ce);">&#x27;</span><span style="color:light-dark(#183691,#a3be8c);">x</span><span style="color:light-dark(#183691,#c0c5ce);">&#x27;</span><span style="color:light-dark(#323232,#c0c5ce);">, </span><span style="color:light-dark(#183691,#c0c5ce);">&#x27;</span><span style="color:light-dark(#183691,#a3be8c);">y</span><span style="color:light-dark(#183691,#c0c5ce);">&#x27;</span><span style="color:light-dark(#323232,#c0c5ce);">]})</span></pre>
+</div><div class="nb-output"><div>
+
+<table border="1" class="dataframe">
+  <thead>
+    <tr>
+      <th></th>
+      <th>a</th>
+      <th>b</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>1</td>
+      <td>x</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>2</td>
+      <td>y</td>
+    </tr>
+  </tbody>
+</table>
+</div></div></div>
+<div class="nb-cell nb-code"><div class="nb-input"><pre style="background-color:#ffffff;background-color:light-dark(#ffffff,#2b303b);color:#323232;color:light-dark(#323232,#c0c5ce);">
+<span style="color:light-dark(#0086b3,#d08770);">1 </span><span style="font-weight:bold;color:light-dark(#a71d5d,#c0c5ce);">/ </span><span style="color:light-dark(#0086b3,#d08770);">0</span></pre>
+</div><div class="nb-output nb-error"><pre>---------------------------------------------------------------------------
+ZeroDivisionError                         Traceback (most recent call last)
+Cell In[4], line 1
+----&gt; 1 1 / 0
+
+ZeroDivisionError: division by zero</pre></div></div>
+
+</article>
+</body>
+</html>

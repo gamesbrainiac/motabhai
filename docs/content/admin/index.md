@@ -52,8 +52,18 @@ every browser has on by default.
 - **Keyboard shortcuts**, when you are not typing in a field or the code
   editor: `/` moves to the sidebar's filter, `g` then `d` goes to the
   dashboard, `g` then `p` to Pages, `n` to New and `?` lists them all.
-- **Pages** at `/admin/pages` is a table of every page with its path, model, whether it is
-  hidden and its languages, as on the [quickstart](/quickstart) page.
+- **Pages** at `/admin/pages` is a table of every page with its path, model,
+  the day it was created, whether it is hidden and its languages, as on the
+  [quickstart](/quickstart) page. The day is the page's
+  [`_created`](/content): the admin writes today's date into every page it
+  creates. A page made by hand, or before motabhai did this, records no
+  day; for it the column shows, in italics, the day its file was made on
+  your machine, which after a fresh clone is the day of the clone. Add the
+  `_created` line yourself to fix its day. The table, and the page tree in
+  the sidebar, list each page's children by that day, newest first, and by
+  name within a day. That is the admin's order only: the order of a list on
+  the site is the model's `order_by`, where `["-_created"]` gives the same
+  for pages that record their day.
 - **The theme toggle** in the top bar shows the admin light, dark, or
   following your system. The choice is kept in your browser.
 - **On a narrow screen**, below about 900 pixels, the sidebar hides behind
@@ -341,6 +351,23 @@ Saving is always your choice. Nothing is saved on its own.
   before, without drafts and without an error.
 - **This browser only.** Drafts do not follow you to another browser or
   another machine, and clearing the browser's site data removes them.
+
+## Notebook posts
+
+A page of a model that allows `"notebook"` in its `formats` can be a Jupyter
+notebook. The Pages table, the page tree and search results mark such a
+page with a Notebook tag, and its edit page shows the notebook's cells in
+place of the body: Markdown cells in the editor above (as plain source,
+each with a **Preview** button), code cells in a code
+editor with their stored outputs under them, read-only. Cells can be added,
+moved, deleted and switched between code and Markdown, and nothing is
+written until you save. See [Notebook posts](/notebook-posts) for creating
+one and for what saving keeps.
+
+With `[notebook] execute = true` on a local dev server, each code cell has a
+Run button, with Run all, Interrupt and Restart, and the outputs appear under
+the cell; see [Running cells in the admin](/notebook-posts) for what that
+needs and starts.
 
 ## Themes
 

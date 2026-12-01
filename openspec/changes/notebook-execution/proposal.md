@@ -10,7 +10,7 @@ With `notebook-posts`, a notebook post can be written and arranged in the admin,
 - **Opt-in per site, loopback only.** Running is off unless `motabhai.toml` has `[notebook] execute = true`, and only when `motabhai serve` listens on a loopback address. Otherwise the controls are disabled with the reason. Nothing ever runs without a click: not on opening, previewing or saving a post.
 - **Jupyter does the running.** On the first Run, `motabhai serve` starts `jupyter server` as a child process on a loopback port with a random token and talks to it itself. The browser only ever talks to the admin, through a few narrow endpoints behind the admin's existing guard. Without Jupyter installed, the controls are disabled with an explanation and everything else works.
 - **`motabhai build --execute`.** Re-runs every notebook post before building and publishes the fresh outputs, failing the build with the post, cell and error when a cell fails. Without the flag, builds run nothing, as before. Source files are not modified.
-- **CI and container.** Jupyter is added to the check container and CircleCI so the execution scenarios run there.
+- **CI and container.** Jupyter is added to the check container and to CircleCI's `check` and `browser` jobs so the execution scenarios run there.
 
 Not in this change: choosing or installing kernels from the admin, variable inspectors, completion or documentation lookup from the kernel, interactive widgets, input prompts (`input()`), collaborative sessions, remote Jupyter servers, running cells on a non-loopback dev server, and writing executed outputs back to source files during a build.
 
@@ -23,14 +23,16 @@ Not in this change: choosing or installing kernels from the admin, variable insp
 
 ### Modified Capabilities
 
-None in `openspec/specs/` yet. This change depends on `notebook-posts`: it replaces the outputs that change's editor shows and that change's renderer publishes, and clears its "Out of date" state.
+- `admin-draft-recovery`: "The form is kept as a draft while it is edited" excepts the results of running cells from the draft.
+
+The capabilities of `notebook-posts` (`notebook-content`, `notebook-rendering`, `admin-notebook-editor`) are not modified: they already say that stored outputs are data a run may replace, that the out-of-date mark clears when a cell is run "in the admin or in another Jupyter tool", and that only a build without `--execute` runs nothing. This change depends on `notebook-posts`, which is built.
 
 ## Impact
 
 - **`motabhai-core`**: `config.rs` gains `execute`, `jupyter` and `timeout` under `[notebook]`; `edit.rs` accepts replaced outputs for a cell on save.
 - **`motabhai-server`**: new `jupyter.rs` (finding, starting and stopping the Jupyter server, sessions and kernels, the WebSocket client), `admin/execute.rs` (the endpoints and the event stream), `form.rs` (outputs in the form), `static/js/run.js`, templates and styles. New dependency: `tokio-tungstenite` (WebSocket client) and an HTTP client for loopback (the workspace's `ureq`, or `hyper` already under `axum`).
 - **`motabhai-build` and the CLI**: `build --execute` through `jupyter nbconvert`, into the build's cache.
-- **Scenarios**: new `features/notebook_execution.feature` and `features/browser/notebook_run.feature`, tagged `@jupyter`; `features/cli/build.feature` gains the flag; a stand-in `jupyter` program under `tests/fixtures/` for the failure paths.
-- **CI**: `container/Containerfile` and `.circleci/config.yml` install Python, `jupyter-server`, `nbconvert` and `ipykernel`, and set `MOTABHAI_REQUIRE_JUPYTER=1`.
+- **Scenarios**: new `features/notebook_execution.feature` and `features/browser/notebook_run.feature`, tagged `@jupyter`; `features/notebook_saving.feature` gains the saved side of run results; `features/cli/build.feature` gains the flag; a stand-in `jupyter` program under `tests/fixtures/` for the failure paths.
+- **CI**: `container/Containerfile` and the `check` and `browser` jobs of `.circleci/config.yml` install Python, `jupyter-server`, `nbconvert` and `ipykernel`, and set `MOTABHAI_REQUIRE_JUPYTER=1`.
 - **Security surface**: the admin can now execute code. This is the reason for the opt-in, the loopback rule, the narrow endpoints and the review task dedicated to it.
 - **Docs**: the "Notebook posts" page gains running and the executing build; the configuration reference gains the `[notebook]` keys.

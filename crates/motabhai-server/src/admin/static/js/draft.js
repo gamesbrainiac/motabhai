@@ -8,18 +8,25 @@
 //
 // - The form's values are its "snapshot": the pairs of `new FormData(form)`
 //   (strings only) without `_action` and the `_add.*` flow block pickers.
-//   The snapshot at attach time is the baseline. The form is dirty when its
-//   snapshot differs from the baseline, or when the page is the answer to a
-//   refused save (`data-refused`). `[data-unsaved]` is unhidden on attach
+//   Nor does it hold a notebook code cell's run results
+//   (`_cells.<n>.outputs`, `.execution_count`, `.ran_source`) or its
+//   `.token`: drafts never keep outputs (see `RUN_INPUT`).
+//   The snapshot at attach time is the baseline. The form is edited when its
+//   snapshot differs from the baseline other than in a notebook's
+//   `_cells.rev` (see `sameEdits`), or when the page is the answer to a
+//   refused save (`data-refused`); it is dirty when edited or when a cell
+//   was run (`data-ran` on the form, set by js/run.js and gone with the
+//   page after a save), so a run alone says "Unsaved changes" but makes no
+//   draft. `[data-unsaved]` is unhidden on attach
 //   and stays rendered, a live region whose text changes: "Unsaved changes"
 //   while dirty, empty while clean (one appearing with its text is not
 //   announced).
-// - 500 ms after the last change a dirty form is written to localStorage
+// - 500 ms after the last change an edited form is written to localStorage
 //   under `motabhai:draft:<draft key>` as
 //   `{ at, revision, pairs, pending?, saved? }` (`at` in ms since the
 //   epoch, `revision` the page's `data-revision`, `pairs` string pairs,
 //   `pending` set by a submitted save, `saved` the pairs that save sent when
-//   they were not the draft's); a clean form removes its entry. When an
+//   they were not the draft's); an unedited form removes its entry. When an
 //   entry cannot be written (storage full), the entry is removed, so an
 //   older draft is never offered as if it were the latest.
 // - On load, entries older than 30 days, and entries not of that shape, are
@@ -50,10 +57,15 @@ const DEBOUNCE = 500;
 /** Drafts older than this are forgotten. */
 const MAX_AGE = 30 * 24 * 60 * 60 * 1000;
 
-/** Whether the pair named `name` belongs in a draft: not the form's action
- * nor the flow block pickers. */
+/** The inputs a notebook's code cell carries for the results of a run and
+ * the page's name for the cell (js/run.js): not something typed, and never
+ * in a draft, so a restored draft shows the file's outputs. */
+const RUN_INPUT = /^_cells\.\d+\.(outputs|execution_count|ran_source|token)$/;
+
+/** Whether the pair named `name` belongs in a draft: not the form's action,
+ * the flow block pickers, nor a notebook cell's run results. */
 function kept(name) {
-  return name !== "_action" && !name.startsWith("_add.");
+  return name !== "_action" && !name.startsWith("_add.") && !RUN_INPUT.test(name);
 }
 
 /** The values the form would submit, as `[name, value]` string pairs. */
@@ -91,6 +103,20 @@ function isDraft(entry) {
 
 function same(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** The name of a notebook form's revision input: which file its cells were
+ * read from. It is kept in drafts, so a restored draft is saved against the
+ * file it was made from (and refused if that changed), but it is not
+ * something the person typed: two snapshots that differ only in it hold the
+ * same edits. */
+const REVISION_INPUT = "_cells.rev";
+
+/** Whether two snapshots hold the same edits: equal but for the revision
+ * input. */
+function sameEdits(a, b) {
+  const edits = (pairs) => pairs.filter(([name]) => name !== REVISION_INPUT);
+  return same(edits(a), edits(b));
 }
 
 function forget(key) {
@@ -132,8 +158,15 @@ function attach(form) {
   // functions below.
   const state = { form, baseline, offered: null, restoring: false, hideBanner, refresh };
 
+  /** Whether the form holds edits a draft keeps. */
+  function edited() {
+    return refused || !sameEdits(snapshot(form), baseline);
+  }
+
+  /** Whether the page has unsaved changes: edits, or the results of a run
+   * (`data-ran`, set by js/run.js), which no draft keeps. */
   function dirty() {
-    return refused || !same(snapshot(form), baseline);
+    return edited() || form.hasAttribute("data-ran");
   }
 
   function hideBanner() {
@@ -150,7 +183,7 @@ function attach(form) {
     clearTimeout(timer);
     timer = null;
     const pairs = snapshot(form);
-    if (dirty()) {
+    if (edited()) {
       const entry = { at: Date.now(), revision: form.dataset.revision, pairs };
       if (pending) entry.pending = true;
       keep(entry);
@@ -169,9 +202,8 @@ function attach(form) {
 
   /** Recomputes the indicator and schedules the draft to be written. */
   function refresh() {
-    const isDirty = dirty();
-    mark(isDirty);
-    if (isDirty && state.offered) hideBanner();
+    mark(dirty());
+    if (edited() && state.offered) hideBanner();
     clearTimeout(timer);
     timer = setTimeout(store, DEBOUNCE);
   }
@@ -206,8 +238,8 @@ function attach(form) {
     if (!entry?.pending) return entry;
     const landed =
       entry.revision !== form.dataset.revision ||
-      same(entry.pairs, baseline) ||
-      (entry.saved !== undefined && same(entry.saved, baseline));
+      sameEdits(entry.pairs, baseline) ||
+      (entry.saved !== undefined && sameEdits(entry.saved, baseline));
     if (landed) {
       forget(key);
       return null;
@@ -230,7 +262,7 @@ function attach(form) {
     const entry = read(key);
     if (entry !== null && !isDraft(entry)) forget(key);
     const stored = settled(isDraft(entry) ? entry : null);
-    if (stored && same(stored.pairs, baseline)) forget(key);
+    if (stored && sameEdits(stored.pairs, baseline)) forget(key);
     else if (stored) offer(stored);
   }
 
@@ -332,10 +364,11 @@ async function restore(state, entry) {
   }
 }
 
-/** Focuses the body editor, or else the first field of the form. */
+/** Focuses the body editor (a notebook's first cell), or else the first
+ *  field of the form. */
 function focusForm(form) {
   const target =
-    form.querySelector("#fields .doc-body textarea[data-editor]") ||
+    form.querySelector("#fields .doc-body textarea[data-editor], #fields section.cell textarea") ||
     [...form.querySelectorAll("#fields input, #fields select, #fields textarea")].find(
       (el) => el.type !== "hidden" && !el.disabled && el.getClientRects().length > 0,
     );

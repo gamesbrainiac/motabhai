@@ -1356,38 +1356,85 @@ fn cursor_at_end_of_line(world: &mut SiteWorld, name: String, line: usize) {
 
 // Then: speed.
 
-/// Runs `body` (see [`in_editor`]) once in the editor of `name`; it must
-/// evaluate to the average time of the transactions it timed, in
-/// milliseconds, which must be under `budget`.
-fn average_under(world: &SiteWorld, name: &str, what: &str, budget: f64, body: &str) {
+/// Absolute floor, in milliseconds, under which a long document's
+/// average transaction time never fails a ratio check: below it the
+/// measurement is noise.
+const SPEED_FLOOR_MS: f64 = 0.5;
+
+/// Runs `measure` (the body of an async function, see [`in_editor`]) in
+/// the editor of `name` twice: first with the document cut down to its
+/// first `short_lines` lines, then with the whole document back. `measure`
+/// receives `view` and must return the average time of the transactions
+/// it timed, in milliseconds. The long average must be at most `ratio`
+/// times the short one (or under [`SPEED_FLOOR_MS`]), so the cost of a
+/// transaction does not grow with the length of the document.
+fn average_ratio(
+    world: &SiteWorld,
+    name: &str,
+    what: &str,
+    short_lines: usize,
+    ratio: f64,
+    measure: &str,
+) {
     let browser = browser(world);
     wait_for_editor(browser, name);
-    let script = in_editor(name, &[], body);
+    let body = format!(
+        "const view = await editorView();
+         const measure = async (view) => {{ {measure} }};
+         const full = view.state.doc.toString();
+         const lines = view.state.doc.lines;
+         if (lines <= {short_lines}) return `the editor has only ${{lines}} lines`;
+         const cut = view.state.doc.line({short_lines}).to;
+         view.dispatch({{ changes: {{ from: cut, to: view.state.doc.length }} }});
+         const short = await measure(view);
+         view.dispatch({{ changes: {{ from: 0, to: view.state.doc.length, insert: full }} }});
+         const long = await measure(view);
+         return JSON.stringify({{ short, long, lines }});"
+    );
+    let script = in_editor(name, &[], &body);
     let value = browser
         .tab
         .evaluate(&script, true)
         .unwrap_or_else(|e| panic!("{what}: the page could not run the check: {e:#}"))
         .value
         .unwrap_or_default();
-    let Some(average) = value.as_f64() else {
+    let Some(text) = value.as_str() else {
         panic!("{what}: the check gave {value}");
     };
+    let Ok(times) = serde_json::from_str::<serde_json::Value>(text) else {
+        panic!("{what}: {text}");
+    };
+    let (short, long) = (
+        times["short"].as_f64().unwrap(),
+        times["long"].as_f64().unwrap(),
+    );
+    let lines = times["lines"].as_u64().unwrap();
+    println!(
+        "{what}: {short:.3} ms on average in {short_lines} lines, {long:.3} ms in {lines} lines"
+    );
     assert!(
-        average < budget,
-        "{what}: {average:.3} ms on average, over the budget of {budget} ms"
+        long < SPEED_FLOOR_MS || long <= short * ratio,
+        "{what}: {long:.3} ms on average in {lines} lines, more than {ratio} times the \
+         {short:.3} ms in {short_lines} lines (and over {SPEED_FLOOR_MS} ms)"
     );
 }
 
 /// Moves the cursor of `name` from the start of line 1 down `count`
 /// lines, one selection-only transaction per line dispatched through the
-/// `CodeMirror` view, and checks the average time of a transaction.
+/// `CodeMirror` view, and compares the average time of a transaction in
+/// the whole document with that in its first `short_lines` lines.
 #[then(
-    expr = "moving the cursor of {string} down {int} lines one at a time takes under {float} ms a line"
+    expr = "moving the cursor of {string} down {int} lines one at a time costs no more than {float} times as much as in its first {int} lines"
 )]
-fn cursor_moves_quick(world: &mut SiteWorld, name: String, count: usize, budget: f64) {
-    let body = format!(
-        "const view = await editorView();
-         const n = {count};
+fn cursor_moves_quick(
+    world: &mut SiteWorld,
+    name: String,
+    count: usize,
+    ratio: f64,
+    short_lines: usize,
+) {
+    let measure = format!(
+        "const n = {count};
          if (view.state.doc.lines <= n) return `the editor has only ${{view.state.doc.lines}} lines`;
          view.dispatch({{ selection: {{ anchor: 0 }} }});
          const start = performance.now();
@@ -1396,26 +1443,33 @@ fn cursor_moves_quick(world: &mut SiteWorld, name: String, count: usize, budget:
          }}
          return (performance.now() - start) / n;"
     );
-    average_under(
+    average_ratio(
         world,
         &name,
         &format!("moving the cursor of {name:?} down {count} lines"),
-        budget,
-        &body,
+        short_lines,
+        ratio,
+        &measure,
     );
 }
 
 /// Inserts `count` characters at the start of line `line` of `name`, one
 /// transaction per character, each at the same position, through the
-/// `CodeMirror` view, and checks the average time of a transaction.
+/// `CodeMirror` view, and compares the average time of a transaction in
+/// the whole document with that in its first `short_lines` lines.
 #[then(
-    expr = "typing {int} characters at line {int} of {string} one at a time takes under {float} ms a character"
+    expr = "typing {int} characters at line {int} of {string} one at a time costs no more than {float} times as much as in its first {int} lines"
 )]
-fn typing_quick(world: &mut SiteWorld, count: usize, line: usize, name: String, budget: f64) {
-    let body = format!(
-        "const view = await editorView();
-         const n = {count};
-         if (view.state.doc.lines < {line}) return `the editor has only ${{view.state.doc.lines}} lines`;
+fn typing_quick(
+    world: &mut SiteWorld,
+    count: usize,
+    line: usize,
+    name: String,
+    ratio: f64,
+    short_lines: usize,
+) {
+    let measure = format!(
+        "const n = {count};
          const at = view.state.doc.line({line}).from;
          view.dispatch({{ selection: {{ anchor: at }} }});
          const start = performance.now();
@@ -1425,12 +1479,13 @@ fn typing_quick(world: &mut SiteWorld, count: usize, line: usize, name: String, 
          }}
          return (performance.now() - start) / n;"
     );
-    average_under(
+    average_ratio(
         world,
         &name,
         &format!("typing {count} characters into {name:?}"),
-        budget,
-        &body,
+        short_lines,
+        ratio,
+        &measure,
     );
 }
 

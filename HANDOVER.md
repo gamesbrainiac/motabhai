@@ -1,3 +1,86 @@
+# Handover: notebook-posts and notebook-execution built
+
+Written 2026-12-01 (later the same day as the entry below). Both changes
+are built on branches cut one from the other and are NOT pushed, merged or
+archived:
+
+- `notebook-posts`: branch `notebook-posts`, commit `a2ee057`. All 38 tasks
+  done; `scripts/check` passed in the container (1,575 scenarios).
+- `notebook-execution`: branch `notebook-execution`, on top of it. All 27
+  tasks done. See the commit on that branch for the check result.
+
+## Left for the maintainer
+
+- Push both branches and confirm CircleCI (`check`, four `browser` shards,
+  `specs`). The CircleCI side of Jupyter (Debian packages in `check` and
+  `browser`, `MOTABHAI_REQUIRE_JUPYTER=1`) is only syntax-checked.
+- Merge, then archive both changes in order (`openspec archive
+  notebook-posts`, then `notebook-execution`) and run `scripts/check-specs`.
+  `notebook-posts` has a MODIFIED delta for `admin-writing-layout`;
+  `notebook-execution` has one for `admin-draft-recovery`.
+- Decide: Markdown cells of an uploaded notebook are not sanitised (as
+  Markdown posts are not), so a script in someone else's notebook runs in
+  the admin's origin through the preview frame. Options: sanitise uploaded
+  notebooks' Markdown cells, or sandbox the preview iframe.
+- The release (version, tag, formula) is not started.
+
+## Running the Jupyter scenarios
+
+`@jupyter` scenarios are skipped unless Jupyter is found. On this Mac:
+
+```sh
+uv venv target/jupyter && uv pip install --python target/jupyter/bin/python \
+  "jupyter-server>=2,<3" nbconvert ipykernel matplotlib
+MOTABHAI_JUPYTER=$PWD/target/jupyter/bin/jupyter MOTABHAI_REQUIRE_JUPYTER=1 \
+  cargo test --test bdd --locked            # about 2 minutes, 1,388 scenarios
+```
+
+Add the three browser variables for `@browser @jupyter` scenarios. The
+container and CircleCI have Debian's Jupyter Server 2.15.
+
+## What to know before changing this code
+
+- **Run key.** `run`, `interrupt` and `restart` need the header
+  `X-Motabhai-Run` holding a per-process secret that the edit page carries
+  in `data-run-key` on `.run-bar`. Without it any local process could run
+  code (the guard treats a request with no `Origin` as same-origin).
+- **Token.** Jupyter's token is in a 0600 config file in a private 0700
+  directory, never in the environment or on a command line. Code in a cell
+  runs as the user and can still read it; that is documented, not prevented.
+- **Saving a notebook** is refused when `_cells.rev` is not the file's
+  revision. Cells are matched to the file by index, so never relax this.
+- **Staleness** is `stale_at` (execution count) plus `stale_outputs` (a
+  fingerprint of the outputs); the form's `ran_source` marks a cell edited
+  after its run.
+- **Stream output** is sent as appends, flushed every 100 ms, and capped at
+  1 MiB per stream output and 4 MiB per run.
+- **Each task's scenarios were run by the coordinator before ticking**, and
+  each change had a report-only review by an agent that wrote none of it.
+  The two reviews found the notebook-scrambling save, the black SVG plots,
+  the keyless run endpoint and the token in cell output. Keep doing both.
+
+## Known gaps
+
+- Integers beyond 64 bits are rewritten as floats on save; a notebook with
+  `NaN` or `Infinity` is refused as invalid JSON.
+- SVG-only plots lose `<use>` glyphs and ids when sanitised; PNG is
+  preferred when both are stored.
+- Code cells indent by two spaces (the bundle does not export `indentUnit`).
+- Add, delete and switch kind have buttons but no keyboard shortcut;
+  `attachment:` images do not show in the live editor.
+- No cap on the number of kernels; Jupyter's port is picked by
+  bind-then-drop (a Unix socket would remove it); Windows is linted at
+  best, never run, and only the Jupyter child is killed there.
+- A draft made against an older revision of a notebook can be restored but
+  never saved; a run in flight when a draft is restored is lost.
+- Selecting all of a multi-line cell and typing over it left a trailing
+  newline in headless Chrome; the step works around it and a real browser
+  was not checked.
+- No scenario covers an executing build stopped by SIGTERM, the interrupt
+  race fix, or the per-notebook session lock.
+
+---
+
 # Handover: notion-like-editor done and archived; notebook-posts and notebook-execution are next
 
 Written 2026-12-01. New work is specified with OpenSpec now (`openspec/`,

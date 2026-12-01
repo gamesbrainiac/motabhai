@@ -50,15 +50,41 @@ The edit page of a notebook record SHALL use the writing layout with the title a
 - **THEN** the preview frame soon shows the edited text
 
 ### Requirement: Markdown cells use the Markdown editor
-Each Markdown cell SHALL be edited with the admin's Markdown editor: live preview, the Source toggle, the toolbar, typing shortcuts and the slash menu, behaving as specified for Markdown fields. An empty Markdown cell SHALL show the empty-editor hint. Raw cells SHALL be shown as plain text editors without rendering.
+Each Markdown cell SHALL be edited with the admin's Markdown editor, always in source mode: the text is shown as written, never drawn in place, and the cell's toolbar has no Source toggle. The toolbar, typing shortcuts and the slash menu SHALL behave as specified for Markdown fields. An empty Markdown cell SHALL show the empty-editor hint. Raw cells SHALL be shown as plain text editors without rendering. Markdown fields outside a notebook SHALL keep live mode.
 
-#### Scenario: A Markdown cell renders in place
+#### Scenario: A Markdown cell shows its text as written
 - **GIVEN** a Markdown cell "Some **bold** text" with the cursor in another cell
-- **THEN** the cell shows "Some bold text"
+- **THEN** the cell shows "Some **bold** text" and its toolbar has no "Source" button
 
 #### Scenario: The slash menu works in a cell
 - **WHEN** "/" is typed on an empty line of a Markdown cell and "Heading 2" is chosen
 - **THEN** that cell's text has "## " on that line
+
+### Requirement: A Markdown cell can be previewed
+Each Markdown cell SHALL have a "Preview" toggle button, which code and raw cells lack. Pressing it SHALL replace that cell's editor with its current text, saved or not, rendered as the site publishes it and sanitised so that nothing in it can run in the admin, without reloading or writing anything. Pressing it again, or double-clicking the preview, SHALL bring the editor back with the focus in it. Cells SHALL open for editing, and a toggle SHALL work on its cell alone.
+
+#### Scenario: Preview shows the cell rendered
+- **GIVEN** a Markdown cell "Some **bold** text"
+- **WHEN** "Preview" is pressed on it
+- **THEN** the cell shows "Some bold text" with "bold" in bold, its editor is hidden, and the page has not reloaded
+
+#### Scenario: Back to editing
+- **GIVEN** a Markdown cell being previewed
+- **WHEN** "Preview" is pressed again
+- **THEN** the editor is shown with the cell's text and the cursor in it
+
+#### Scenario: Unsaved text is previewed
+- **WHEN** "# Fresh words" is typed into a Markdown cell and "Preview" is pressed
+- **THEN** the preview shows the heading "Fresh words" and the file is unchanged
+
+#### Scenario: A script does not run
+- **GIVEN** a Markdown cell holding a script that would change the page's title
+- **WHEN** "Preview" is pressed on it
+- **THEN** the title is unchanged
+
+#### Scenario: An empty cell
+- **WHEN** "Preview" is pressed on an empty Markdown cell
+- **THEN** the preview says there is nothing to preview
 
 ### Requirement: Code cells use a code editor
 Each code cell SHALL be edited in a monospace code editor with syntax colours for the notebook's language when it is one the editor supports, with no live preview, toolbar or slash menu. Tab SHALL indent, with Escape then Tab leaving the editor. The cell SHALL be visually distinct from Markdown cells and labelled as code for assistive technology.
@@ -162,6 +188,18 @@ Saving SHALL change only what was edited: sources of edited cells, the order and
 - **GIVEN** a version 4.5 notebook
 - **WHEN** a cell is added and the page is saved
 - **THEN** the new cell has an id that no other cell has
+
+### Requirement: A notebook changed on disk is not overwritten
+The edit page SHALL carry the revision of the notebook file its cells were read from. A save, a cell action, a restored draft or a preview whose cells were read from another revision than the file's now SHALL write nothing and say that the notebook changed on disk and the page needs reloading, keeping the typed text, and SHALL keep doing so until the page is reloaded. After a reload the save SHALL succeed.
+
+#### Scenario: A save after Jupyter changed the file is refused
+- **GIVEN** a notebook's edit page is open
+- **WHEN** a cell is inserted at the top in Jupyter and saved, and then a cell is edited on the page and the page is saved
+- **THEN** the file is as Jupyter wrote it, and the page says the notebook changed on disk and still holds the edited text
+
+#### Scenario: Saving after a reload works
+- **WHEN** the page is then reloaded, the cell edited again and the page saved
+- **THEN** the file has Jupyter's new cell and the edit
 
 ### Requirement: A changed notebook is written as Jupyter writes it
 A notebook that is written SHALL be valid version 4 JSON in Jupyter's own style: one-space indentation, each cell's source as a list of lines, non-ASCII characters unescaped, the order of keys as read, and a final newline. A notebook last written by Jupyter and then edited in one cell SHALL therefore differ from its previous text only in that cell and `metadata.motabhai`.

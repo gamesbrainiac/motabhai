@@ -309,6 +309,47 @@ Feature: Unsaved changes and drafts in a browser
       Then the input "Title" soon holds "About us"
       And the input "Hidden" holds "true"
 
+    # Uses steps of browser_notebook.rs, notebooks.rs and jupyter.rs (see
+    # browser/notebook_run.feature).
+    @jupyter
+    Scenario: Run results are not in the draft
+      Given the file "models/post.toml":
+        """
+        [model]
+        formats = ["notebook"]
+
+        [fields.title]
+        type = "string"
+
+        [fields.body]
+        type = "markdown"
+        body = true
+        """
+      And the file "templates/post.html":
+        """
+        <body>{{ this.body }}</body>
+        """
+      And the notebook "content/nb/index.ipynb" with the cells:
+        | kind | source   | output |
+        | code | print(1) | 1      |
+      And the notebook "content/nb/index.ipynb" with the metadata:
+        """
+        {"_model": "post", "title": "Numbers"}
+        """
+      And the site uses the test Jupyter
+      When the server is started in the site
+      And I open "/admin/edit?key=/nb" in the browser
+      And I type "print(6 * 7)" into cell 1
+      And I click "Run" on cell 1
+      Then the output of cell 1 shows "42"
+      When a draft of "/nb" is soon kept
+      And I open "/admin/edit?key=/about" in the browser
+      And I open "/admin/edit?key=/nb" in the browser
+      Then the draft banner is shown
+      And the draft of "/nb" soon contains "print(6 * 7)"
+      And the draft of "/nb" holds no run results
+      And the draft of "/nb" does not contain "42"
+
   # spec: admin-draft-recovery/A draft is offered, never applied by itself
   Rule: A draft is offered, never applied by itself
 

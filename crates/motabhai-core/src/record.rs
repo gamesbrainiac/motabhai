@@ -32,9 +32,21 @@
 //! primary record's model, except that it cannot set `_model` and leaves
 //! out whatever it does not translate: missing fields fall back to
 //! `index.md`.
+//!
+//! A notebook (`index.ipynb`, `index.<lang>.ipynb`) is read the same way:
+//! its fields and system fields are the object at `metadata.motabhai`,
+//! converted to the TOML values front matter would give (a JSON string
+//! for a `date` or `datetime` field is read as a TOML date), so they go
+//! through the same validation. `null` means the key is not set. The
+//! model's body field holds the whole notebook as [`Value::Notebook`].
+//! Positions inside the JSON are not tracked, so problems with its fields
+//! are reported against the file as a whole.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::ops::Range;
+use std::path::Path;
+use std::sync::Arc;
 
 use toml::Spanned;
 
@@ -44,8 +56,10 @@ use crate::de::{Entries, shift};
 use crate::error::{Error, SourceFile};
 use crate::field::{Block, Field, FieldType, Value};
 use crate::model::{
-    BlockModel, DEFAULT_MODEL, FLOWBLOCKS_DIR, MODELS_DIR, Model, Models, SlugFormat, SlugPart,
+    BlockModel, DEFAULT_MODEL, FLOWBLOCKS_DIR, Format, MODELS_DIR, Model, Models, SlugFormat,
+    SlugPart,
 };
+use crate::notebook::Notebook;
 
 /// A content file split into front matter and body.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -126,6 +140,8 @@ pub(crate) struct ParsedRecord {
     pub slug: Option<(String, Range<usize>)>,
     pub hidden: Option<bool>,
     pub discoverable: Option<bool>,
+    /// The day the record was created (`_created`), when the file says.
+    pub created: Option<jiff::civil::Date>,
     /// Whether the file set `_template`.
     pub template_set: bool,
     pub fields: BTreeMap<String, Value>,
@@ -133,6 +149,17 @@ pub(crate) struct ParsedRecord {
     pub redirect_from: Vec<String>,
     /// The span used for errors about the file as a whole: its first line.
     pub head_span: Range<usize>,
+    /// The format of the file.
+    pub format: Format,
+}
+
+/// The format of a content file, from its extension: a notebook for
+/// `.ipynb`, Markdown otherwise.
+pub(crate) fn format_of(path: &Path) -> Format {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .and_then(Format::from_extension)
+        .unwrap_or(Format::Markdown)
 }
 
 /// Which kind of content file is being parsed.
@@ -162,12 +189,39 @@ struct SystemFields {
     slug: Option<(String, Range<usize>)>,
     hidden: Option<bool>,
     discoverable: Option<bool>,
+    created: Option<jiff::civil::Date>,
     redirect_from: Vec<String>,
 }
 
-/// Parses a content file. Every problem is pushed to `errors`; the result is
-/// `None` only if the file is too broken to say anything about.
+/// Parses a content file, Markdown or a notebook by its extension. Every
+/// problem is pushed to `errors`; the result is `None` only if the file is
+/// too broken to say anything about.
 pub(crate) fn parse(
+    file: &SourceFile,
+    models: &Models,
+    parent: ParentInfo<'_>,
+    kind: Kind<'_>,
+    errors: &mut Vec<Error>,
+) -> Option<ParsedRecord> {
+    match format_of(file.path()) {
+        Format::Markdown => parse_markdown(file, models, parent, kind, errors),
+        Format::Notebook => {
+            // Positions in the JSON are not tracked, so every problem is
+            // about the file as a whole (a JSON syntax error excepted).
+            let mut found = Vec::new();
+            let parsed = parse_notebook(file, models, parent, kind, &mut found);
+            errors.extend(found.into_iter().map(|e| match e {
+                Error::Source(d) if d.code_str() != "motabhai::content::invalid_notebook" => {
+                    (*d).without_span().into()
+                }
+                other => other,
+            }));
+            parsed
+        }
+    }
+}
+
+fn parse_markdown(
     file: &SourceFile,
     models: &Models,
     parent: ParentInfo<'_>,
@@ -181,7 +235,6 @@ pub(crate) fn parse(
             return None;
         }
     };
-    let head_span = head_span(file.text());
     let entries: Entries<toml::Value> = match toml::from_str(doc.front_matter) {
         Ok(entries) => entries,
         Err(e) => {
@@ -189,13 +242,131 @@ pub(crate) fn parse(
             return None;
         }
     };
-    let offset = doc.front_offset;
+    let content = Content {
+        file,
+        offset: doc.front_offset,
+        spanned: DeTable::parse(doc.front_matter).ok(),
+        body: Body::Markdown(&doc),
+    };
+    parse_entries(&content, entries.0, models, parent, kind, errors)
+}
+
+fn parse_notebook(
+    file: &SourceFile,
+    models: &Models,
+    parent: ParentInfo<'_>,
+    kind: Kind<'_>,
+    errors: &mut Vec<Error>,
+) -> Option<ParsedRecord> {
+    let notebook = match Notebook::parse(file.text()) {
+        Ok(notebook) => notebook,
+        Err(e) => {
+            errors.push(e.diagnostic(file).into());
+            return None;
+        }
+    };
+    let metadata = notebook.metadata().and_then(|m| m.get("motabhai"));
+    let entries = match metadata {
+        None | Some(serde_json::Value::Null) => Vec::new(),
+        Some(serde_json::Value::Object(map)) => map
+            .iter()
+            .filter_map(|(key, value)| {
+                let value = json_to_toml(value)?;
+                Some((Spanned::new(0..0, key.clone()), Spanned::new(0..0, value)))
+            })
+            .collect(),
+        Some(_) => {
+            errors.push(
+                file.error(
+                    "motabhai::content::invalid_notebook",
+                    None,
+                    "the notebook's `metadata.motabhai` is not an object",
+                )
+                .with_help("`metadata.motabhai` holds the record's fields, keyed by name")
+                .into(),
+            );
+            return None;
+        }
+    };
+    let content = Content {
+        file,
+        offset: 0,
+        spanned: None,
+        body: Body::Notebook(Arc::new(notebook)),
+    };
+    parse_entries(&content, entries, models, parent, kind, errors)
+}
+
+/// A JSON value of a notebook's metadata as the TOML value front matter
+/// would hold: `None` for `null`, which leaves the key unset.
+pub(crate) fn json_to_toml(value: &serde_json::Value) -> Option<toml::Value> {
+    use serde_json::Value as Json;
+    Some(match value {
+        Json::Null => return None,
+        Json::Bool(b) => toml::Value::Boolean(*b),
+        Json::Number(n) => match n.as_i64() {
+            Some(i) => toml::Value::Integer(i),
+            None => toml::Value::Float(n.as_f64()?),
+        },
+        Json::String(s) => toml::Value::String(s.clone()),
+        Json::Array(items) => toml::Value::Array(items.iter().filter_map(json_to_toml).collect()),
+        Json::Object(map) => toml::Value::Table(
+            map.iter()
+                .filter_map(|(k, v)| Some((k.clone(), json_to_toml(v)?)))
+                .collect(),
+        ),
+    })
+}
+
+/// The parts of a content file that field validation reads.
+struct Content<'a> {
+    file: &'a SourceFile,
+    /// Where the front matter starts in the file, which the spans of
+    /// entries are relative to.
+    offset: usize,
+    /// The front matter with the span of every value, for errors inside
+    /// flow blocks.
+    spanned: Option<toml::Spanned<DeTable<'a>>>,
+    body: Body<'a>,
+}
+
+/// What becomes the body field.
+enum Body<'a> {
+    /// The text after a Markdown file's front matter.
+    Markdown(&'a Document<'a>),
+    /// A whole notebook.
+    Notebook(Arc<Notebook>),
+}
+
+impl Body<'_> {
+    fn format(&self) -> Format {
+        match self {
+            Self::Markdown(_) => Format::Markdown,
+            Self::Notebook(_) => Format::Notebook,
+        }
+    }
+}
+
+/// Validates a content file's entries (system fields and fields) against
+/// its model, the same way for both formats.
+fn parse_entries(
+    content: &Content<'_>,
+    entries: Vec<(Spanned<String>, Spanned<toml::Value>)>,
+    models: &Models,
+    parent: ParentInfo<'_>,
+    kind: Kind<'_>,
+    errors: &mut Vec<Error>,
+) -> Option<ParsedRecord> {
+    let file = content.file;
+    let head_span = head_span(file.text());
+    let offset = content.offset;
+    let format = content.body.format();
 
     let mut system = SystemFields::default();
     let mut user = Vec::new();
-    for (key, value) in entries.0 {
+    for (key, value) in entries {
         if key.get_ref().starts_with('_') {
-            read_system_field(file, &key, value, offset, &mut system, errors);
+            read_system_field(file, &key, value, offset, format, &mut system, errors);
         } else {
             user.push((key, value));
         }
@@ -222,7 +393,10 @@ pub(crate) fn parse(
                 .as_ref()
                 .map_or(head_span.clone(), |(_, span)| span.clone());
             let id = resolve_model(file, models, parent, system.model.as_ref(), errors)?;
-            check_allowed(file, parent, &id, model_span, errors);
+            check_allowed(file, parent, &id, model_span.clone(), errors);
+            if let Some(model) = models.get(&id) {
+                check_format(file, model, format, model_span, errors);
+            }
             id
         }
         Kind::Alternative(model) => {
@@ -248,9 +422,11 @@ pub(crate) fn parse(
         slug: system.slug,
         hidden: system.hidden,
         discoverable: system.discoverable,
+        created: system.created,
         fields: BTreeMap::new(),
         redirect_from: system.redirect_from,
         head_span,
+        format,
     };
     // A model that exists but failed to load was already reported; skip
     // validating against it rather than guessing.
@@ -259,10 +435,8 @@ pub(crate) fn parse(
             record.template.clone_from(&model.template);
         }
         let ctx = FieldCtx {
-            file,
+            content,
             models,
-            doc: &doc,
-            spanned: DeTable::parse(doc.front_matter).ok(),
             complete: matches!(kind, Kind::Primary),
         };
         record.fields = validate_fields(&ctx, model, user, errors);
@@ -270,14 +444,50 @@ pub(crate) fn parse(
     Some(record)
 }
 
+/// Reports a content file in a format its model does not list in
+/// `formats`.
+fn check_format(
+    file: &SourceFile,
+    model: &Model,
+    format: Format,
+    span: Range<usize>,
+    errors: &mut Vec<Error>,
+) {
+    if model.formats.contains(&format) {
+        return;
+    }
+    let what = match format {
+        Format::Markdown => "Markdown records",
+        Format::Notebook => "notebook records",
+    };
+    let allowed: Vec<String> = model
+        .formats
+        .iter()
+        .map(|f| format!("\"{}\"", f.name()))
+        .collect();
+    errors.push(
+        file.error(
+            "motabhai::content::format_not_allowed",
+            Some(span),
+            format!(
+                "the `{}` model does not allow {what}: its formats are {}",
+                model.id,
+                allowed.join(", ")
+            ),
+        )
+        .with_help(format!(
+            "add \"{}\" to `model.formats` in `{MODELS_DIR}/{}.toml`, or use a model that allows it",
+            format.name(),
+            model.id
+        ))
+        .into(),
+    );
+}
+
 /// What field validation reads besides the fields themselves.
 struct FieldCtx<'a> {
-    file: &'a SourceFile,
+    content: &'a Content<'a>,
     models: &'a Models,
-    doc: &'a Document<'a>,
-    /// The front matter with the span of every value, for errors inside
-    /// flow blocks.
-    spanned: Option<toml::Spanned<DeTable<'a>>>,
     /// Whether required fields and defaults apply: true for `index.md`,
     /// false for an alternative, which falls back to it.
     complete: bool,
@@ -288,6 +498,7 @@ fn read_system_field(
     key: &Spanned<String>,
     value: Spanned<toml::Value>,
     offset: usize,
+    format: Format,
     system: &mut SystemFields,
     errors: &mut Vec<Error>,
 ) {
@@ -323,6 +534,10 @@ fn read_system_field(
         }
         ("_hidden", toml::Value::Boolean(b)) => system.hidden = Some(b),
         ("_discoverable", toml::Value::Boolean(b)) => system.discoverable = Some(b),
+        ("_created", value) => match created_date(&value, format) {
+            Some(date) => system.created = Some(date),
+            None => errors.push(wrong_type("a date such as 2026-11-29")),
+        },
         ("_redirect_from", toml::Value::Array(items)) => {
             for item in items {
                 match item.as_str().map(check_redirect) {
@@ -363,9 +578,23 @@ fn read_system_field(
                 Some(shift(key.span(), offset)),
                 format!("unknown system field `{name}`"),
             )
-            .with_help("the system fields are `_model`, `_template`, `_slug`, `_hidden`, `_discoverable` and `_redirect_from`; other fields must not start with `_`")
+            .with_help("the system fields are `_model`, `_template`, `_slug`, `_hidden`, `_discoverable`, `_created` and `_redirect_from`; other fields must not start with `_`")
             .into(),
         ),
+    }
+}
+
+/// The date `_created` holds: a TOML date without a time, or, in a
+/// notebook's metadata, which has no dates, a string that is one.
+fn created_date(value: &toml::Value, format: Format) -> Option<jiff::civil::Date> {
+    let datetime = match value {
+        toml::Value::Datetime(datetime) => *datetime,
+        toml::Value::String(text) if format == Format::Notebook => text.trim().parse().ok()?,
+        _ => return None,
+    };
+    match (datetime.date, datetime.time) {
+        (Some(date), None) => crate::field::convert_date(date).ok(),
+        _ => None,
     }
 }
 
@@ -467,8 +696,9 @@ fn validate_fields(
     entries: Vec<(Spanned<String>, Spanned<toml::Value>)>,
     errors: &mut Vec<Error>,
 ) -> BTreeMap<String, Value> {
-    let FieldCtx { file, doc, .. } = *ctx;
-    let offset = doc.front_offset;
+    let file = ctx.content.file;
+    let offset = ctx.content.offset;
+    let format = ctx.content.body.format();
     let mut values = BTreeMap::new();
     // Fields given in front matter, valid or not, so an invalid value is not
     // also reported as missing.
@@ -499,18 +729,7 @@ fn validate_fields(
         };
         given.push(field.name.as_str());
         if field.body {
-            errors.push(
-                file.error(
-                    "motabhai::content::body_in_front_matter",
-                    Some(key_span),
-                    format!(
-                        "`{}` is the body field and cannot be set in front matter",
-                        field.name
-                    ),
-                )
-                .with_help("write it as the text after the closing `+++`")
-                .into(),
-            );
+            errors.push(body_set(file, format, field, key_span));
             continue;
         }
         if field.ty == FieldType::Flow {
@@ -518,7 +737,11 @@ fn validate_fields(
             values.insert(field.name.clone(), Value::Flow(blocks));
             continue;
         }
-        match field.parse_value(value.get_ref()) {
+        let raw = match format {
+            Format::Markdown => Cow::Borrowed(value.get_ref()),
+            Format::Notebook => json_dates(field, value.get_ref()),
+        };
+        match field.parse_value(&raw) {
             Ok(v) => {
                 values.insert(field.name.clone(), v);
             }
@@ -534,7 +757,7 @@ fn validate_fields(
         }
     }
 
-    read_body(file, model, doc, &mut values, errors);
+    read_body(file, model, &ctx.content.body, &mut values, errors);
 
     for field in &model.fields {
         if !ctx.complete || values.contains_key(&field.name) || given.contains(&field.name.as_str())
@@ -548,10 +771,14 @@ fn validate_fields(
                     Some(head_span(file.text())),
                     format!("required field `{}` is missing", field.name),
                 )
-                .with_help(if field.body {
-                    "write the body after the closing `+++`".to_owned()
-                } else {
-                    format!("add `{} = ...` to the front matter", field.name)
+                .with_help(match (format, field.body) {
+                    (Format::Markdown, true) => "write the body after the closing `+++`".to_owned(),
+                    (Format::Markdown, false) => {
+                        format!("add `{} = ...` to the front matter", field.name)
+                    }
+                    (Format::Notebook, _) => {
+                        format!("add `\"{}\": ...` to `metadata.motabhai`", field.name)
+                    }
                 })
                 .into(),
             );
@@ -560,6 +787,17 @@ fn validate_fields(
         }
     }
     values
+}
+
+/// A notebook's value for `field` as front matter would hold it: dates and
+/// date-times are JSON strings, which become TOML dates when they are ones.
+pub(crate) fn json_dates<'v>(field: &Field, raw: &'v toml::Value) -> Cow<'v, toml::Value> {
+    if let (FieldType::Date | FieldType::DateTime, toml::Value::String(text)) = (field.ty, raw)
+        && let Ok(datetime) = text.trim().parse::<toml::value::Datetime>()
+    {
+        return Cow::Owned(toml::Value::Datetime(datetime));
+    }
+    Cow::Borrowed(raw)
 }
 
 /// Where a key of a block and its value are in the file.
@@ -573,8 +811,8 @@ fn validate_flow(
     value: &Spanned<toml::Value>,
     errors: &mut Vec<Error>,
 ) -> Vec<Block> {
-    let file = ctx.file;
-    let offset = ctx.doc.front_offset;
+    let file = ctx.content.file;
+    let offset = ctx.content.offset;
     let Some(items) = value.get_ref().as_array() else {
         errors.push(
             file.error(
@@ -592,6 +830,7 @@ fn validate_flow(
     };
     // The spans of each block and its keys, from the spanned parse.
     let spanned_items = ctx
+        .content
         .spanned
         .as_ref()
         .and_then(|t| t.get_ref().get(field.name.as_str()))
@@ -646,7 +885,7 @@ fn block_model<'m>(
     key_spans: &KeySpans<'_>,
     errors: &mut Vec<Error>,
 ) -> Option<&'m BlockModel> {
-    let file = ctx.file;
+    let file = ctx.content.file;
     let Some(kind) = table.get("_block") else {
         errors.push(
             file.error(
@@ -717,7 +956,7 @@ fn validate_block(
     key_spans: &KeySpans<'_>,
     errors: &mut Vec<Error>,
 ) -> BTreeMap<String, Value> {
-    let file = ctx.file;
+    let file = ctx.content.file;
     let mut values = BTreeMap::new();
     for (key, raw) in table {
         if key == "_block" {
@@ -793,15 +1032,58 @@ fn validate_block(
     values
 }
 
-/// Stores the text after the front matter in the model's body field, or
-/// reports it if the model has none.
+/// The problem with a file setting the body field `field` among its
+/// fields, at `span`.
+fn body_set(file: &SourceFile, format: Format, field: &Field, span: Range<usize>) -> Error {
+    match format {
+        Format::Markdown => file
+            .error(
+                "motabhai::content::body_in_front_matter",
+                Some(span),
+                format!(
+                    "`{}` is the body field and cannot be set in front matter",
+                    field.name
+                ),
+            )
+            .with_help("write it as the text after the closing `+++`"),
+        Format::Notebook => file
+            .error(
+                "motabhai::content::notebook_body_in_metadata",
+                Some(span),
+                format!(
+                    "`{}` is the body field, which is the notebook's cells, and cannot be set in `metadata.motabhai`",
+                    field.name
+                ),
+            )
+            .with_help(format!(
+                "remove `{}` from `metadata.motabhai`, and write the text in the notebook's cells",
+                field.name
+            )),
+    }
+    .into()
+}
+
+/// Stores the body in the model's body field: the text after the front
+/// matter, which is reported if the model has no body field, or the whole
+/// notebook.
 fn read_body(
     file: &SourceFile,
     model: &Model,
-    doc: &Document<'_>,
+    body: &Body<'_>,
     values: &mut BTreeMap<String, Value>,
     errors: &mut Vec<Error>,
 ) {
+    let doc = match body {
+        Body::Markdown(doc) => doc,
+        Body::Notebook(notebook) => {
+            // A model allowing notebooks has a body field; one that does
+            // not was reported as not allowing the format.
+            if let Some(field) = model.body_field() {
+                values.insert(field.name.clone(), Value::Notebook(Arc::clone(notebook)));
+            }
+            return;
+        }
+    };
     let body = doc.body.trim();
     if body.is_empty() {
         return;
@@ -947,7 +1229,7 @@ impl std::fmt::Display for DisplayValue<'_> {
             Value::Date(d) => write!(f, "{d}"),
             Value::DateTime(dt) => write!(f, "{dt}"),
             Value::List(items) => f.write_str(&items.join(" ")),
-            Value::Flow(_) => Ok(()),
+            Value::Flow(_) | Value::Notebook(_) => Ok(()),
         }
     }
 }

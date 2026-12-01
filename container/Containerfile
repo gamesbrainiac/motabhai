@@ -3,7 +3,10 @@
 # that crates with C code (SQLite, BLAKE3) need when checking for Windows,
 # git and rsync for the deploy scenarios, and Chromium for the `@browser`
 # scenarios, which MOTABHAI_REQUIRE_BROWSER makes fail rather than skip
-# should it go missing.
+# should it go missing, and Jupyter (Debian's packages: Jupyter Server 2,
+# nbconvert, an ipykernel `python3` kernel and matplotlib) for the
+# `@jupyter` scenarios, which MOTABHAI_REQUIRE_JUPYTER likewise makes fail
+# rather than skip.
 # Keep the Rust version in step with `rust-version` in Cargo.toml and with
 # the image in `.circleci/config.yml`, which repeats this setup. The source
 # is mounted at run time, not copied in, so the image only changes when the
@@ -12,6 +15,7 @@ FROM docker.io/library/rust:1.100.0-slim-trixie
 
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends chromium gcc-mingw-w64-x86-64 git rsync \
+        jupyter-client jupyter-server jupyter-nbconvert python3-ipykernel python3-matplotlib \
     && rm -rf /var/lib/apt/lists/* \
     && rustup component add rustfmt clippy \
     && rustup target add x86_64-pc-windows-gnu
@@ -21,6 +25,7 @@ ENV CARGO_TARGET_DIR=/target \
     RUSTFLAGS="-D warnings" \
     RUSTDOCFLAGS="-D warnings" \
     MOTABHAI_CHROMIUM=/usr/bin/chromium \
-    MOTABHAI_REQUIRE_BROWSER=1
+    MOTABHAI_REQUIRE_BROWSER=1 \
+    MOTABHAI_REQUIRE_JUPYTER=1
 
 WORKDIR /work

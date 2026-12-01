@@ -123,6 +123,132 @@ Feature: Project config and discovery
         | code           | location          |
         | motabhai::toml | motabhai.toml:3:1 |
 
+    Scenario: Notebook defaults apply without a notebook table
+      Given a new site
+      And the file "motabhai.toml":
+        """
+        [project]
+        name = "Site"
+        """
+      When the project is opened
+      Then the notebook kernel is "python3" and its language is "python"
+
+    Scenario: The notebook table sets the kernel and language of new notebooks
+      Given a new site
+      And the file "motabhai.toml":
+        """
+        [project]
+        name = "Site"
+
+        [notebook]
+        kernel = "ir"
+        language = "r"
+        """
+      When the project is opened
+      Then the notebook kernel is "ir" and its language is "r"
+
+    Scenario Outline: An empty notebook kernel or language is rejected
+      Given a new site
+      And the file "motabhai.toml":
+        """
+        [project]
+        name = "Site"
+
+        [notebook]
+        <key> = ""
+        """
+      When the project is opened
+      Then opening fails with these errors:
+        | code                               | location           |
+        | motabhai::config::invalid_notebook | motabhai.toml:<at> |
+
+      Examples:
+        | key      | at  |
+        | kernel   | 5:10 |
+        | language | 5:12 |
+
+    Scenario: Running notebook cells is off, with the default Jupyter and timeout
+      Given a new site
+      And the file "motabhai.toml":
+        """
+        [project]
+        name = "Site"
+        """
+      When the project is opened
+      Then running notebook cells is off, the Jupyter program is "jupyter" and the timeout is 600 seconds
+
+    Scenario: The notebook table sets whether cells run, the Jupyter program and the timeout
+      Given a new site
+      And the file "motabhai.toml":
+        """
+        [project]
+        name = "Site"
+
+        [notebook]
+        execute = true
+        jupyter = "/opt/jupyter/bin/jupyter"
+        timeout = 30
+        """
+      When the project is opened
+      Then running notebook cells is on, the Jupyter program is "/opt/jupyter/bin/jupyter" and the timeout is 30 seconds
+
+    Scenario Outline: A notebook setting of the wrong type points at the value
+      Given a new site
+      And the file "motabhai.toml":
+        """
+        [project]
+        name = "Site"
+
+        [notebook]
+        <line>
+        """
+      When the project is opened
+      Then opening fails with these errors:
+        | code           | location          |
+        | motabhai::toml | motabhai.toml:5:<at> |
+
+      Examples:
+        | line             | at |
+        | execute = "yes"  | 11 |
+        | timeout = "slow" | 11 |
+        | jupyter = 3      | 11 |
+
+    Scenario Outline: An empty Jupyter program or a timeout that is not positive is rejected
+      Given a new site
+      And the file "motabhai.toml":
+        """
+        [project]
+        name = "Site"
+
+        [notebook]
+        <line>
+        """
+      When the project is opened
+      Then opening fails with these errors:
+        | code                               | location             |
+        | motabhai::config::invalid_notebook | motabhai.toml:5:<at> |
+
+      Examples:
+        | line         | at |
+        | jupyter = "" | 11 |
+        | timeout = 0  | 11 |
+        | timeout = -1 | 11 |
+
+    Scenario: An unknown key in the notebook table is rejected
+      Given a new site
+      And the file "motabhai.toml":
+        """
+        [project]
+        name = "Site"
+
+        [notebook]
+        kernal = "python3"
+        """
+      When the project is opened
+      Then opening fails with these errors:
+        | code           | location          |
+        | motabhai::toml | motabhai.toml:5:1 |
+
     Scenario: A value of the wrong type points at the value
       Given a new site
       And the file "motabhai.toml":

@@ -1,23 +1,2 @@
 # Requirements of this change whose scenarios are not written yet, one <capability>/<name> per line.
 # scripts/check-specs reads this file; it must be empty (comments only) before the change is archived.
-admin-notebook-execution/Running is off unless the site turns it on
-admin-notebook-execution/Running is refused off loopback
-admin-notebook-execution/Run requests pass the admin's guard
-admin-notebook-execution/Code runs only when asked
-admin-notebook-execution/The page says whether cells can run
-admin-notebook-execution/Jupyter is started on demand and kept private
-admin-notebook-execution/Each notebook has its own kernel, working in its directory
-admin-notebook-execution/Running a cell streams its outputs
-admin-notebook-execution/Results are part of the unsaved post
-admin-notebook-execution/Drafts do not hold run results
-admin-notebook-execution/Run all runs in order and stops at an error
-admin-notebook-execution/A run can be interrupted
-admin-notebook-execution/The kernel can be restarted
-admin-notebook-execution/Run state is announced and operable by keyboard
-admin-notebook-execution/Idle kernels are stopped
-notebook-build-execution/An executing build is asked for by a flag
-notebook-build-execution/Fresh outputs are published, sources are untouched
-notebook-build-execution/Notebooks run in their own directory with the site's Jupyter
-notebook-build-execution/A failing cell fails the build
-notebook-build-execution/Missing tools are reported before anything is built
-notebook-build-execution/Build hooks see an executing build as a build

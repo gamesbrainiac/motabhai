@@ -1,4 +1,5 @@
-//! The Pages screen: every record as one table, indented by depth.
+//! The Pages screen: every record as one table, indented by depth, the
+//! children of each page newest first.
 
 use minijinja::value::Serde;
 use minijinja::{Value as Context, context};
@@ -6,10 +7,13 @@ use motabhai_core::{Database, Record};
 use serde::Serialize;
 
 use super::shell::{Section, shell};
-use super::{LanguageLink, edit_url, label, languages, new_url};
+use super::{
+    LanguageLink, children_newest_first, created_day, edit_url, label, languages, new_url,
+};
 use crate::site::Site;
 
 #[derive(Debug, Serialize)]
+#[allow(clippy::struct_excessive_bools)] // Each one is a mark the template shows.
 struct TreeRow {
     label: String,
     id: String,
@@ -25,6 +29,12 @@ struct TreeRow {
     new_url: Option<String>,
     model: String,
     hidden: bool,
+    /// The day the page was created, as `2026-11-29`: its `_created`, or
+    /// else the day its content file was made on this machine.
+    created: Option<String>,
+    /// The day is the file's, not one the page records.
+    created_from_file: bool,
+    notebook: bool,
     languages: Vec<LanguageLink>,
     depth: usize,
 }
@@ -33,6 +43,7 @@ struct TreeRow {
 /// pages and attachments that is, itself included.
 fn rows(db: &Database, record: &Record, depth: usize, out: &mut Vec<TreeRow>) -> (usize, usize) {
     let at = out.len();
+    let created = created_day(record);
     out.push(TreeRow {
         label: label(record),
         id: record.id().to_owned(),
@@ -49,11 +60,14 @@ fn rows(db: &Database, record: &Record, depth: usize, out: &mut Vec<TreeRow>) ->
             .then(|| new_url(record.path())),
         model: record.model().to_owned(),
         hidden: record.is_hidden(),
+        created: created.map(|(day, _)| day.to_string()),
+        created_from_file: created.is_some_and(|(_, from_file)| from_file),
+        notebook: record.format() == motabhai_core::Format::Notebook,
         languages: languages(db, record),
         depth,
     });
     let (mut pages, mut attachments) = (1, record.attachments().len());
-    for child in db.child_records(record) {
+    for child in children_newest_first(db, record) {
         let (p, a) = rows(db, child, depth + 1, out);
         pages += p;
         attachments += a;

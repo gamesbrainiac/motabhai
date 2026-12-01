@@ -286,7 +286,8 @@ Feature: The slash menu and typing shortcuts in the Markdown editor
       When the server is started in the site
       And I open "/admin/edit?key=/empty" in the browser
       And I type "<typed>" into "Body"
-      And I press "Enter"
+      Then the slash menu is open
+      When I press "Enter"
       Then no slash menu is open
       When I type "x"
       Then the input "Body" holds "<markdown>"

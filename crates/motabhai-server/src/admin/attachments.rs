@@ -13,7 +13,7 @@ use super::{ADMIN_PATH, KeyQuery, edit_url, form, view};
 use crate::site::Site;
 
 /// The largest attachment upload, in bytes.
-const UPLOAD_LIMIT: usize = 256 * 1024 * 1024;
+pub(super) const UPLOAD_LIMIT: usize = 256 * 1024 * 1024;
 
 pub(super) fn routes() -> Router<Arc<Site>> {
     Router::new()

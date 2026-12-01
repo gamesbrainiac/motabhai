@@ -56,6 +56,9 @@ pub struct Tools {
     pub bare_path: bool,
     /// The S3 access key and secret a `motabhai` process gets, if any.
     pub aws: Option<(String, String)>,
+    /// Further variables a `motabhai` process gets, such as the shortened
+    /// Jupyter timings of `jupyter.rs`.
+    pub extra: Vec<(&'static str, std::ffi::OsString)>,
 }
 
 impl Tools {
@@ -68,6 +71,7 @@ impl Tools {
             mirror: OFFLINE.to_owned(),
             bare_path: false,
             aws: None,
+            extra: Vec::new(),
         }
     }
 
@@ -114,6 +118,7 @@ impl Tools {
             env.push(("AWS_ACCESS_KEY_ID", key.into()));
             env.push(("AWS_SECRET_ACCESS_KEY", secret.into()));
         }
+        env.extend(self.extra.iter().cloned());
         env
     }
 }

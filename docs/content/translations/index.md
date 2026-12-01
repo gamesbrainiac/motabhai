@@ -69,8 +69,8 @@ Rules for translations:
   (`motabhai::content::alternative_model`), and has no required fields of
   its own. The fields it does set are checked against the model like any
   content.
-- `_slug`, `_template`, `_hidden`, `_discoverable` and `_redirect_from` may
-  differ per language. Each falls back to what the primary page set, except
+- `_slug`, `_template`, `_hidden`, `_discoverable`, `_created` and
+  `_redirect_from` may differ per language. Each falls back to what the primary page set, except
   `_redirect_from`: a translation redirects only from the URLs it lists
   itself.
 - A translation with `_hidden = true` hides the page in that language only.
@@ -81,6 +81,11 @@ Rules for translations:
 - A `slug_format` runs on each language's own fields, so translated titles
   give translated URLs.
 - A flow field in a translation replaces the primary's blocks as a whole.
+- A translation of a notebook page (`index.ipynb`) is a notebook too,
+  `index.<code>.ipynb`, and one of a Markdown page is Markdown. The other
+  format is `motabhai::content::translation_format_mismatch`. A notebook
+  translation's fields, in `metadata.motabhai`, fall back like any other;
+  its cells are its own body and do not fall back.
 
 ## URLs
 

@@ -8,6 +8,7 @@
 //! inputs of a form) and `themes`. Every page's context has the shell's
 //! under `shell`.
 
+mod cells;
 mod dashboard;
 mod databags;
 mod fields;
@@ -25,6 +26,7 @@ use motabhai_core::edit::EditProblem;
 use motabhai_core::{Database, Record, Value, record_key};
 use serde::Serialize;
 
+pub(crate) use cells::notebook_of;
 pub(crate) use dashboard::{build_status, dashboard, deploy, deploy_progress, destination};
 pub(crate) use databags::{databag_delete, databag_edit, databags};
 pub(super) use media::of_record;
@@ -180,4 +182,32 @@ pub(super) fn breadcrumbs(db: &Database, record: &Record) -> Vec<Crumb> {
     }
     crumbs.reverse();
     crumbs
+}
+
+/// The day `record` was created, and whether it is only its file's: its
+/// `_created`, or else the day its content file was made on this machine
+/// (its modification time where the file system keeps no creation time),
+/// in this machine's time zone.
+pub(super) fn created_day(record: &Record) -> Option<(motabhai_core::jiff::civil::Date, bool)> {
+    use motabhai_core::jiff::{Timestamp, tz::TimeZone};
+    if let Some(date) = record.created() {
+        return Some((date, false));
+    }
+    let meta = std::fs::metadata(record.source().path()).ok()?;
+    let time = meta.created().or_else(|_| meta.modified()).ok()?;
+    let stamp = Timestamp::try_from(time).ok()?;
+    Some((stamp.to_zoned_datetime(TimeZone::system()).date(), true))
+}
+
+/// The children of `record` as the admin lists them: the newest first, by
+/// the day [`created_day`] gives, those of one day (and those without a
+/// day, last) in `_id` order.
+pub(super) fn children_newest_first<'db>(db: &'db Database, record: &Record) -> Vec<&'db Record> {
+    let mut list: Vec<(Option<motabhai_core::jiff::civil::Date>, &Record)> = db
+        .child_records(record)
+        .map(|child| (created_day(child).map(|(day, _)| day), child))
+        .collect();
+    // Stable, so children of one day stay in `_id` order.
+    list.sort_by(|(a, _), (b, _)| b.cmp(a));
+    list.into_iter().map(|(_, child)| child).collect()
 }

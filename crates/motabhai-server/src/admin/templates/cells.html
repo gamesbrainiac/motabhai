@@ -1,0 +1,100 @@
+{#- The cells of a notebook record's edit form (see view/cells.rs). The
+    buttons post `_action` and re-render #fields as the flow block buttons
+    do. Outputs are the renderer's sanitised HTML, the only `safe` here.
+    A Markdown cell's editor is always in source mode (data-mode="source",
+    js/editor/mode.js); its Preview button and the empty .cell-preview
+    under it are worked by js/cells.js.
+    The run bar and each code cell's Run button are the run controls
+    (admin/execute.rs): disabled, with the reason, when cells cannot run.
+    Interrupt starts disabled: nothing runs when the page is made. The run
+    bar carries the run key while running is on: run.js sends it back with
+    every run, interrupt and restart. -#}
+{% macro cell_button(action, op, label, text, disabled=false, danger=false) -%}
+<button type="submit" name="_action" value="{{ op }}" aria-label="{{ label }}" title="{{ label }}"{% if danger %} class="danger"{% endif %}{% if disabled %} disabled{% endif %} hx-vals='{"_action": "{{ op }}"}' hx-post="{{ action }}" hx-target="#fields" hx-select="#fields" hx-swap="outerHTML">{{ text }}</button>
+{%- endmacro %}
+
+{% macro notebook_cells(cells, action) %}
+{%- set list = cells.list %}
+<input type="hidden" name="_cells" value="">
+<input type="hidden" name="_cells.rev" value="{{ cells.rev }}">
+{%- set run = cells.run %}
+<div class="run-bar" data-can-run="{{ 'true' if run.can_run else 'false' }}"{% if not run.can_run %} data-run-reason="{{ run.reason }}"{% endif %}{% if run.run_key %} data-run-key="{{ run.run_key }}"{% endif %}>
+  <button type="button" class="run-all"{% if not run.can_run %} disabled{% endif %}>Run all</button>
+  <button type="button" class="run-interrupt" disabled>Interrupt</button>
+  <button type="button" class="run-restart"{% if not run.can_run %} disabled{% endif %}>Restart</button>
+  {%- if not run.can_run %}
+  <p class="run-reason">{{ run.message }}</p>
+  {%- else %}
+  <p class="run-status" role="status" aria-live="polite"></p>
+  <p class="run-message" hidden></p>
+  {%- endif %}
+</div>
+{%- for p in cells.problems %}
+<p class="problem">{{ p }}</p>
+{%- endfor %}
+<div class="cells">
+{%- for c in list %}
+  <section class="cell" data-cell="{{ c.index }}" data-kind="{{ c.kind }}" aria-label="{{ c.label or 'Cell' }}{% if c.label %} cell{% endif %} {{ c.number }}">
+    <div class="cell-head">
+      <span class="cell-kind">{{ c.label or c.kind }}</span>
+      {%- if c.kind == "code" %}
+      <button type="button" class="cell-run" aria-label="Run"{% if not run.can_run %} disabled{% endif %}>Run</button>
+      {%- elif c.kind == "markdown" %}
+      <button type="button" class="cell-preview-toggle" aria-pressed="false" aria-controls="preview-cell-{{ c.index }}">Preview</button>
+      {%- endif %}
+      <span class="tools">
+        {{ cell_button(action, "cell-add:" ~ c.index ~ ":markdown", "Add Markdown cell below", "+ Markdown") }}
+        {{ cell_button(action, "cell-add:" ~ c.index ~ ":code", "Add code cell below", "+ Code") }}
+        {%- if c.kind == "markdown" %}
+        {{ cell_button(action, "cell-kind:" ~ c.index ~ ":code", "Switch to code", "To code") }}
+        {%- else %}
+        {{ cell_button(action, "cell-kind:" ~ c.index ~ ":markdown", "Switch to Markdown", "To Markdown") }}
+        {%- endif %}
+        {{ cell_button(action, "cell-up:" ~ c.index, "Move up", "↑", loop.first) }}
+        {{ cell_button(action, "cell-down:" ~ c.index, "Move down", "↓", loop.last) }}
+        {{ cell_button(action, "cell-remove:" ~ c.index, "Delete", "✕", false, true) }}
+      </span>
+    </div>
+    <input type="hidden" name="_cells.{{ c.index }}.kind" value="{{ c.kind }}">
+    {%- if c.from is not none %}
+    <input type="hidden" name="_cells.{{ c.index }}._source" value="{{ c.from }}">
+    {%- endif %}
+    {%- if c.kind == "code" %}
+    <input type="hidden" name="_cells.{{ c.index }}.outputs" value="{{ c.outputs_json }}">
+    <input type="hidden" name="_cells.{{ c.index }}.execution_count" value="{{ c.execution_count }}">
+    <input type="hidden" name="_cells.{{ c.index }}.ran_source" value="{{ c.ran_source }}">
+    <input type="hidden" name="_cells.{{ c.index }}.token" value="{{ c.token }}">
+    {%- endif %}
+    <label for="in-cell-{{ c.index }}" class="visually-hidden">{{ c.label or 'Cell' }}{% if c.label %} cell{% endif %} {{ c.number }}</label>
+    {%- if c.kind == "markdown" %}
+    <textarea name="_cells.{{ c.index }}.source" data-editor="markdown" data-mode="source" id="in-cell-{{ c.index }}" class="code" rows="4"{% if c.image_base %} data-image-base="{{ c.image_base }}"{% endif %}>
+{{ c.source }}</textarea>
+    <div class="cell-preview" id="preview-cell-{{ c.index }}" role="region" aria-label="Preview of cell {{ c.number }}" hidden></div>
+    {%- elif c.kind == "code" %}
+    <textarea name="_cells.{{ c.index }}.source" data-editor="code"{% if c.language %} data-language="{{ c.language }}"{% endif %}{% if c.original is not none %} data-original="{{ c.original }}"{% endif %} id="in-cell-{{ c.index }}" class="code" rows="4" spellcheck="false">
+{{ c.source }}</textarea>
+    {%- else %}
+    <textarea name="_cells.{{ c.index }}.source" id="in-cell-{{ c.index }}" class="code" rows="4" spellcheck="false" data-autogrow>
+{{ c.source }}</textarea>
+    {%- endif %}
+    {%- if c.output is not none %}
+    <div class="cell-output" role="region" aria-label="Output of cell {{ c.number }}"{% if c.stale %} data-stale{% endif %}>
+      {%- if c.stale or c.changed %}<span class="tag stale">Out of date</span>{% endif %}
+      {{ c.output | safe }}
+    </div>
+    {%- endif %}
+    {%- if c.not_run %}
+    <p class="cell-state"><span class="tag not-run">Not run</span></p>
+    {%- endif %}
+    {%- for p in c.problems %}<p class="problem">{{ p }}</p>{% endfor %}
+  </section>
+{%- endfor %}
+</div>
+{%- if not list %}
+<div class="cells-empty">
+  <p class="help">This notebook has no cells.</p>
+  {{ cell_button(action, "cell-add:-1:markdown", "Add Markdown cell", "+ Markdown cell") }}
+  {{ cell_button(action, "cell-add:-1:code", "Add code cell", "+ Code cell") }}
+</div>
+{%- endif %}
+{%- endmacro %}

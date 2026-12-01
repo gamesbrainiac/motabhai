@@ -27,16 +27,20 @@ jobs:
       # The `@browser` scenarios run in the `browser` job instead, so this
       # one needs no Chromium.
       MOTABHAI_SKIP_BROWSER: "1"
+      # The `@jupyter` scenarios fail rather than skip without Jupyter.
+      MOTABHAI_REQUIRE_JUPYTER: "1"
     steps:
       # git and ssh are for the checkout, git and rsync for the deploy
       # scenarios; the MinGW-w64 C compiler is for crates with C code
-      # (SQLite, BLAKE3) when checking for Windows.
+      # (SQLite, BLAKE3) when checking for Windows; Jupyter is for the
+      # `@jupyter` scenarios.
       - run:
           name: Install the toolchain
           command: |
             apt-get update
             apt-get install --yes --no-install-recommends \
-              git openssh-client rsync gcc-mingw-w64-x86-64
+              git openssh-client rsync gcc-mingw-w64-x86-64 \
+              jupyter-client jupyter-server jupyter-nbconvert python3-ipykernel python3-matplotlib
             rustup component add rustfmt clippy
             rustup target add x86_64-pc-windows-gnu
       - checkout
@@ -78,16 +82,19 @@ jobs:
       # One Chromium at a time: a dozen at once, with their servers, need
       # over 2,000 processes and threads, and hang where that is capped.
       MOTABHAI_BROWSER_SERIAL: "1"
+      # The `@jupyter` scenarios fail rather than skip without Jupyter.
+      MOTABHAI_REQUIRE_JUPYTER: "1"
     steps:
       # git and ssh are for the checkout, and Chromium for the scenarios.
       # The scenarios also build and serve sites, so git and rsync stay,
-      # as in `check`.
+      # as in `check`, and so does Jupyter.
       - run:
           name: Install the toolchain
           command: |
             apt-get update
             apt-get install --yes --no-install-recommends \
-              chromium git openssh-client rsync
+              chromium git openssh-client rsync \
+              jupyter-client jupyter-server jupyter-nbconvert python3-ipykernel python3-matplotlib
       - checkout
       # Same keys as in `check`.
       - restore_cache:

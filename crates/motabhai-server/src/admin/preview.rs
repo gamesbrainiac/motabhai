@@ -28,7 +28,8 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Body;
-use axum::extract::{Query, State};
+use axum::extract::{DefaultBodyLimit, Query, State};
+use axum::handler::Handler as _;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::Response;
 use axum::routing::post;
@@ -41,7 +42,10 @@ use super::{KeyQuery, form};
 use crate::site::Site;
 
 pub(super) fn routes() -> Router<Arc<Site>> {
-    Router::new().route("/admin/preview", post(preview))
+    Router::new().route(
+        "/admin/preview",
+        post(preview.layer(DefaultBodyLimit::max(super::pages::FORM_LIMIT))),
+    )
 }
 
 /// The admin endpoint previewing drafts of the record `key`.

@@ -84,7 +84,7 @@ Template errors are only found by a build.
 ## motabhai build
 
 ```
-motabhai build [-o DIR]
+motabhai build [-o DIR] [--execute]
 ```
 
 Runs the `before_build` hooks, builds the site, then runs the `after_build`
@@ -101,6 +101,7 @@ built 7 pages, 0 attachments and 1 asset into public (8 rebuilt)
 | Option | Meaning |
 |---|---|
 | `-o`, `--output <DIR>` | The output directory. Defaults to `public` in the project root. A relative path is relative to the current directory, not the project. |
+| `--execute` | Run every notebook post from a fresh kernel before building and publish the fresh outputs. The notebook files are not changed. Needs Jupyter; see [Running notebooks when building](/notebook-posts). Only `build` takes it: `serve` and `deploy` refuse it. |
 
 The output directory cannot be the project root, a directory above it, or
 a source directory such as `content/` or anything inside one

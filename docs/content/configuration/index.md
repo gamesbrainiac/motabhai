@@ -110,6 +110,13 @@ name = "English"
 name = "Deutsch"
 url_prefix = "/de/"
 
+[notebook]
+kernel = "python3"
+language = "python"
+execute = false
+jupyter = "jupyter"
+timeout = 600
+
 [sitemap]
 enabled = true
 
@@ -175,6 +182,25 @@ See [Translations](/translations).
 
 The primary language is `project.language`. It may have a table too, to
 give it a name or move it under a prefix.
+
+### `[notebook]`
+
+What a new notebook post starts with when the admin creates a blank one,
+and how notebooks are run. See [Content files](/content) for notebook pages
+and [Notebook posts](/notebook-posts) for running them.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `kernel` | string | `"python3"` | The kernelspec name written into a new notebook. |
+| `language` | string | `"python"` | The language of the new notebook's code cells. |
+| `execute` | boolean | `false` | Turns on running cells from the admin, on a dev server listening on loopback; it is off because running a cell executes code as your user. See [Running cells in the admin](/notebook-posts). It does not affect `motabhai build --execute`, which is always allowed. |
+| `jupyter` | string | `"jupyter"` | The Jupyter program to run: a command on the `PATH`, or a path to one (a relative path, such as `.venv/bin/jupyter`, is relative to the project root). `motabhai build --execute` runs notebooks with its `nbconvert`; the admin runs cells with its `jupyter server`. |
+| `timeout` | integer | `600` | How many seconds one cell may run before it is stopped. |
+
+An empty `kernel`, `language` or `jupyter`, or a `timeout` that is not
+greater than 0, is `motabhai::config::invalid_notebook`. A value of the
+wrong type, such as `timeout = "slow"`, is `motabhai::toml`, as is a key not
+listed here.
 
 ### `[sitemap]`
 

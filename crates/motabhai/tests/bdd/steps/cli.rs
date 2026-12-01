@@ -44,6 +44,15 @@ fn run_in_site_dir(world: &mut SiteWorld, args: String, dir: String) {
     run(world, &dir, &args);
 }
 
+/// From a directory outside the site, naming it with `--project <root>`.
+#[when(expr = "I run {string} outside the site, naming it with --project")]
+fn run_naming_project(world: &mut SiteWorld, args: String) {
+    let root = world.root();
+    let dir = tempfile::tempdir().unwrap();
+    let args = format!("{args} --project {}", root.display());
+    run(world, dir.path(), &args);
+}
+
 #[when(expr = "I run {string} outside any project")]
 fn run_outside(world: &mut SiteWorld, args: String) {
     let dir = tempfile::tempdir().unwrap();

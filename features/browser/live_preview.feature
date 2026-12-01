@@ -1215,17 +1215,20 @@ Feature: Markdown fields are shown formatted as they are typed
     # The next two time transactions dispatched straight to the editor's
     # view, so they measure what the editor does per keystroke or cursor
     # move (live decorations, copying the text to the textarea), not the
-    # browser's input handling. The budgets leave room for slower machines.
+    # browser's input handling. Each is compared with the same transactions
+    # in the first lines of the same document, measured in the same run, so
+    # the cost per transaction must not grow with the length of the document
+    # (the live preview decorates only the viewport) however fast the machine.
     Scenario: Moving the cursor in a long document is quick
       Given the file "content/about/index.md" has a body of 2000 lines
       When the server is started in the site
       And I open "/admin/edit?key=/about" in the browser
       Then the editor "Body" is in live mode
-      And moving the cursor of "Body" down 200 lines one at a time takes under 2 ms a line
+      And moving the cursor of "Body" down 200 lines one at a time costs no more than 5 times as much as in its first 250 lines
 
     Scenario: Typing in a long document is quick
       Given the file "content/about/index.md" has a body of 2000 lines
       When the server is started in the site
       And I open "/admin/edit?key=/about" in the browser
       Then the editor "Body" is in live mode
-      And typing 100 characters at line 1 of "Body" one at a time takes under 12 ms a character
+      And typing 100 characters at line 1 of "Body" one at a time costs no more than 20 times as much as in its first 20 lines

@@ -19,6 +19,9 @@
 //! - `tree`: the Pages screen, and the sidebar tree's branches and filter
 //! - `pages`: editing, creating, moving and deleting records
 //! - `media`: every attachment of the site, and their thumbnails
+//! - `notebook`: the images of notebook outputs shown on the edit page
+//! - `execute`: running a notebook's cells (`/admin/notebook/run` and the
+//!   rest), through the private Jupyter Server of `crate::jupyter`
 //! - `search`: the command palette's search of pages and actions
 //! - `preview`: the page a record would have if its form were saved now
 //! - `attachments`: uploading and deleting a record's files
@@ -34,9 +37,12 @@ mod attachments;
 mod changes;
 mod dashboard;
 mod databags;
+mod execute;
 mod form;
 mod guard;
 mod media;
+mod notebook;
+pub(crate) use notebook::OutputCache;
 mod pages;
 mod preview;
 mod respond;
@@ -99,6 +105,8 @@ pub(crate) fn router(site: Arc<Site>) -> Router<Arc<Site>> {
         .merge(preview::routes())
         .merge(search::routes())
         .merge(media::routes())
+        .merge(notebook::routes())
+        .merge(execute::routes())
         .merge(attachments::routes())
         .merge(databags::routes())
         .merge(themes::routes())

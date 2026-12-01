@@ -1,0 +1,91 @@
+#!/bin/sh
+# A stand-in for the `jupyter` program (design D7 of notebook-execution).
+#
+# Its behaviour comes from the environment, so scenarios running in
+# parallel in their own sites do not share anything:
+#
+#   MOTABHAI_FAKE_JUPYTER_MODE  marker | no-kernel | fails | hangs | no-nbconvert
+#   MOTABHAI_FAKE_JUPYTER_DIR   a directory, the scenario's own, where the
+#                               stand-in keeps its logs; required: without
+#                               it the stand-in exits with status 2
+#
+# Scenarios do not set these themselves: the step "the site's Jupyter is a
+# stand-in that ..." writes a wrapper script into the site that sets both
+# and runs this file, and points `[notebook] jupyter` at the wrapper.
+#
+# Two logs, one line per call, the arguments as given:
+#
+#   invocations  every call at all
+#   pids         the process id of every `server` call that is not a probe
+#                (`hangs` keeps that process: it execs `sleep`)
+#   started      every call that is not a probe: anything that could start
+#                a server or run code (`server ...` without `--version`,
+#                `nbconvert` without `--version`, `kernel`, ...)
+#
+# Probes are `--version`, `server --version`, `nbconvert --version` and
+# `kernelspec list [--json]`. Every mode answers them like a healthy
+# Jupyter 2.x with only a `python3` kernel, except where noted.
+#
+#   marker        everything that is not a probe is logged and refused with
+#                 exit status 1: used to prove nothing was started
+#   no-kernel     the same; the scenario's notebook names a kernel that is
+#                 not installed
+#   fails         `server` prints "Jupyter could not load: boom" to stderr
+#                 and exits with status 1
+#   hangs         `server` sleeps and never answers
+#   no-nbconvert  as marker, but any `nbconvert` call fails ("No module
+#                 named nbconvert") even for the version
+
+mode="${MOTABHAI_FAKE_JUPYTER_MODE:-marker}"
+if [ -z "${MOTABHAI_FAKE_JUPYTER_DIR:-}" ]; then
+    # Never log into whatever directory it was started in.
+    echo "fake jupyter: MOTABHAI_FAKE_JUPYTER_DIR is not set; run it through the wrapper the scenario step writes" >&2
+    exit 2
+fi
+dir="$MOTABHAI_FAKE_JUPYTER_DIR"
+
+echo "$*" >> "$dir/invocations"
+
+probe=no
+case "$*" in
+    "--version" | "server --version" | "nbconvert --version" | "kernelspec list --json" | "kernelspec list")
+        probe=yes ;;
+esac
+if [ "$probe" = no ]; then
+    echo "$*" >> "$dir/started"
+fi
+
+if [ "$probe" = no ] && [ "$1" = server ]; then
+    echo "$$" >> "$dir/pids"
+fi
+
+case "$1" in
+    nbconvert)
+        if [ "$mode" = no-nbconvert ]; then
+            echo "No module named nbconvert" >&2
+            exit 1
+        fi ;;
+esac
+
+if [ "$probe" = yes ]; then
+    case "$*" in
+        "server --version") echo "2.21.1" ;;
+        "nbconvert --version") echo "7.17.2" ;;
+        "--version") echo "Selected Jupyter core packages..." ;;
+        "kernelspec list --json")
+            echo '{"kernelspecs": {"python3": {"resource_dir": "/nonexistent", "spec": {"argv": ["python"], "display_name": "Python 3", "language": "python"}}}}' ;;
+        *) echo "Available kernels:"; echo "  python3    /nonexistent" ;;
+    esac
+    exit 0
+fi
+
+case "$mode:$1" in
+    fails:server)
+        echo "Jupyter could not load: boom" >&2
+        exit 1 ;;
+    hangs:server)
+        exec sleep 3600 ;;
+esac
+
+echo "fake jupyter: refusing '$*'" >&2
+exit 1

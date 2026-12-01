@@ -167,15 +167,17 @@ export function forgetToggles() {
  * Builds the toolbar element for a Markdown editor's `view`: one button
  * per tool, which runs it and gives the focus back to the editor (except
  * a toggle worked from the keyboard, which keeps the focus so it can be
- * pressed again).
+ * pressed again). With `source` false there is no Source button, nor the
+ * separator before it: for an editor that is always in source mode.
  * @returns {HTMLElement}
  */
-export function toolbar(view) {
+export function toolbar(view, source = true) {
   const bar = document.createElement("div");
   bar.className = "editor-toolbar";
   bar.setAttribute("role", "toolbar");
   bar.setAttribute("aria-label", "Formatting");
-  for (const tool of tools) {
+  const shown = source ? tools : tools.slice(0, tools.findIndex((t) => t.name === "Source") - 1);
+  for (const tool of shown) {
     if (tool === "sep") {
       const sep = document.createElement("span");
       sep.className = "sep";

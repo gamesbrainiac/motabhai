@@ -1,0 +1,113 @@
+/* Running a notebook's code cells (templates/cells.html, js/run.js): the
+   run bar above the cells, each code cell's Run button, and the state a
+   run leaves on its cell (`data-run-state`: waiting, running, ok, error,
+   interrupted) with its mark in the cell's head. Tokens only, so both
+   themes follow. */
+
+.run-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+.run-bar button { min-height: 2rem; }
+.run-bar .run-all:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.run-bar .run-reason,
+.run-bar .run-status,
+.run-bar .run-message {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.run-bar .run-reason,
+.run-bar .run-status { color: var(--muted); }
+.run-bar .run-status:empty { display: none; }
+.run-bar .run-message {
+  padding: var(--space-1) var(--space-2);
+  border-left: 3px solid var(--line-strong);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.run-bar .run-message.problem {
+  border-left-color: var(--danger);
+  background: var(--problem-bg);
+  color: var(--text);
+}
+.run-bar .run-message.note {
+  border-left-color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 12%, transparent);
+}
+.run-bar .run-message[hidden] { display: none; }
+
+/* A code cell's Run button: always shown, next to the cell's kind. */
+.cell-head .cell-run {
+  min-height: 1.75rem;
+  margin-right: auto;
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
+}
+.cell-head .cell-run:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.cell-head .cell-run:not(:disabled):hover { background: var(--selected); }
+.cell-head .cell-kind + .cell-run { margin-left: calc(-1 * var(--space-1)); }
+
+/* The run's mark and execution count. */
+.cell-head .run-state { margin-right: auto; }
+.cell-head .cell-run:has(+ .run-state) { margin-right: 0; }
+.cell-head .run-count {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+}
+.cell-head .run-state:has(+ .run-count) { margin-right: 0; }
+.cell-head .run-count { margin-right: auto; }
+
+.cell[data-run-state="waiting"] .run-state { border-style: dashed; }
+.cell[data-run-state="running"] .run-state {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.cell[data-run-state="ok"] .run-state {
+  border-color: var(--success);
+  color: var(--success);
+}
+.cell[data-run-state="error"] .run-state {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.cell[data-run-state="interrupted"] .run-state {
+  border-color: var(--warning);
+  color: var(--warning);
+}
+.cell[data-kind="code"][data-run-state="running"],
+.cell[data-kind="code"][data-run-state="running"]:has(.code-editor:focus-within) {
+  border-left-color: var(--accent);
+}
+.cell[data-kind="code"][data-run-state="error"] { border-left-color: var(--danger); }
+.cell[data-run-state="running"] .run-state::before {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-right: 0.35em;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 0.05em;
+  animation: run-pulse 1s ease-in-out infinite alternate;
+}
+@keyframes run-pulse { from { opacity: 1; } to { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) {
+  .cell[data-run-state="running"] .run-state::before { animation: none; }
+}
+
+/* Outputs a run painted are wrapped per output; the wrapper adds no box. */
+.cell-output .run-output { display: contents; }
+.cell-output .run-output:last-child > .nb-output:last-child { margin-bottom: 0; }
+.cell-output .run-output:not(:last-child) > .nb-output:last-child { margin-bottom: var(--space-2); }

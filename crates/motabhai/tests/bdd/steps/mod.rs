@@ -1,15 +1,22 @@
 //! Step definitions, grouped by what they act on.
 
+mod admin_notebooks;
 pub mod browser;
 mod browser_drafts;
 mod browser_editor;
 mod browser_layout;
+mod browser_notebook;
 mod browser_slash;
 mod build;
+mod build_execute;
 mod cli;
 pub mod deploy;
 mod editing;
 mod images;
+pub mod jupyter;
+mod notebook_render;
+mod notebook_save;
+mod notebooks;
 mod project;
 mod queries;
 mod records;

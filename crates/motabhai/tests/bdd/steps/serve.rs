@@ -26,7 +26,7 @@ const PATIENCE: Duration = Duration::from_secs(30);
 pub struct Server {
     child: Child,
     /// `127.0.0.1:<port>`.
-    address: String,
+    pub(super) address: String,
     stdout: Shared,
     stderr: Shared,
 }
@@ -79,9 +79,40 @@ impl Server {
     pub fn address(&self) -> &str {
         &self.address
     }
+
+    /// Stops the server as Ctrl-C in a terminal would, rather than killing
+    /// it as dropping it does, and waits for it to exit: SIGTERM, which
+    /// `motabhai serve` handles by stopping what it started. On Windows,
+    /// where the scenarios are not run, it is killed. Fails the step if it
+    /// does not exit in time.
+    pub fn terminate(&mut self) -> std::process::ExitStatus {
+        #[cfg(unix)]
+        {
+            let pid = self.child.id().to_string();
+            let sent = Command::new("kill").args(["-s", "TERM", &pid]).status();
+            assert!(
+                sent.is_ok_and(|s| s.success()),
+                "could not send SIGTERM to the server"
+            );
+        }
+        #[cfg(not(unix))]
+        let _ = self.child.kill();
+        let start = Instant::now();
+        loop {
+            if let Ok(Some(status)) = self.child.try_wait() {
+                return status;
+            }
+            assert!(
+                start.elapsed() < PATIENCE,
+                "the server did not stop within {PATIENCE:?} of SIGTERM:\n{}",
+                read(&self.stderr)
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
 }
 
-fn server(world: &SiteWorld) -> &Server {
+pub(super) fn server(world: &SiteWorld) -> &Server {
     world.server.as_ref().expect("no server was started")
 }
 
@@ -95,6 +126,8 @@ fn start(world: &mut SiteWorld, args: &str) {
         .current_dir(&root)
         .env("NO_COLOR", "1")
         .env("COLUMNS", "200")
+        // The day a page created in a scenario records as its `_created`.
+        .env("MOTABHAI_TODAY", "2026-11-30")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -135,8 +168,8 @@ fn started_with(world: &mut SiteWorld, args: String) {
 pub struct Response {
     status: u16,
     /// Header names in lower case.
-    headers: Vec<(String, String)>,
-    body: String,
+    pub(super) headers: Vec<(String, String)>,
+    pub(super) body: String,
 }
 
 #[when(expr = "I request {string}")]
@@ -227,12 +260,12 @@ fn follow(world: &mut SiteWorld, file: String, page: String) {
     world.response = Some(get(&address, &url));
 }
 
-fn get(address: &str, path: &str) -> Response {
+pub(super) fn get(address: &str, path: &str) -> Response {
     send(address, "GET", path, &[], &[])
 }
 
 /// Sends one request. `headers` may replace `Host`.
-fn send(
+pub(super) fn send(
     address: &str,
     method: &str,
     path: &str,
@@ -273,7 +306,7 @@ fn send(
 // Forms.
 
 /// Percent-encodes a form value, as a browser does.
-fn form_encode(text: &str) -> String {
+pub(super) fn form_encode(text: &str) -> String {
     let mut out = String::new();
     for byte in text.bytes() {
         match byte {
@@ -378,7 +411,7 @@ fn upload(world: &mut SiteWorld, name: String, text: String, path: String) {
     world.response = Some(send(&address, "POST", &path, &headers, body.as_bytes()));
 }
 
-fn response(world: &SiteWorld) -> &Response {
+pub(super) fn response(world: &SiteWorld) -> &Response {
     world.response.as_ref().expect("no request was made")
 }
 

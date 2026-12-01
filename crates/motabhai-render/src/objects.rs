@@ -24,9 +24,11 @@ const INVALID_QUERY: &str = "motabhai::template::invalid_query";
 
 /// A record. Fields and system fields are attributes, as are `parent`,
 /// `children`, `attachments`, `url_path`, `prev`, `next`, `alternatives`,
-/// and, where its model has them, `pagination` and `tag_pages`. A field the
-/// model declares but the record leaves empty is `none`; any other name is
-/// undefined, which is an error.
+/// `format` (`"markdown"` or `"notebook"`, unless the model has a field of
+/// that name), and, where its model has them, `pagination` and `tag_pages`. A field the
+/// model declares but the record leaves empty is `none`, as is `_created`
+/// for a record that does not say; any other name is undefined, which is
+/// an error.
 #[derive(Debug)]
 pub(crate) struct RecordObject {
     pub(crate) ctx: Arc<Ctx>,
@@ -98,10 +100,16 @@ impl Object for RecordObject {
                     let declared = db
                         .model(record.model())
                         .is_some_and(|m| m.field(field).is_some());
-                    if !declared {
+                    // `_created` is the one system field a record can be
+                    // without.
+                    if declared || field == "_created" {
+                        TemplateValue::from(())
+                    } else if field == "format" {
+                        // A field of that name wins over this.
+                        TemplateValue::from(record.format().name())
+                    } else {
                         return None;
                     }
-                    TemplateValue::from(())
                 }
             }
         };

@@ -32,6 +32,11 @@ impl FieldView {
     pub(super) fn has_problems(&self) -> bool {
         !self.problems.is_empty()
     }
+
+    /// Whether this is the model's body field.
+    pub(super) fn is_body(&self) -> bool {
+        self.body
+    }
 }
 
 /// The field views of a record shown as a document: the title, the other

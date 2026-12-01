@@ -100,6 +100,8 @@ pub(crate) struct Node {
     /// The page creating a child, when the record may have children.
     new_url: Option<String>,
     hidden: bool,
+    /// Whether the page is a notebook.
+    notebook: bool,
     languages: Vec<LanguageLink>,
     /// The ID, which a drag keeps when it moves the page.
     id: String,
@@ -149,6 +151,7 @@ fn row(db: &Database, record: &Record) -> Node {
             .is_none_or(|m| m.children.enabled)
             .then(|| new_url(record.path())),
         hidden: record.is_hidden(),
+        notebook: record.format() == motabhai_core::Format::Notebook,
         languages: languages(db, record),
         id: record.id().to_owned(),
         site_url: record.url_path().to_owned(),
@@ -174,7 +177,7 @@ fn page_of(
     keep: Option<&str>,
     open: &dyn Fn(&Record) -> Option<Node>,
 ) -> (Vec<Node>, Option<More>) {
-    let all: Vec<&Record> = db.child_records(record).collect();
+    let all = super::children_newest_first(db, record);
     let end = (from + PAGE).min(all.len());
     let mut rows: Vec<Node> = all
         .get(from..end)
@@ -311,8 +314,8 @@ fn narrowed(
 ) -> Node {
     let mut node = row(db, record);
     node.matched = matched.contains(record.path());
-    node.children = db
-        .child_records(record)
+    node.children = super::children_newest_first(db, record)
+        .into_iter()
         .filter(|c| keep.contains(c.path()))
         .map(|c| narrowed(db, c, matched, keep))
         .collect();

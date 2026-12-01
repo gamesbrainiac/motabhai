@@ -24,6 +24,7 @@
       <th scope="col">Title</th>
       <th scope="col">Path</th>
       <th scope="col">Model</th>
+      <th scope="col">Created</th>
       <th scope="col">Hidden</th>
       {%- if multilingual %}<th scope="col">Languages</th>{% endif %}
       <th scope="col"><span class="visually-hidden">New page under</span></th>
@@ -35,10 +36,11 @@
       {%- if r.movable %} draggable="true" data-drag-key="{{ r.path }}" data-drag-id="{{ r.id }}"{% endif %}
       {%- if r.droppable %} data-drop-key="{{ r.path }}"{% endif %}>
       <td class="check">{% if r.movable %}<input type="checkbox" aria-label="Select {{ r.label }}" data-bulk-select value="{{ r.path }}">{% endif %}</td>
-      <td class="title" style="--depth: {{ r.depth }}"><a href="{{ r.url }}" class="label">{{ r.label }}</a>
+      <td class="title" style="--depth: {{ r.depth }}"><a href="{{ r.url }}" class="label">{{ r.label }}</a>{% if r.notebook %} <span class="tag notebook">Notebook</span>{% endif %}
         {%- if r.movable %} <button type="button" class="icon-button small ghost rename" aria-label="Rename {{ r.label }}" title="Rename (F2)" data-rename>{{ icon("edit") }}</button>{% endif %}</td>
       <td><code>{{ r.path }}</code></td>
       <td class="model">{{ r.model }}</td>
+      <td class="created{% if r.created and r.created_from_file %} from-file{% endif %}"{% if r.created and r.created_from_file %} title="The day the file was made on this machine; the page records none"{% endif %}>{% if r.created %}<time datetime="{{ r.created }}">{{ r.created }}</time>{% endif %}</td>
       <td>{% if r.hidden %}<span class="tag">hidden</span>{% endif %}</td>
       {%- if multilingual %}
       <td><span class="langs-mini">

@@ -1,5 +1,59 @@
 # Changelog
 
+## Unreleased
+
+- A blog post can be a Jupyter notebook, in the new
+  [Notebook posts](docs/content/notebook-posts/index.md) guide. A model
+  that sets `formats = ["markdown", "notebook"]` under `[model]` accepts
+  `index.ipynb` in place of `index.md`; the notebook's cells are the body
+  and its fields live under `metadata.motabhai`. The build publishes
+  Markdown cells as Markdown, code cells as highlighted code, and the
+  outputs the notebook stores: text, tracebacks, images written as files
+  beside the page, and HTML and SVG after sanitising. Cell tags
+  (`hide-cell`, `hide-input`, `hide-output`) leave parts out. Builds never
+  run code, and warn about cells whose outputs are out of date or were
+  never made. Templates get `this.format`.
+- The admin edits notebook posts as a document of cells: Markdown cells in
+  the Markdown editor, code cells in a code editor, stored outputs
+  shown read-only under their cell. Cells can be added, moved, deleted and
+  switched between Markdown and code; editing code marks its output "Out of
+  date" until the cell is run again in Jupyter. Saving keeps outputs, ids
+  and everything motabhai does not know, writes the file the way Jupyter
+  does, and refuses to overwrite a notebook that changed on disk since the
+  page was opened. The New page form offers the format and can start a
+  post from an uploaded `.ipynb`. A `[notebook]` table in `motabhai.toml`
+  sets the kernel and language of new notebooks.
+- Notebook cells can be run from the admin, in
+  [Running cells in the admin](docs/content/notebook-posts/index.md). It is
+  off unless `motabhai.toml` has `[notebook] execute = true`, and works only
+  on a dev server listening on a loopback address. Code cells get **Run**
+  (Ctrl/Cmd+Enter; Shift+Enter runs and moves on), and the notebook gets
+  **Run all**, **Interrupt** and **Restart**. On the first run
+  `motabhai serve` starts a private Jupyter Server and gives each notebook
+  its own kernel, working in the post's directory; outputs stream in under
+  the cell, sanitised like stored ones, and are written to the notebook
+  only on Save. Idle kernels and Jupyter are stopped, and everything stops
+  with the dev server. `[notebook]` also takes `jupyter` (the program) and
+  `timeout`.
+- `motabhai build --execute` runs every notebook post with
+  `jupyter nbconvert` before building and publishes the fresh outputs,
+  without changing any source file. A failing cell, a timeout or a missing
+  Jupyter or kernel fails the build and names the notebook and the cell.
+- A notebook's Markdown cells are edited as plain source: nothing is drawn
+  in place and their toolbar has no **Source** button. Each has a
+  **Preview** button that swaps the editor for the cell as the site
+  publishes it, unsaved text included, and back.
+- Pages record the day they were created in a new system field,
+  `_created`. The admin writes today's date into every page it creates and
+  shows it in a **Created** column on the Pages screen; templates read
+  `this._created` and queries can order by it. For a page that
+  records none, the column shows the day its file was made on this machine. The
+  Pages screen and the sidebar tree list each page's children by that day,
+  newest first.
+- `motabhai serve` stops cleanly on Ctrl-C and SIGTERM.
+- The first build after upgrading rebuilds everything once (the build
+  state's format changed).
+
 ## 0.1.1 (2026-12-01)
 
 - The admin's edit page works like a document editor, in the

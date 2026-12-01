@@ -90,6 +90,26 @@ fn highlight(info: &str, code: &str) -> String {
     })
 }
 
+/// Highlights a block of `code` in `language` (a name or file extension
+/// syntect knows, such as `python`), or as plain text when it is unknown
+/// or `None`, the same way fenced code blocks are highlighted.
+pub(crate) fn highlight_code(language: Option<&str>, code: &str) -> String {
+    let syntax = language
+        .filter(|name| !name.is_empty())
+        .and_then(|name| {
+            syntaxes()
+                .find_syntax_by_token(name)
+                .or_else(|| syntaxes().find_syntax_by_name(name))
+        })
+        .unwrap_or_else(|| syntaxes().find_syntax_plain_text());
+    highlighted_html(code, syntax).unwrap_or_else(|_| {
+        format!(
+            "<pre><code>{}</code></pre>",
+            crate::filters::escape_html(code)
+        )
+    })
+}
+
 /// Highlights `code` once, styling every token with both themes.
 fn highlighted_html(code: &str, syntax: &SyntaxReference) -> Result<String, syntect::Error> {
     let (light, dark) = themes();

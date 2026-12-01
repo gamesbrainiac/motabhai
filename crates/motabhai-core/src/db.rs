@@ -22,7 +22,11 @@
 //! per language. A record of the primary language comes from `index.md`; in
 //! every other language it comes from `index.<lang>.md` if there is one,
 //! with each field it leaves out taken from `index.md`, and is otherwise the
-//! same as the primary record. Each language's tree is served under its URL
+//! same as the primary record.
+//!
+//! A record whose model allows notebooks may be `index.ipynb` instead, with
+//! translations as `index.<lang>.ipynb` (see [`Format`]). Its fields fall
+//! back the same way; its cells, being the body, are the translation's own. Each language's tree is served under its URL
 //! prefix, and its attachments are copied beside its pages.
 //!
 //! A record is named by its **key**: the content path for the primary
@@ -36,7 +40,7 @@ use std::path::{Path, PathBuf};
 use crate::config::Config;
 use crate::error::{Error, Result, SourceFile};
 use crate::field::Value;
-use crate::model::{MODELS_DIR, Model, Models};
+use crate::model::{Format, MODELS_DIR, Model, Models};
 use crate::project::Project;
 use crate::query::{Query, normalize_path};
 use crate::record::{self, Kind, ParentInfo};
@@ -44,7 +48,8 @@ use crate::record::{self, Kind, ParentInfo};
 /// The directory holding content, relative to the project root.
 pub const CONTENT_DIR: &str = "content";
 
-/// The file that makes a directory a record.
+/// The file that makes a directory a Markdown record. A notebook record
+/// has `index.ipynb` instead ([`Format::index_file`]).
 pub const INDEX_FILE: &str = "index.md";
 
 /// A loaded record: one directory under `content/`, in one language.
@@ -63,11 +68,13 @@ pub struct Record {
     slug: String,
     hidden: bool,
     discoverable: bool,
+    created: Option<jiff::civil::Date>,
     fields: BTreeMap<String, Value>,
     attachments: Vec<Attachment>,
     redirect_from: Vec<String>,
     source: SourceFile,
     alt_source: Option<SourceFile>,
+    format: Format,
 }
 
 impl Record {
@@ -91,7 +98,8 @@ impl Record {
         &self.redirect_from
     }
 
-    /// The `index.<lang>.md` this record's language reads, if it has one.
+    /// The `index.<lang>.md` (or `index.<lang>.ipynb`) this record's
+    /// language reads, if it has one.
     #[must_use]
     pub fn alt_source(&self) -> Option<&SourceFile> {
         self.alt_source.as_ref()
@@ -149,6 +157,13 @@ impl Record {
         self.discoverable
     }
 
+    /// The day the record was created (`_created`), when its file says:
+    /// the admin writes it into every page it creates.
+    #[must_use]
+    pub fn created(&self) -> Option<jiff::civil::Date> {
+        self.created
+    }
+
     /// Whether this is the root record.
     #[must_use]
     pub fn is_root(&self) -> bool {
@@ -156,8 +171,9 @@ impl Record {
     }
 
     /// Reads a field by name. System fields (`_id`, `_path`, `_alt`,
-    /// `_model`, `_template`, `_slug`, `_hidden`, `_discoverable`) are
-    /// included.
+    /// `_model`, `_template`, `_slug`, `_hidden`, `_discoverable`,
+    /// `_created`) are included; `_created` has no value when the file
+    /// does not set it.
     #[must_use]
     pub fn get(&self, name: &str) -> Option<Cow<'_, Value>> {
         let string = |s: &str| Some(Cow::Owned(Value::String(s.to_owned())));
@@ -170,20 +186,29 @@ impl Record {
             "_slug" => string(&self.slug),
             "_hidden" => Some(Cow::Owned(Value::Boolean(self.hidden))),
             "_discoverable" => Some(Cow::Owned(Value::Boolean(self.discoverable))),
+            "_created" => self.created.map(|date| Cow::Owned(Value::Date(date))),
             _ => self.fields.get(name).map(Cow::Borrowed),
         }
     }
 
-    /// The files stored beside `index.md`, ordered by name.
+    /// The files stored beside the content file, ordered by name.
     #[must_use]
     pub fn attachments(&self) -> &[Attachment] {
         &self.attachments
     }
 
-    /// The record's `index.md`, for error reporting.
+    /// The record's content file in the primary language: its `index.md`
+    /// or `index.ipynb`. Its path is where the record lives on disk.
     #[must_use]
     pub fn source(&self) -> &SourceFile {
         &self.source
+    }
+
+    /// The format the record is stored in, which is the same in every
+    /// language: Markdown (`index.md`) or a notebook (`index.ipynb`).
+    #[must_use]
+    pub fn format(&self) -> Format {
+        self.format
     }
 
     /// A query over this record's children, in its language.
@@ -288,7 +313,7 @@ impl Database {
     /// Loads every model and content file of `project`, validating all of
     /// them and reporting every problem found.
     pub fn load(project: &Project) -> Result<Self> {
-        Self::load_inner(project, None)
+        Self::load_inner(project, Vec::new())
     }
 
     /// Loads `project` as [`load`](Self::load) does, but with the content
@@ -299,10 +324,24 @@ impl Database {
     /// that fall back to it. A translation's file need not exist yet.
     /// Nothing is written.
     pub fn load_with(project: &Project, path: &Path, text: &str) -> Result<Self> {
-        Self::load_inner(project, Some((path, text)))
+        Self::load_inner(project, vec![(path, text)])
     }
 
-    fn load_inner(project: &Project, draft: Option<(&Path, &str)>) -> Result<Self> {
+    /// Loads `project` as [`load_with`](Self::load_with) does, with each of
+    /// several content files holding the text given for it instead of what
+    /// is on disk. `motabhai build --execute` loads the notebooks it ran
+    /// this way. Nothing is written.
+    pub fn load_with_files(project: &Project, files: &[(PathBuf, String)]) -> Result<Self> {
+        Self::load_inner(
+            project,
+            files
+                .iter()
+                .map(|(path, text)| (path.as_path(), text.as_str()))
+                .collect(),
+        )
+    }
+
+    fn load_inner(project: &Project, drafts: Vec<(&Path, &str)>) -> Result<Self> {
         let config = project.config();
         let (models, mut errors) = Models::load_project(project.root());
         check_feeds(&models, config, &mut errors);
@@ -313,7 +352,7 @@ impl Database {
             primary: Vec::new(),
             slug_spans: Vec::new(),
             errors,
-            draft,
+            drafts,
         };
         loader.load_dir(&project.root().join(CONTENT_DIR), None, String::new());
         loader.load_alternatives();
@@ -580,8 +619,8 @@ struct Loader<'m> {
     /// The `_slug` span of each record, for duplicate URL errors.
     slug_spans: Vec<std::ops::Range<usize>>,
     errors: Vec<Error>,
-    /// A content file to read as this text rather than from disk.
-    draft: Option<(&'m Path, &'m str)>,
+    /// Content files to read as this text rather than from disk.
+    drafts: Vec<(&'m Path, &'m str)>,
 }
 
 /// What a primary record set itself, which its alternatives fall back to.
@@ -599,47 +638,80 @@ impl Loader<'_> {
     /// The content file `path`: the draft's text if it is the drafted
     /// file, else what is on disk.
     fn read(&self, path: &Path) -> Result<SourceFile> {
-        match self.draft {
-            Some((drafted, text)) if drafted == path => Ok(SourceFile::new(path, text.to_owned())),
-            _ => SourceFile::read(path),
+        match self.drafts.iter().find(|(drafted, _)| *drafted == path) {
+            Some((_, text)) => Ok(SourceFile::new(path, (*text).to_owned())),
+            None => SourceFile::read(path),
         }
     }
 
-    /// A record directory's listing and `index.md`, or `None` after
-    /// reporting why there are none.
+    /// A record directory's listing and content file (`index.md` or
+    /// `index.ipynb`), or `None` after reporting why there are none.
     fn read_dir(&mut self, dir: &Path) -> Option<(Listing, SourceFile)> {
-        let index = dir.join(INDEX_FILE);
-        if !index.is_file() {
-            self.errors.push(Error::MissingIndex {
-                dir: dir.to_path_buf(),
-            });
-            return None;
-        }
+        let [markdown, notebook] =
+            [Format::Markdown, Format::Notebook].map(|f| dir.join(f.index_file()));
+        let index = match (markdown.is_file(), notebook.is_file()) {
+            (true, false) => markdown,
+            (false, true) => notebook,
+            (true, true) => {
+                self.errors.push(Error::TwoContentFiles {
+                    dir: dir.to_path_buf(),
+                    first: Format::Markdown.index_file().to_owned(),
+                    second: Format::Notebook.index_file().to_owned(),
+                });
+                return None;
+            }
+            (false, false) => {
+                self.errors.push(Error::MissingIndex {
+                    dir: dir.to_path_buf(),
+                });
+                return None;
+            }
+        };
         let read = list_dir(dir).and_then(|mut listing| {
             self.list_draft(dir, &mut listing);
             Ok((listing, self.read(&index)?))
         });
-        read.map_err(|e| self.errors.push(e)).ok()
+        let (listing, file) = read.map_err(|e| self.errors.push(e)).ok()?;
+        for pair in listing.alternatives.windows(2) {
+            let [(lang, first), (other, second)] = pair else {
+                continue;
+            };
+            if lang == other {
+                let name = |p: &Path| {
+                    p.file_name()
+                        .map_or_default(|n| n.to_string_lossy().into_owned())
+                };
+                self.errors.push(Error::TwoContentFiles {
+                    dir: dir.to_path_buf(),
+                    first: name(first),
+                    second: name(second),
+                });
+            }
+        }
+        Some((listing, file))
     }
 
-    /// Adds the drafted file to the listing of its directory if it is a
+    /// Adds each drafted file in `dir` to its listing if it is a
     /// translation that has no file yet.
     fn list_draft(&self, dir: &Path, listing: &mut Listing) {
-        let Some((drafted, _)) = self.draft else {
-            return;
-        };
-        if drafted.parent() != Some(dir) {
-            return;
-        }
-        let name = drafted.file_name().map(|n| n.to_string_lossy());
-        let Some(lang) = name.as_deref().and_then(alternative_of) else {
-            return;
-        };
-        if !listing.alternatives.iter().any(|(l, _)| l == lang) {
-            listing
+        for &(drafted, _) in &self.drafts {
+            if drafted.parent() != Some(dir) {
+                continue;
+            }
+            let name = drafted.file_name().map(|n| n.to_string_lossy());
+            let Some(lang) = name.as_deref().and_then(alternative_of).map(|(l, _)| l) else {
+                continue;
+            };
+            if !listing
                 .alternatives
-                .push((lang.to_owned(), drafted.to_path_buf()));
-            listing.alternatives.sort();
+                .iter()
+                .any(|(l, path)| l == lang && path == drafted)
+            {
+                listing
+                    .alternatives
+                    .push((lang.to_owned(), drafted.to_path_buf()));
+                listing.alternatives.sort();
+            }
         }
     }
 
@@ -721,11 +793,13 @@ impl Loader<'_> {
             slug,
             hidden,
             discoverable: parsed.discoverable.unwrap_or(true),
+            created: parsed.created,
             fields: parsed.fields,
             attachments,
             redirect_from: parsed.redirect_from,
             source: file,
             alt_source: None,
+            format: parsed.format,
         });
         self.primary.push(Own {
             slug: own_slug,
@@ -820,7 +894,9 @@ impl Loader<'_> {
                 match text {
                     Ok(source) => {
                         let help = if *lang == primary {
-                            format!("`{lang}` is the primary language, whose content is `index.md`")
+                            format!(
+                                "`{lang}` is the primary language, whose content is `index.md` or `index.ipynb`"
+                            )
                         } else {
                             format!(
                                 "add `[alternatives.{lang}]` to `motabhai.toml`, or rename the file"
@@ -869,6 +945,37 @@ impl Loader<'_> {
                 return None;
             }
         };
+        let format = record::format_of(path);
+        if format != primary.format {
+            let primary_name = primary
+                .source
+                .path()
+                .file_name()
+                .map_or_default(|n| n.to_string_lossy().into_owned());
+            let span = match format {
+                Format::Markdown => Some(record::head_span(source.text())),
+                Format::Notebook => None,
+            };
+            self.errors.push(
+                source
+                    .error(
+                        "motabhai::content::translation_format_mismatch",
+                        span,
+                        format!(
+                            "this translation is {}, but the record is {} (`{primary_name}`)",
+                            describe(format),
+                            describe(primary.format)
+                        ),
+                    )
+                    .with_help(format!(
+                        "a translation is in the format of its record: name it `index.{}.{}`",
+                        alternative.code,
+                        primary.format.extension()
+                    ))
+                    .into(),
+            );
+            return None;
+        }
         let info = ParentInfo {
             model: primary
                 .parent
@@ -902,6 +1009,7 @@ impl Loader<'_> {
         let mut template = primary.template.clone();
         let mut hidden = own.hidden;
         let mut discoverable = primary.discoverable;
+        let mut created = primary.created;
         let mut slug = own.slug.clone();
         let mut redirect_from = Vec::new();
         let mut slug_span = self.slug_spans[i].clone();
@@ -913,6 +1021,7 @@ impl Loader<'_> {
             }
             hidden = parsed.hidden.unwrap_or(hidden);
             discoverable = parsed.discoverable.unwrap_or(discoverable);
+            created = parsed.created.or(created);
             slug_span = parsed.head_span;
             if let Some((own_slug, span)) = parsed.slug {
                 slug = Some(own_slug);
@@ -966,11 +1075,13 @@ impl Loader<'_> {
             slug,
             hidden,
             discoverable,
+            created,
             fields,
             attachments,
             redirect_from,
             source: primary.source.clone(),
             alt_source: source,
+            format: primary.format,
         };
         self.records.push(record);
         self.slug_spans.push(slug_span);
@@ -1049,9 +1160,9 @@ struct Listing {
     dirs: Vec<(String, PathBuf)>,
 }
 
-/// Lists a record directory. `index.md` is the record itself,
-/// `index.<lang>.md` files are its alternatives, and names starting with
-/// `.` are ignored.
+/// Lists a record directory. `index.md` or `index.ipynb` is the record
+/// itself, `index.<lang>.md` and `index.<lang>.ipynb` files are its
+/// alternatives, and names starting with `.` are ignored.
 fn list_dir(dir: &Path) -> Result<Listing> {
     let mut listing = Listing {
         files: Vec::new(),
@@ -1062,11 +1173,11 @@ fn list_dir(dir: &Path) -> Result<Listing> {
     for entry in entries {
         let entry = entry.map_err(|e| Error::io(dir, e))?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') || name == INDEX_FILE {
+        if name.starts_with('.') || is_index_file(&name) {
             continue;
         }
         let path = entry.path();
-        if let Some(lang) = alternative_of(&name).filter(|_| path.is_file()) {
+        if let Some((lang, _)) = alternative_of(&name).filter(|_| path.is_file()) {
             listing.alternatives.push((lang.to_owned(), path));
         } else if path.is_dir() {
             listing.dirs.push((name, path));
@@ -1080,11 +1191,28 @@ fn list_dir(dir: &Path) -> Result<Listing> {
     Ok(listing)
 }
 
-/// The language of an alternative's file name, `index.<lang>.md`.
-fn alternative_of(name: &str) -> Option<&str> {
-    name.strip_prefix("index.")
-        .and_then(|rest| rest.strip_suffix(".md"))
-        .filter(|lang| !lang.is_empty() && !lang.contains('.'))
+/// Whether `name` is the content file of a record in some format:
+/// `index.md` or `index.ipynb`.
+pub(crate) fn is_index_file(name: &str) -> bool {
+    [Format::Markdown, Format::Notebook]
+        .iter()
+        .any(|f| f.index_file() == name)
+}
+
+/// The language and format of an alternative's file name,
+/// `index.<lang>.md` or `index.<lang>.ipynb`.
+pub(crate) fn alternative_of(name: &str) -> Option<(&str, Format)> {
+    let (rest, extension) = name.strip_prefix("index.")?.rsplit_once('.')?;
+    let format = Format::from_extension(extension)?;
+    Some((rest, format)).filter(|(lang, _)| !lang.is_empty() && !lang.contains('.'))
+}
+
+/// A format as a translation error names it.
+fn describe(format: Format) -> &'static str {
+    match format {
+        Format::Markdown => "Markdown",
+        Format::Notebook => "a notebook",
+    }
 }
 
 #[cfg(test)]
@@ -1328,7 +1456,10 @@ mod tests {
 
     #[test]
     fn alternatives_are_recognised() {
-        assert_eq!(alternative_of("index.de.md"), Some("de"));
+        assert_eq!(
+            alternative_of("index.de.md"),
+            Some(("de", Format::Markdown))
+        );
         assert_eq!(alternative_of("index.md"), None);
         assert_eq!(alternative_of("index.tar.gz.md"), None);
         assert_eq!(alternative_of("notes.md"), None);

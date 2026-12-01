@@ -63,6 +63,20 @@ body = true
 |---|---|---|
 | `label` | the humanised ID (`blog-post` becomes "Blog post") | The name the admin UI shows. |
 | `template` | `<id>.html` | The template pages of this model render with, unless they set `_template`. It must not be empty (`motabhai::model::empty_template`). |
+| `formats` | `["markdown"]` | The content file formats pages of this model may use: `"markdown"` for `index.md`, `"notebook"` for a Jupyter notebook, `index.ipynb`. A non-empty list of those two, without repeats (`motabhai::model::invalid_formats`). A page in a format the model does not list is `motabhai::content::format_not_allowed`. |
+
+A model that lists `"notebook"` needs a `markdown` field with `body = true`,
+which receives the notebook's cells (`motabhai::model::notebook_needs_body`),
+and cannot have `flow` fields (`motabhai::model::notebook_with_flow`).
+
+```toml
+[model]
+formats = ["markdown", "notebook"]
+
+[fields.body]
+type = "markdown"
+body = true
+```
 
 ## Fields
 
@@ -150,7 +164,7 @@ How the children of pages with this model behave.
 | `enabled` | `true` | Whether pages with this model may have children at all (`motabhai::content::children_not_allowed`). |
 | `model` | none | The model of children that do not set `_model`. It must be one of `allowed_models`, if those are given (`motabhai::model::default_not_allowed`). |
 | `allowed_models` | any | The only models children may use (`motabhai::content::model_not_allowed`). |
-| `order_by` | `_id` order | The default order of `this.children`: field names, each with a leading `-` for descending order (`motabhai::model::invalid_order_by` for anything else). The system fields `_id`, `_path`, `_alt`, `_model`, `_template`, `_slug`, `_hidden` and `_discoverable` may be used. |
+| `order_by` | `_id` order | The default order of `this.children`: field names, each with a leading `-` for descending order (`motabhai::model::invalid_order_by` for anything else). The system fields `_id`, `_path`, `_alt`, `_model`, `_template`, `_slug`, `_hidden`, `_discoverable` and `_created` may be used. |
 | `hidden` | `false` | Whether children are hidden unless they set `_hidden = false`. |
 | `slug_format` | the child's `_id` | How children that do not set `_slug` get their URL; see [Listings, feeds and URLs](/listings). |
 

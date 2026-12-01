@@ -1,6 +1,7 @@
 {% extends "layout.html" %}
 {% from "fields.html" import field, general, crumbs, problem_list %}
 {% from "icons.html" import icon %}
+{% from "cells.html" import notebook_cells %}
 {% from "attachment.html" import thumb, facts, copy %}
 {% block title %}{{ title }}{% endblock %}
 {% block crumbs %}{{ crumbs(breadcrumbs, title) }}{% endblock %}
@@ -13,7 +14,7 @@
 {% block main %}
 <div class="page-head" data-page-key="{{ key }}" data-page-title="{{ title }}" data-page-path="{{ path }}">
   <h1{% if writing %} class="visually-hidden"{% endif %}>{{ title }}{% if translation %} <span class="tag">{{ language }}</span>{% endif %}</h1>
-  <p class="meta"><code>{{ path }}</code> · {{ model }}{% if hidden %} · <span class="tag">hidden</span>{% endif %}</p>
+  <p class="meta"><code>{{ path }}</code> · {{ model }}{% if notebook %} · <span class="tag notebook">Notebook</span>{% endif %}{% if hidden %} · <span class="tag">hidden</span>{% endif %}</p>
   {%- if languages %}
   <nav class="langs" aria-label="Languages">
     {%- for l in languages %}
@@ -57,7 +58,11 @@
           </div>
         </details>
         {%- endif %}
+        {%- if notebook %}
+        {{ notebook_cells(cells, action) }}
+        {%- else %}
         {{ field(doc.body, action, false, true) }}
+        {%- endif %}
         {%- for f in doc.rest %}
         {{ field(f, action) }}
         {%- endfor %}
@@ -65,6 +70,9 @@
         {%- for f in fields %}
         {{ field(f, action) }}
         {%- endfor %}
+        {%- if notebook %}
+        {{ notebook_cells(cells, action) }}
+        {%- endif %}
         {%- endif %}
         <details class="panel system"{% for s in system %}{% if s.value or s.problems %} open{% endif %}{% endfor %}>
           <summary>Page settings</summary>
