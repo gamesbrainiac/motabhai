@@ -6,7 +6,7 @@
 <input type="text" id="{{ id }}" name="{{ f.name }}" value="{{ f.value }}" placeholder="{{ f.placeholder }}"
   {%- if slug and f.name == "title" %} hx-get="/admin/slug" hx-trigger="input changed delay:250ms" hx-target="#slug-id" hx-swap="outerHTML" hx-include="#slug-id"{% endif %}>
 {%- elif f.ty == "text" or f.ty == "markdown" or f.ty == "html" %}
-<textarea id="{{ id }}" name="{{ f.name }}" rows="{{ 16 if f.body else 4 }}" placeholder="{{ f.placeholder }}"{% if f.ty == "text" %} data-autogrow{% else %} class="code" data-editor="{{ f.ty }}"{% endif %}>{{ f.value }}</textarea>
+<textarea id="{{ id }}" name="{{ f.name }}" rows="{{ 16 if f.body else 4 }}" placeholder="{{ f.placeholder }}"{% if f.ty == "text" %} data-autogrow{% else %} class="code" data-editor="{{ f.ty }}"{% if f.image_base %} data-image-base="{{ f.image_base }}"{% endif %}{% endif %}>{{ f.value }}</textarea>
 {%- elif f.ty == "integer" %}
 <input type="number" step="1" id="{{ id }}" name="{{ f.name }}" value="{{ f.value }}" placeholder="{{ f.placeholder }}">
 {%- elif f.ty == "float" %}
@@ -74,12 +74,12 @@
 {%- endif %}
 {%- endmacro %}
 
-{% macro field(f, action, slug=false) %}
-<div class="field field-{{ f.ty }}{% if f.problems %} invalid{% endif %}">
+{% macro field(f, action, slug=false, bare=false) %}
+<div class="field field-{{ f.ty }}{% if bare %} doc-body{% endif %}{% if f.problems %} invalid{% endif %}">
   {%- if f.ty == "boolean" %}
   <label class="check">{{ scalar(f) }} {{ f.label }}</label>
   {%- else %}
-  <label{% if f.ty != "checkboxes" and f.ty != "flow" %} for="in-{{ f.name }}"{% endif %}>{{ f.label }}{% if f.required %} <span class="req">*</span>{% endif %}</label>
+  <label{% if f.ty != "checkboxes" and f.ty != "flow" %} for="in-{{ f.name }}"{% endif %}{% if bare %} class="visually-hidden"{% endif %}>{{ f.label }}{% if f.required %} <span class="req">*</span>{% endif %}</label>
   {%- endif %}
   {%- if f.description %}<p class="help">{{ f.description }}</p>{% endif %}
   {%- if f.ty == "flow" %}{{ blocks(f, action) }}{% elif f.ty != "boolean" %}{{ scalar(f, slug) }}{% endif %}

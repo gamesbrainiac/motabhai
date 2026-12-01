@@ -158,13 +158,14 @@ the page tree.
 ![The admin's Pages screen, beside the tree: Welcome, About, Blog with the post Hello, world, and Projects with An example project](docs/images/quickstart-admin-tree.png)
 
 **4. Edit a page.** Click a page in the tree, or the Edit button on the
-page itself. The form comes from the page's model, and the preview beside
-it reloads after each save. Save with the button below the form or with
-Ctrl+S (Cmd+S on a Mac). "New" in the bar at the top, then "New Blog
+page itself. A post opens as a document: its title, a "Properties" panel
+with its other fields, and its text, shown formatted as you type. "Split"
+shows a live preview of the page beside it. Save with the button below or
+with Ctrl+S (Cmd+S on a Mac). "New" in the bar at the top, then "New Blog
 post", creates a new post, and "Themes" changes the site to the other
 theme.
 
-![The edit form for the post Hello, world, with its fields on the left and a live preview on the right](docs/images/quickstart-admin-edit.png)
+![The edit page for the post Hello, world: a large title, a closed Properties panel, and the text with its code block shown formatted](docs/images/quickstart-admin-edit.png)
 
 Saving writes `content/blog/hello-world/index.md`. You can edit that file,
 a template or a stylesheet in your editor instead, and the browser reloads

@@ -1,6 +1,10 @@
 //! Step definitions, grouped by what they act on.
 
 pub mod browser;
+mod browser_drafts;
+mod browser_editor;
+mod browser_layout;
+mod browser_slash;
 mod build;
 mod cli;
 pub mod deploy;

@@ -191,7 +191,8 @@ feature("[data-palette]", (dialog) => {
   document.addEventListener(
     "keydown",
     (event) => {
-      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "k") {
+      // Not with Shift: Ctrl/Cmd+Shift+K is the editor's link shortcut.
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") {
         event.preventDefault();
         event.stopPropagation();
         open();

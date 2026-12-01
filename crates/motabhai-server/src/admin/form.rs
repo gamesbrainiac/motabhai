@@ -6,7 +6,8 @@
 //! naming its block model and `<field>.<n>._source` the block of the file it
 //! started from. The block buttons send `_action`: `add:<field>` (with the
 //! kind in `_add.<field>`), `remove:<field>:<n>`, `up:<field>:<n>` or
-//! `down:<field>:<n>`.
+//! `down:<field>:<n>`. `restore` is sent by the draft banner's script: it
+//! changes no block, so the form is shown again as posted, unsaved.
 
 use std::collections::BTreeMap;
 
@@ -99,6 +100,11 @@ pub(crate) fn decode(model: &Model, pairs: &[(String, String)]) -> Submitted {
 
 /// Applies a block button to the form's blocks.
 pub(crate) fn apply_action(action: &str, pairs: &[(String, String)], changes: &mut Changes) {
+    // `restore` is named so that it reads as intended: the posted values are
+    // all there is to show, and the handler re-renders them without saving.
+    if action == "restore" {
+        return;
+    }
     let mut parts = action.splitn(3, ':');
     let (Some(op), Some(field)) = (parts.next(), parts.next()) else {
         return;

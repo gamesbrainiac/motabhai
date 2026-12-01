@@ -6,13 +6,31 @@ use minijinja::{Value as Context, context};
 use motabhai_core::edit::{self, Changes, EditProblem};
 use motabhai_core::{Database, Field, Record, Value};
 
-use super::fields::{field_views, other_problems, system_views};
+use super::fields::{FieldView, field_views, other_problems, split_writing, system_views};
 use super::shell::{Section, shell};
 use super::{
     ADMIN_PATH, Crumb, ProblemView, breadcrumbs, edit_url, label, languages, new_url, query_value,
 };
 use crate::site::Site;
 
+/// A fingerprint of the bytes of a record's own content file, so a browser
+/// can tell whether the file changed since it kept a draft. A file that does
+/// not exist (a translation not yet written) or cannot be read counts as
+/// empty. FNV-1a, because it is fixed across builds and needs no dependency;
+/// it detects change, it does not defend against anyone.
+fn revision(file: &std::path::Path) -> String {
+    let bytes = std::fs::read(file).unwrap_or_default();
+    let hash = bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
+    });
+    format!("{hash:016x}")
+}
+
+/// The edit page of `key` showing `changes` and `problems`. `saved` says
+/// the page follows a successful save; `refused` that it answers a refused
+/// save of this form, so the browser keeps the shown values as unsaved
+/// (`data-refused`). Other refusals shown on the page (an attachment upload
+/// or deletion) are not a refused save: the form shows the file.
 pub(crate) fn edit(
     site: &Site,
     db: &Database,
@@ -20,6 +38,7 @@ pub(crate) fn edit(
     changes: &Changes,
     problems: &[EditProblem],
     saved: bool,
+    refused: bool,
 ) -> Context {
     let Some(record) = db.by_key(key) else {
         return context! {};
@@ -39,7 +58,20 @@ pub(crate) fn edit(
         }
     };
     let mut used = Vec::new();
-    let fields = field_views(db, model, changes, &shown, primary, &mut used, problems);
+    let base = site.base_path();
+    let preview = (!record.is_hidden())
+        .then(|| format!("{}{}", base.trim_end_matches('/'), record.url_path()));
+    let fields = field_views(
+        db,
+        model,
+        changes,
+        &shown,
+        primary,
+        preview.as_deref(),
+        &mut used,
+        problems,
+    );
+    let split = split_writing(fields);
     let system = system_views(Some(record), model, changes, &mut used, problems);
     used.push("file".to_owned());
     let attachment_problems: Vec<ProblemView> = super::problems(
@@ -50,20 +82,38 @@ pub(crate) fn edit(
             .collect::<Vec<_>>(),
     );
     used.push("name".to_owned());
-    let base = site.base_path();
-    let preview = (!record.is_hidden())
-        .then(|| format!("{}{}", base.trim_end_matches('/'), record.url_path()));
     let language = db
         .config()
         .alternative(record.alt())
         .map_or_default(|a| a.name.clone());
     let attachments = Context::from(Serde(super::of_record(site, db, record)));
+    let (writing, fields, doc) = match split {
+        Ok(w) => {
+            let open = w.properties.iter().any(FieldView::has_problems);
+            let count = w.properties.len();
+            let doc = context! {
+                title => Context::from(Serde(w.title)),
+                properties => Context::from(Serde(w.properties)),
+                properties_count => count,
+                properties_open => open,
+                body => Context::from(Serde(w.body)),
+                rest => Context::from(Serde(w.rest)),
+            };
+            (true, Context::from(Serde(Vec::<FieldView>::new())), doc)
+        }
+        Err(all) => (false, Context::from(Serde(all)), context! {}),
+    };
     context! {
+        writing => writing,
+        doc => doc,
         shell => shell(site, Some(db), Section::Pages, Some(record.path())),
         toast => saved.then_some("Saved."),
         title => label(record),
         key => key,
         path => record.path(),
+        alt => record.alt(),
+        revision => revision(&edit::record_file(db, record)),
+        refused => refused,
         model => model.label.as_str(),
         is_root => record.is_root(),
         translation => !primary,
@@ -74,7 +124,7 @@ pub(crate) fn edit(
         preview_action => crate::admin::preview::preview_url(key),
         breadcrumbs => Context::from(Serde(breadcrumbs(db, record))),
         languages => Context::from(Serde(languages(db, record))),
-        fields => Context::from(Serde(fields)),
+        fields => fields,
         system => Context::from(Serde(system)),
         attachments => attachments,
         attachments_enabled => model.attachments.enabled,
@@ -105,7 +155,7 @@ pub(crate) fn new(
     let model = db.model(chosen)?;
     let shown = |field: &Field| field.default.clone();
     let mut used = vec!["_id".to_owned(), "_model".to_owned()];
-    let fields = field_views(db, model, changes, &shown, true, &mut used, problems);
+    let fields = field_views(db, model, changes, &shown, true, None, &mut used, problems);
     let id_problems: Vec<String> = problems
         .iter()
         .filter(|p| p.field == "_id")

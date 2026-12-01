@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- The admin's edit page works like a document editor, in the
+  [admin guide](docs/content/admin/index.md). Markdown fields show their
+  text formatted as you type (headings, bold, italic, links, lists, quotes,
+  code blocks with colours for eleven languages, clickable to-do items,
+  images and tables), and the file still holds exactly the Markdown typed.
+  A **Source** button switches to the raw text and back. Typing `/` on an
+  empty line opens a menu of blocks to insert; `[] ` starts a to-do item
+  and Enter after an opening code fence adds the closing one. A page whose
+  model has a string `title` and a Markdown `body = true` field opens as a
+  document: a large title, a collapsed **Properties** panel, then the body,
+  in the **Editor** view. The form shows "Unsaved changes", keeps a draft
+  in the browser, and offers **Restore** or **Discard** when you return,
+  warning if the page changed on disk since. Other models and the New page
+  form keep the form layout.
 - The admin documentation moves to its own page, [The admin UI](docs/content/admin/index.md),
   rewritten around the new screens (shell, dashboard and deploying, editing
   and preview, media, databags, shortcuts); the dev server page keeps

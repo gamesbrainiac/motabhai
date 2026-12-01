@@ -1,0 +1,50 @@
+/* Live mode's tables (js/editor/live/tables.js): a GFM table drawn as a
+   grid in a .live-table wrapper, header row on a sunken background, body
+   cells on the surface, borders from the line tokens. A wide table scrolls
+   sideways inside its wrapper: the table is as wide as its content, and
+   `contain: inline-size` keeps that width from stretching the editor, so
+   neither the editor nor the page scrolls sideways. The admin's own table
+   look (15-controls.css: full width, small capital headers) is undone
+   here. Column alignment comes from the widget as inline text-align.
+   Tokens only, and cell backgrounds set from them, so both themes follow. */
+
+.code-editor[data-mode="live"] .live-table {
+  contain: inline-size;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  margin: var(--space-2) var(--space-3);
+  cursor: text;
+}
+
+.code-editor[data-mode="live"] .live-table table {
+  width: max-content;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  white-space: normal;
+}
+
+.code-editor[data-mode="live"] .live-table th,
+.code-editor[data-mode="live"] .live-table td {
+  border: 1px solid var(--line);
+  padding: var(--space-1) var(--space-3);
+  text-align: start;
+  vertical-align: top;
+  color: var(--text);
+  background: var(--surface);
+}
+
+.code-editor[data-mode="live"] .live-table th {
+  font-size: inherit;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: normal;
+  background: var(--sunken);
+  border-bottom-color: var(--line-strong);
+}
+
+.code-editor[data-mode="live"] .live-table code {
+  font-family: var(--mono);
+  white-space: pre-wrap;
+}

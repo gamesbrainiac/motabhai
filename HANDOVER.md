@@ -1,3 +1,169 @@
+# Handover: notion-like-editor done and archived; notebook-posts and notebook-execution are next
+
+Written 2026-12-01. New work is specified with OpenSpec now (`openspec/`,
+run as `OPENSPEC_TELEMETRY=0 npx @fission-ai/openspec@2.2.0 <command>`; the
+generated skills are in `.claude/skills/` and `.agents/skills/`). The
+`PLAN*.md` files and the entries below this one are history.
+
+## Where things stand
+
+- `notion-like-editor` (live-preview Markdown editor, slash menu, writing
+  layout, drafts) is built, committed on the branch `notion-like-editor`
+  and archived at `openspec/changes/archive/2026-12-01-notion-like-editor/`.
+  Its requirements are now the main specs `openspec/specs/admin-markdown-editor`,
+  `admin-writing-layout` and `admin-draft-recovery`. `scripts/check`
+  passed in the container before the commit (1,325 scenarios).
+- `notebook-posts` (a blog post may be a Jupyter `index.ipynb`; 37 tasks)
+  and `notebook-execution` (running cells from the admin, `build
+  --execute`; 27 tasks) are planned and approved by the user, not started.
+  Build them in that order: the second needs the first.
+- Not merged to `main`, not pushed. CircleCI has never run the new config.
+
+## Before starting notebook-posts
+
+Read its `proposal.md`, `design.md`, the three specs and `tasks.md`, then
+bring the plan up to date with what was actually built. It was written
+before the editor existed. Use the `openspec-update-change` skill so the
+artifacts stay consistent. Known gaps:
+
+- **Main specs now exist.** The proposal says "Modified Capabilities:
+  None". Check the plan against `openspec/specs/`: it changes the "New page"
+  form, which `admin-writing-layout` says is unchanged ("Which records get
+  the writing layout"), and it adds a slash menu item. Those need
+  `## MODIFIED Requirements` deltas (copy the whole requirement, then edit)
+  or the archive will leave the main specs contradicting the code.
+- **References to the old change.** "notion-like-editor D11", "task 6.3"
+  and the like now live under `openspec/changes/archive/2026-12-01-notion-like-editor/`.
+- **Step files.** The plan names `steps/browser_editor.rs` for slash menu
+  steps; they are in `steps/browser_slash.rs`.
+- **Placeholders.** Models have no `placeholder` key. A field's placeholder
+  is its `default`.
+- **CI.** `notebook-execution` task 1.2 installs Jupyter in the `check`
+  job. Browser scenarios now run in a separate `browser` job in four
+  shards, so `@browser @jupyter` scenarios need Jupyter there too, and
+  `container/Containerfile` for `scripts/check`.
+
+## What the notebook work builds on
+
+All paths are under `crates/motabhai-server/src/admin/`.
+
+- **Editor modules**, `static/js/editor/`: `core.js` (`attachEditor`, the
+  editor kinds `markdown`, `html`, `toml`; it tracks every view and destroys
+  the ones an htmx swap removed; the code-language table `codeLanguages`
+  for fenced blocks is here and is what a `code` editor kind should reuse),
+  `toolbar.js`, `mode.js` (`getMode`, `setMode`, `onModeChange`),
+  `slash.js` (`registerSlashItem({ label, aliases, when, apply })`: the
+  "Code cell" item goes through this), `input.js`, and `live/` (`core.js`
+  has `decorateViewport`, `decorateDocument(handlers, { selection })`,
+  `touches`, `touchesLine`; one renderer per file).
+- **The hidden textarea is the form's value.** Every editor copies its text
+  into it and fires `input`. It has `content-visibility: hidden` so long
+  documents stay fast; keep that for any new editor kind.
+- **Form protocol.** Any `_action` posted to `/admin/edit` re-renders
+  `#fields` from the posted values without saving (`form.rs`); `restore` is
+  a named no-op action. `view::edit(site, db, key, changes, problems,
+  saved, refused)`: pass `refused = true` only from the refused-save branch
+  of `edit_post`, or the draft script overwrites the stored draft.
+- **Writing layout.** `view/fields.rs` `split_writing` gives `doc.title`,
+  `doc.properties`, `doc.body`, `doc.rest`; `templates/edit.html` branches
+  on `writing` inside `#fields`. Hooks: `.split[data-writing]`,
+  `input.doc-title`, `details.panel.properties`, `.doc-body`.
+- **Drafts**, `static/js/draft.js`: a snapshot of `FormData` minus
+  `_action` and `_add.*`, stored under `motabhai:draft:<data-draft-key>`.
+  Restore posts the pairs with `_action=restore` first and swaps `#fields`
+  through `htmx.swap`. Notebook cells that are form inputs are covered for
+  free; the plan's rule that run outputs stay out of drafts means adding
+  their input names to the snapshot filter.
+- **Images.** Markdown textareas of a built record carry `data-image-base`
+  (`view/fields.rs`); the editor only loads same-origin images.
+- **Vendored bundle.** `scripts/vendor-admin` rebuilds
+  `static/vendor/codemirror.js` (needs npm and network); update the hash in
+  `VENDOR.md`. `scripts/check-vendor` enforces the hash and a 900 KB
+  budget; the bundle is 760 KB.
+
+## How the work was run, and what to repeat
+
+- **Scenarios first, per requirement.** One Gherkin `Rule:` per spec
+  requirement with `# spec: <capability>/<requirement name>` above it.
+  `scripts/check-specs` fails on a requirement with no rule; a change lists
+  requirements not covered yet in its `.coverage-pending`, which must be
+  empty before archive. Create that file's entries when scenarios land,
+  and remove them from pending in the same step (a requirement both covered
+  and pending is an error).
+- **Order inside a group:** scenarios, then step definitions, then code.
+  The step writer fixes the markup contract (roles, attributes, class
+  names) in the step file's module doc, and implementers build to it.
+- **Parallel subagents on disjoint files.** Each task owns its files; step
+  definitions go in a new file per area so writers do not collide in
+  `browser.rs`. Model tiers per task are in `tasks.md`.
+- **Verify before ticking.** Run the task's scenarios yourself. Reports
+  were wrong or incomplete several times (one was the single word
+  "placeholder"; one batch passed with scenarios that could not fail).
+- **Have the result reviewed by an agent that did not write it**, told to
+  report and fix nothing. The review of this change found five real draft
+  bugs, weak scenarios and a slow path that every per-task check had missed.
+- **Ask scenario writers for fewer scenarios.** They produced about 200
+  browser scenarios against an estimate of 70, which is why CI had to be
+  split. Outline rows for aliases and case variants are the cheap ones to
+  merge.
+
+## Running scenarios
+
+```sh
+cargo test --test bdd --locked                    # non-browser, about 30 s
+MOTABHAI_CHROMIUM="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+MOTABHAI_REQUIRE_BROWSER=1 MOTABHAI_BROWSER_SERIAL=1 \
+cargo test --test bdd --locked -- --name "<regex over scenario names>"
+```
+
+- `--input` does not select feature files; build a `--name` regex from the
+  file's scenario names. A regex that matches nothing reports 0 scenarios
+  and exits 0, so check the count.
+- All browser scenarios take about 22 minutes serially; `scripts/check`
+  (the pre-commit hook) about 23. `MOTABHAI_SKIP_BROWSER=1` leaves them
+  out; `MOTABHAI_BROWSER_SHARD=i/n` runs one slice (what CircleCI does).
+- A failing "soon" step waits 15 s, so an unbuilt feature's file is slow.
+
+## Traps found in the browser harness
+
+- Step text is compared literally: `\n` inside a quoted step argument is
+  not a line break (it is in Examples table cells). Use `the input "X"
+  holds:` with a doc string.
+- `And` after `When` is a When step. A `Then` step used there is
+  "undefined": write `Then ...` and start the next line with `When`.
+- Wait for the slash menu (`Then the slash menu is open`) before pressing
+  arrow keys or Enter; in the container the first key is otherwise lost.
+- `I click` finds buttons, links, summaries and checkboxes, not inputs or
+  labels, and skips anything inside a closed `<details>`. Fields other than
+  title and body sit in the collapsed Properties panel: open it first with
+  `I click "Properties N"` (the summary's text with its count).
+- `I type "..." into` selects all first, so it replaces the field's text.
+- With Shift, `I press` sends the upper-case letter, as a keyboard does.
+- CodeMirror's `Mod` is Cmd on a Mac and Ctrl elsewhere. The admin binds
+  Ctrl and Cmd explicitly for its shortcuts so `Control+...` steps pass on
+  the Mac and in the Linux container; do the same for new ones.
+- Headless Chrome will not go narrower than about 500 px.
+- Checks that something does not happen must hold for a moment (see
+  `stays` in `browser_slash.rs`, `keeps showing` in `browser_drafts.rs`);
+  a negative check that passes on the first poll proves nothing.
+- Headless screenshots of the edit page: `--timeout=6000`, then kill Chrome
+  (the entry on this further down). A fresh profile gets the dark theme.
+
+## Open items
+
+- CircleCI: the `browser` job's "save the cache from node 0 only" step and
+  dropping Chromium from `check` are untested there. Fix on first push.
+- The bundle exports seven names nothing imports (`currentCompletions`,
+  `selectedCompletion`, `startCompletion`, `closeCompletion`,
+  `completionKeymap`, `RangeSetBuilder`, `StateEffect`); drop them at the
+  next rebuild, which `notebook-posts` does not need but may do.
+- The save bar comes before the Attachments panel, not after as in the
+  layout the user first picked; the spec was reworded to match. The user
+  was told and has not objected.
+- Windows is linted, never run. Screen readers were not tried.
+
+---
+
 # Handover: admin plan phase 9 done (docs, screenshots, exit check)
 
 Written 2026-11-30. All nine phases of `PLAN-admin.md` are done; its

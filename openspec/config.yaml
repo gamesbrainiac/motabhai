@@ -1,0 +1,18 @@
+schema: spec-driven
+
+context: |
+  All testing is behaviour-driven: Gherkin scenarios in features/, run by cucumber-rs.
+  Write the scenarios before the code they cover. Do not add unit tests for behaviour.
+  Behaviour that exists only in the browser goes in @browser scenarios under features/browser/.
+  Server behaviour is tested over HTTP.
+  CI is CircleCI. Do not reference GitHub Actions.
+  Every spec requirement is covered by a Gherkin `Rule:` with a `# spec: <capability>/<requirement name>` comment.
+
+rules:
+  specs:
+    - State one behaviour per requirement.
+    - Every scenario has a WHEN and a THEN.
+    - Keep each requirement's text under 500 characters.
+  tasks:
+    - Each task names the Gherkin scenarios it turns green, the tasks it needs first, the files it owns, and a model tier (haiku, sonnet or opus).
+    - Each task group starts with its scenarios and ends with its docs.

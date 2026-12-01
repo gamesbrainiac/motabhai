@@ -47,6 +47,8 @@ pub struct SiteWorld {
     server: Option<steps::serve::Server>,
     /// The last response from the server.
     response: Option<steps::serve::Response>,
+    /// Attribute values of earlier responses, by attribute name.
+    remembered: std::collections::HashMap<String, String>,
     /// Everything the server's reload event stream has sent.
     reloads: Option<steps::serve::Shared>,
     /// How many reload events earlier steps have accounted for.
@@ -80,6 +82,7 @@ impl SiteWorld {
             rendered: None,
             server: None,
             response: None,
+            remembered: std::collections::HashMap::new(),
             reloads: None,
             reloads_seen: 0,
             statuses: None,
@@ -249,14 +252,102 @@ fn needs_browser(
     browser(&feature.tags) || rule.is_some_and(|r| browser(&r.tags)) || browser(&scenario.tags)
 }
 
+/// Whether a scenario is in `shard`, by its feature file (relative to
+/// `features/`), its name and, for a row of an outline, its line.
+fn in_shard(
+    shard: steps::browser::Shard,
+    feature: &cucumber::gherkin::Feature,
+    scenario: &cucumber::gherkin::Scenario,
+) -> bool {
+    let path = feature.path.as_deref().unwrap_or(Path::new(""));
+    let mut parts: Vec<_> = path.components().collect();
+    if let Some(at) = parts.iter().rposition(|c| c.as_os_str() == "features") {
+        parts.drain(..=at);
+    }
+    let relative = parts
+        .iter()
+        .map(|c| c.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/");
+    let line = scenario.position.line.to_string();
+    // The rows of an outline share a name, so the line tells them apart;
+    // other scenarios stay put when lines move.
+    let line = if scenario.examples.is_empty() {
+        ""
+    } else {
+        &line
+    };
+    shard.holds(&[&relative, &scenario.name, line])
+}
+
+/// How many `@browser` scenarios are in `shard`, whatever `--name` and
+/// `--tags` say, counted by reading the features as the run will.
+fn count_in_shard(features: &Path, shard: steps::browser::Shard) -> usize {
+    use cucumber::feature::Ext as _;
+
+    fn files(dir: &Path, found: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap().map(Result::unwrap) {
+            let path = entry.path();
+            if path.is_dir() {
+                files(&path, found);
+            } else if path.extension().is_some_and(|e| e == "feature") {
+                found.push(path);
+            }
+        }
+    }
+    let mut found = Vec::new();
+    files(features, &mut found);
+    found
+        .iter()
+        .map(|path| {
+            let feature = cucumber::gherkin::Feature::parse_path(
+                path,
+                cucumber::gherkin::GherkinEnv::default(),
+            )
+            .unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+            .expand_examples()
+            .unwrap_or_else(|e| panic!("{e}"));
+            let plain = feature.scenarios.iter().map(|s| (None, s));
+            let ruled = feature
+                .rules
+                .iter()
+                .flat_map(|r| r.scenarios.iter().map(move |s| (Some(r), s)));
+            plain
+                .chain(ruled)
+                .filter(|(rule, s)| {
+                    needs_browser(&feature, *rule, s) && in_shard(shard, &feature, s)
+                })
+                .count()
+        })
+        .sum()
+}
+
 fn main() {
     use cucumber::tag::Ext as _;
 
     let features = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../features");
+    let skip_browsers = steps::browser::skip();
+    let shard = steps::browser::Shard::from_env();
+    if skip_browsers && shard.is_some() {
+        eprintln!("MOTABHAI_SKIP_BROWSER and MOTABHAI_BROWSER_SHARD are both set: pick one");
+        std::process::exit(2);
+    }
+    if skip_browsers {
+        println!("skipping @browser scenarios: MOTABHAI_SKIP_BROWSER=1");
+    }
+    if let Some(shard) = shard {
+        println!(
+            "browser shard {}/{}: {} scenarios",
+            shard.index,
+            shard.total,
+            count_in_shard(&features, shard)
+        );
+    }
     // Without a Chromium, `@browser` scenarios are left out, unless they
     // are required, when their first step fails saying why.
-    let browsers = steps::browser::chromium().is_some() || steps::browser::required();
-    if !browsers {
+    let browsers =
+        !skip_browsers && (steps::browser::chromium().is_some() || steps::browser::required());
+    if !browsers && !skip_browsers {
         println!(
             "skipping @browser scenarios: no Chromium found \
              (set MOTABHAI_CHROMIUM, or MOTABHAI_REQUIRE_BROWSER=1 to fail instead)"
@@ -292,7 +383,11 @@ fn main() {
                             .chain(scenario.tags.iter()),
                     )
                 });
-                named && tagged && (browsers || !needs_browser(feature, rule, scenario))
+                let browser = needs_browser(feature, rule, scenario);
+                // A shard runs its share of the `@browser` scenarios and
+                // nothing else.
+                let sharded = shard.is_none_or(|s| browser && in_shard(s, feature, scenario));
+                named && tagged && sharded && (browsers || !browser)
             }),
     );
 }

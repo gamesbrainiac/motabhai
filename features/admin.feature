@@ -2541,3 +2541,594 @@ Feature: The admin UI
       Then the response status is 404
       When I request "/admin/pages"
       Then the response does not contain "Summer trip"
+
+  # New steps for the writing layout rules:
+  # (none: this file reuses existing steps only, including
+  # `the response lists {string} before {string}` for order.)
+  #
+  # Markup the rules below rely on:
+  #   - `data-writing` on the element with class `split` (writing layout only)
+  #   - the title: `<input ... name="title" ... class="doc-title"` with a
+  #     visually hidden `<label for="in-title"`, and placeholder "Untitled"
+  #     unless the model's `default` for the title is set, which is the
+  #     placeholder as in the form layout
+  #   - `<details class="panel properties">` with
+  #     `<summary>Properties <span class="count">N</span></summary>`, and
+  #     `<details class="panel properties" open>` when a field inside has a problem
+  #   - the body wrapper `class="field field-markdown doc-body"`
+
+  # spec: admin-writing-layout/Which records get the writing layout
+  Rule: Which records get the writing layout
+
+    Scenario: A post is edited as a document
+      Given the file "models/page.toml":
+        """
+        [fields.title]
+        type = "string"
+        required = true
+
+        [fields.body]
+        type = "markdown"
+        body = true
+        """
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response status is 200
+      And the response contains "data-writing"
+
+    Scenario: A model without a body keeps the form
+      Given the file "models/page.toml":
+        """
+        [fields.title]
+        type = "string"
+        required = true
+
+        [fields.summary]
+        type = "text"
+        """
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response status is 200
+      And the response does not contain "data-writing"
+      And the response does not contain "doc-title"
+
+    Scenario: A model whose title is not a string keeps the form
+      Given the file "models/page.toml":
+        """
+        [fields.title]
+        type = "markdown"
+
+        [fields.body]
+        type = "markdown"
+        body = true
+        """
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response status is 200
+      And the response does not contain "data-writing"
+      And the response does not contain "doc-title"
+
+    Scenario: A translation gets the writing layout too
+      Given the file "motabhai.toml":
+        """
+        [project]
+        name = "Test Site"
+
+        [alternatives.de]
+        name = "Deutsch"
+        """
+      When the server is started in the site
+      And I request "/admin/edit?key=de:/about"
+      Then the response status is 200
+      And the response contains "data-writing"
+      And the response contains 'class="doc-title"'
+
+    Scenario: The New page form is unchanged
+      When the server is started in the site
+      And I request "/admin/new?parent=/&model=page"
+      Then the response status is 200
+      And the response does not contain "data-writing"
+      And the response does not contain "doc-title"
+      And the response does not contain "properties"
+
+  # spec: admin-writing-layout/The title is edited as a heading
+  Rule: The title is edited as a heading
+
+    Scenario: The title is an input with a label that is not shown
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response status is 200
+      And the response contains 'name="title"'
+      And the response contains 'class="doc-title"'
+      And the response contains 'value="About"'
+      And the response contains '<label for="in-title"'
+
+    Scenario: The title's description is shown after the input
+      Given the file "models/page.toml":
+        """
+        [fields.title]
+        type = "string"
+        description = "Shown in the browser tab."
+
+        [fields.body]
+        type = "markdown"
+        body = true
+        """
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response contains '<p class="help" id="help-title">Shown in the browser tab.</p>'
+      And the response contains 'aria-describedby="help-title"'
+      And the response lists 'class="doc-title"' before 'id="help-title"'
+
+    Scenario: A title without a description has no help text
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response does not contain 'id="help-title"'
+      And the response does not contain 'aria-describedby="help-title"'
+
+    Scenario: The placeholder is "Untitled" when the model sets none
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response contains 'placeholder="Untitled"'
+
+    Scenario: The placeholder is the model's when it sets one
+      Given the file "models/page.toml":
+        """
+        [fields.title]
+        type = "string"
+        default = "Name this page"
+
+        [fields.body]
+        type = "markdown"
+        body = true
+        """
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response contains 'placeholder="Name this page"'
+      And the response does not contain 'placeholder="Untitled"'
+
+    Scenario: The title is saved like any field
+      When the server is started in the site
+      And I post to "/admin/edit?key=/about" with:
+        | name    | value      |
+        | title   | A new name |
+        | _action | save       |
+      Then the response status is 303
+      And the file "content/about/index.md" contains 'title = "A new name"'
+
+    Scenario: A refused title shows its problem under the title
+      When the server is started in the site
+      And I post to "/admin/edit?key=/about" with:
+        | name  | value |
+        | title |       |
+      Then the response status is 422
+      And the response contains "motabhai::content::missing_field"
+      And the response lists 'class="doc-title"' before "motabhai::content::missing_field"
+      And the file "content/about/index.md" contains 'title = "About"'
+
+  # spec: admin-writing-layout/Other fields live in a Properties panel
+  Rule: Other fields live in a Properties panel
+
+    Background:
+      Given the file "models/page.toml":
+        """
+        [fields.title]
+        type = "string"
+        required = true
+
+        [fields.date]
+        type = "date"
+
+        [fields.tags]
+        type = "strings"
+
+        [fields.body]
+        type = "markdown"
+        body = true
+        """
+      And the file "content/about/index.md":
+        """
+        +++
+        title = "About"
+        date = 2026-01-02
+        tags = ["a", "b"]
+        +++
+
+        Hello.
+        """
+
+    Scenario: Properties are collapsed by default
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response contains '<details class="panel properties">'
+      And the response contains '<summary aria-label="Properties, 2 fields">Properties <span class="count">2</span></summary>'
+      And the response does not contain '<details class="panel properties" open>'
+      And the response lists '<details class="panel properties"' before 'name="date"'
+      And the response lists 'name="date"' before 'name="tags"'
+      And the response lists 'name="tags"' before 'name="body"'
+
+    Scenario: A refused property opens the panel
+      When the server is started in the site
+      And I post to "/admin/edit?key=/about" with:
+        | name  | value       |
+        | title | About       |
+        | date  | not-a-date  |
+        | tags  | a           |
+        | body  | Hello.      |
+      Then the response status is 422
+      And the response contains '<details class="panel properties" open>'
+      And the response lists 'name="date"' before '<p class="problem">'
+      And the file "content/about/index.md" contains "date = 2026-01-02"
+
+    Scenario: Collapsed properties are kept on save
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response contains 'name="date" value="2026-01-02"'
+      When I post to "/admin/edit?key=/about" with:
+        | name  | value               |
+        | title | About               |
+        | date  | 2026-01-02          |
+        | tags  | a                   |
+        | tags  | b                   |
+        | body  | Only the body moved |
+      Then the response status is 303
+      And the file "content/about/index.md" contains "date = 2026-01-02"
+      And the file "content/about/index.md" contains 'tags = ["a", "b"]'
+      And the file "content/about/index.md" contains "Only the body moved"
+
+    Scenario: A model with only title and body has no Properties panel
+      Given the file "models/page.toml":
+        """
+        [fields.title]
+        type = "string"
+        required = true
+
+        [fields.body]
+        type = "markdown"
+        body = true
+        """
+      And the file "content/about/index.md":
+        """
+        +++
+        title = "About"
+        +++
+
+        Hello.
+        """
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response status is 200
+      And the response contains "data-writing"
+      And the response does not contain "Properties"
+
+  # spec: admin-writing-layout/The body is the page
+  Rule: The body is the page
+
+    Scenario: The parts are in order
+      Given the file "flowblocks/text.toml":
+        """
+        [fields.text]
+        type = "string"
+        """
+      And the file "models/page.toml":
+        """
+        [fields.title]
+        type = "string"
+        required = true
+
+        [fields.date]
+        type = "date"
+
+        [fields.body]
+        type = "markdown"
+        body = true
+
+        [fields.content]
+        type = "flow"
+        """
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response status is 200
+      And the response lists 'class="doc-title"' before '<details class="panel properties"'
+      And the response lists '<details class="panel properties"' before 'class="field field-markdown doc-body"'
+      And the response lists 'class="field field-markdown doc-body"' before 'name="content"'
+      And the response lists 'name="content"' before "Page settings"
+      And the response lists "Page settings" before 'class="save-bar"'
+      And the response lists 'class="save-bar"' before 'id="attachments"'
+
+  # New steps for the draft rules:
+  #   - When I remember the {string} of the response
+  #       Reads the HTML attribute named by the argument (`data-revision`)
+  #       from the response body, as the text between `<name>="` and the next
+  #       `"` at its first occurrence, and keeps it (one value per attribute
+  #       name) for the rest of the scenario. Fails if there is none.
+  #   - Then the {string} of the response is the same as remembered
+  #       The attribute read from the current response equals the one
+  #       remembered earlier for that name.
+  #   - Then the {string} of the response is different from the one remembered
+  #       The attribute is present and differs from the remembered one.
+  #
+  # Markup the rules below rely on: the edit page's form carries
+  # `data-revision="<hex hash of the record's source file bytes>"` and
+  # `data-draft-key="<record key>\n<language code>"`. No value is asserted.
+
+  # spec: admin-draft-recovery/A stale draft is flagged
+  Rule: A stale draft is flagged
+
+    Background:
+      Given the file "motabhai.toml":
+        """
+        [project]
+        name = "Test Site"
+
+        [alternatives.de]
+        name = "Deutsch"
+        """
+      And the file "content/about/index.de.md":
+        """
+        +++
+        title = "Über uns"
+        +++
+        """
+
+    Scenario: The edit form carries its revision and draft key
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response status is 200
+      And the response contains 'data-revision="'
+      And the response contains 'data-draft-key="'
+
+    Scenario: Two requests without a change carry the same revision
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      And I remember the "data-revision" of the response
+      And I request "/admin/edit?key=/about"
+      Then the "data-revision" of the response is the same as remembered
+
+    Scenario: A change to the record's file changes the revision
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      And I remember the "data-revision" of the response
+      And the file "content/about/index.md" now contains:
+        """
+        +++
+        title = "About us"
+        +++
+        """
+      And I request "/admin/edit?key=/about"
+      Then the "data-revision" of the response is different from the one remembered
+
+    Scenario: A translation's draft key differs from the primary language's
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      And I remember the "data-draft-key" of the response
+      And I request "/admin/edit?key=de:/about"
+      Then the response status is 200
+      And the "data-draft-key" of the response is different from the one remembered
+
+    Scenario: The same record keeps the same draft key
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      And I remember the "data-draft-key" of the response
+      And I request "/admin/edit?key=/about"
+      Then the "data-draft-key" of the response is the same as remembered
+
+    Scenario: The writing layout carries them too
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response contains "data-writing"
+      And the response contains 'data-revision="'
+      And the response contains 'data-draft-key="'
+
+    Scenario: The form layout carries them too
+      Given the file "models/page.toml":
+        """
+        [fields.title]
+        type = "string"
+        required = true
+
+        [fields.summary]
+        type = "text"
+        """
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response does not contain "data-writing"
+      And the response contains 'data-revision="'
+      And the response contains 'data-draft-key="'
+
+  # spec: admin-draft-recovery/Restoring re-renders the form without saving
+  Rule: Restoring re-renders the form without saving
+
+    Background:
+      Given the file "flowblocks/text.toml":
+        """
+        [fields.text]
+        type = "markdown"
+        required = true
+        """
+      And the file "models/page.toml":
+        """
+        [fields.title]
+        type = "string"
+        required = true
+
+        [fields.body]
+        type = "markdown"
+        body = true
+
+        [fields.content]
+        type = "flow"
+        """
+
+    Scenario: Posting restore with a changed body shows it without saving
+      When the server is started in the site
+      And I post to "/admin/edit?key=/about" with:
+        | name    | value          |
+        | title   | About          |
+        | body    | restored words |
+        | content |                |
+        | _action | restore        |
+      Then the response status is 200
+      And the response contains "restored words"
+      And the file "content/about/index.md" is:
+        """
+        +++
+        title = "About"
+        +++
+        """
+
+    Scenario: Posting restore with an added block shows the block without saving
+      When the server is started in the site
+      And I post to "/admin/edit?key=/about" with:
+        | name             | value          |
+        | title            | About          |
+        | body             | restored words |
+        | content          |                |
+        | content.0._block | text           |
+        | content.0.text   | in a block     |
+        | _action          | restore        |
+      Then the response status is 200
+      And the response contains 'name="content.0._block" value="text"'
+      And the response contains "in a block"
+      And the file "content/about/index.md" does not contain "in a block"
+      And the file "content/about/index.md" does not contain "restored words"
+
+  # spec: admin-draft-recovery/Unsaved changes are indicated
+  Rule: Only the answer to a refused save is marked unsaved
+    The edit form carries `data-refused` when it shows a save the server
+    refused, so the browser keeps those values as unsaved. A refused upload
+    or deletion of an attachment shows the edit page too, from the file, and
+    must not say that: the browser would keep the file's values as the draft.
+
+    Scenario: The answer to a refused save is marked
+      When the server is started in the site
+      And I post to "/admin/edit?key=/about" with:
+        | name  | value |
+        | title |       |
+        | body  | words |
+      Then the response status is 422
+      And the response contains "data-refused"
+
+    Scenario: A page opened is not marked
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response status is 200
+      And the response does not contain "data-refused"
+
+    Scenario: The answer to a refused upload is not marked
+      When the server is started in the site
+      And I upload a file named ".hidden" containing "x" to "/admin/attachments?key=/about"
+      Then the response status is 422
+      And the response contains "motabhai::admin::invalid_attachment"
+      And the response does not contain "data-refused"
+
+    Scenario: The answer to a refused deletion is not marked
+      When the server is started in the site
+      And I post to "/admin/attachments/delete?key=/about" with:
+        | name | value    |
+        | name | index.md |
+      Then the response status is 422
+      And the response does not contain "data-refused"
+
+  # spec: admin-markdown-editor/Images show inline
+  Rule: Markdown fields say where their images are
+
+    Background:
+      Given the file "flowblocks/text.toml":
+        """
+        [fields.text]
+        type = "markdown"
+        """
+      And the file "models/page.toml":
+        """
+        [fields.title]
+        type = "string"
+        required = true
+
+        [fields.summary]
+        type = "markdown"
+
+        [fields.notes]
+        type = "html"
+
+        [fields.note]
+        type = "text"
+
+        [fields.body]
+        type = "markdown"
+        body = true
+
+        [fields.content]
+        type = "flow"
+        """
+
+    Scenario: A visible record's Markdown textareas carry the URL of its page
+      Given the file "content/about/index.md":
+        """
+        +++
+        title = "About"
+
+        [[content]]
+        _block = "text"
+        text = "in a block"
+        +++
+        """
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response contains 'name="body" rows="16" placeholder="" class="code" data-editor="markdown" data-image-base="/about/">'
+      And the response contains 'name="summary" rows="4" placeholder="" class="code" data-editor="markdown" data-image-base="/about/">'
+      And the response contains 'name="content.0.text" rows="4" placeholder="" class="code" data-editor="markdown" data-image-base="/about/">'
+
+    Scenario: HTML and plain text fields carry no image base
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response contains 'name="notes" rows="4" placeholder="" class="code" data-editor="html">'
+      And the response contains 'name="note" rows="4" placeholder="" data-autogrow>'
+
+    Scenario: The root record's base is the site root
+      When the server is started in the site
+      And I request "/admin/edit?key=/"
+      Then the response contains 'data-editor="markdown" data-image-base="/">'
+
+    Scenario: A translation's base is the URL of its own page
+      Given the file "motabhai.toml":
+        """
+        [project]
+        name = "Test Site"
+
+        [alternatives.de]
+        name = "Deutsch"
+        """
+      When the server is started in the site
+      And I request "/admin/edit?key=de:/about"
+      Then the response contains 'data-editor="markdown" data-image-base="/de/about/">'
+
+    Scenario: A base path is part of the value
+      Given the file "motabhai.toml":
+        """
+        [project]
+        name = "Test Site"
+        url = "https://example.com/repo/"
+        """
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response contains 'data-editor="markdown" data-image-base="/repo/about/">'
+
+    Scenario: A hidden record's Markdown textareas carry no image base
+      Given the file "content/about/index.md":
+        """
+        +++
+        title = "About"
+        _hidden = true
+        +++
+        """
+      When the server is started in the site
+      And I request "/admin/edit?key=/about"
+      Then the response contains 'name="body" rows="16" placeholder="" class="code" data-editor="markdown">'
+      And the response does not contain "data-image-base"
+
+    Scenario: The New page form has no image base
+      When the server is started in the site
+      And I request "/admin/new?parent=/&model=page"
+      Then the response contains 'data-editor="markdown">'
+      And the response does not contain "data-image-base"

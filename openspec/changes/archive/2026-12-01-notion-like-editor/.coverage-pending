@@ -1,0 +1,2 @@
+# Requirements of this change whose scenarios are not written yet, one <capability>/<name> per line.
+# scripts/check-specs reads this file; it must be empty (comments only) before the change is archived.

@@ -3,7 +3,7 @@ title = "The admin UI"
 nav_title = "Admin UI"
 section = "guide"
 order = 111
-summary = "The browser admin that motabhai serve provides: a dashboard, a page tree, forms and a code editor with a live preview, a media library, databags, search, shortcuts and deploying."
+summary = "The browser admin that motabhai serve provides: a dashboard, a page tree, forms, a document-like editor that shows Markdown formatted as you type with a slash menu, drafts, a live preview, a media library, databags, search, shortcuts and deploying."
 +++
 
 `motabhai serve` also serves an admin UI at `/admin/`,
@@ -101,17 +101,20 @@ every browser has on by default.
 - **The flow block editor** adds, removes and reorders the blocks of a
   `flow` field. Its buttons change the form; nothing is written until you
   save.
-- **A live preview** of the page sits beside the form and follows what
+- **A live preview** of the page can sit beside the form and follows what
   you type: a moment after you pause, it shows the page as it would be if
   you saved now, with the site's own styles, without writing anything. It
   keeps its scroll position. While the form holds something a save would
   refuse, such as an emptied required field, the last good preview stays
-  and a small badge over it names the problem. After a save it is the
-  built page again. **Split**, **Editor** and **Preview** above the form
-  choose both sides, the form alone or the preview alone, and the choice
-  is remembered; screens narrower than 1200 pixels show one or the other.
-  **View** opens the built page in a new tab. A hidden page is not built,
-  so it has neither.
+  and a small badge over it names the problem. In the **Editor** view the
+  preview is hidden, so the badge is not seen: the problem shows at the
+  field when you save. After a save the preview is the built page again.
+  **Split**, **Editor** and **Preview** above the form choose both sides,
+  the form alone or the preview alone, and the choice is remembered. A
+  form opens in **Split** and a [writing layout](#writing-a-page) page in
+  **Editor**, until you choose. Screens narrower than 1200 pixels show one
+  or the other. **View** opens the built page in a new tab. A hidden page
+  is not built, so it has neither.
 - **Save** with the button at the bottom of the form, which stays in view
   as you scroll, or with Ctrl+S (Cmd+S on a Mac). "Saved." appears in a
   corner for a few seconds. Invalid input is shown again with each problem
@@ -119,15 +122,18 @@ every browser has on by default.
   does in the background is refused, such as adding a flow block to a page
   whose file has gone, the reason appears in the same corner.
 - **The code editor.** `markdown` and `html` fields are edited in a code
-  editor with syntax highlighting, soft wrap, undo, find and replace
-  (Ctrl/Cmd+F) and a line and word count. Enter continues a list or
-  quote, and Tab indents; press Escape, then Tab, to move on to the next
-  field instead. Markdown fields have a toolbar and shortcuts: bold
-  (Ctrl/Cmd+B), italic (Ctrl/Cmd+I), link (Ctrl/Cmd+Shift+K), heading,
-  quote, inline code, code block, bulleted and numbered lists and a
-  horizontal rule; each wraps the selection or toggles the line's prefix.
-  Ctrl/Cmd+S saves from inside it. The file keeps exactly the text typed.
-  `text` and `strings` fields are plain textareas that grow as you type.
+  editor with soft wrap, undo, find and replace (Ctrl/Cmd+F) and a line
+  and word count. `html` fields show highlighted source. `markdown` fields
+  show their text [formatted as you type](#formatting-as-you-type), with
+  a [slash menu](#inserting-blocks) and a **Source** button for the raw
+  text. Enter continues a list or quote, and Tab indents; press Escape,
+  then Tab, to move on to the next field instead. Markdown fields have a
+  toolbar and shortcuts: bold (Ctrl/Cmd+B), italic (Ctrl/Cmd+I), link
+  (Ctrl/Cmd+Shift+K), heading, quote, inline code, code block, bulleted
+  and numbered lists and a horizontal rule; each wraps the selection or
+  toggles the line's prefix. Ctrl/Cmd+S saves from inside it. The file
+  keeps exactly the text typed. `text` and `strings` fields are plain
+  textareas that grow as you type.
 - **Pages** can be moved, renamed and deleted, from the actions in the
   top bar. Moving a page moves its
   directory, with its children, translations and attachments. Deleting
@@ -164,6 +170,177 @@ every browser has on by default.
   in the corner that opens that page's form. On tag pages and further
   pages of a list, it opens the page they belong to. The preview inside
   the admin does not show it.
+
+## Writing a page
+
+- **The writing layout.** A page whose model has a `title` field of type
+  `string` and a `markdown` field with `body = true` is edited as a
+  document, not as a form. From the top: the title in large type, a
+  **Properties** panel, the body, then any flow fields, **Page settings**
+  and the Save button, then **Attachments**. The title has no card or
+  label. Its placeholder is "Untitled" unless the model sets one. Enter in
+  the title moves to the body and does not save.
+- **Properties** holds every other field of the model, with their count in
+  its heading. It is closed when the page opens, and open when a field in
+  it has a problem after a refused save. Fields in a closed panel are
+  still saved. A model with only a title and a body has no Properties
+  panel.
+- **The body** has no card or label, and grows with its text, so the page
+  scrolls and not the editor. Its toolbar stays in view as you scroll.
+- **The default view** on this layout is **Editor**, the writing alone.
+  **Split** and **Preview** are still above the page. Whatever you choose
+  is remembered in this browser, and applies to every page.
+- **Other models** keep the form. So does the **New page** form, which
+  is the same for every model. A model whose `title` is not a `string`,
+  or that has no Markdown body, is edited as a form.
+
+## Formatting as you type
+
+Markdown fields show their text formatted as you type, in place. This is
+the default. The text is still Markdown: the file holds exactly the
+characters typed, and nothing is rewritten when the page is shown or
+saved.
+
+- **Inline.** Bold, italic, strikethrough and inline code are shown
+  styled. A link shows its text, styled as a link, without the address.
+- **Blocks.** Headings are shown at a size for their level. Lists have
+  bullets or numbers, quotes have a bar, a horizontal rule is a line, and
+  a fenced code block is a monospace block.
+- **The marks show where the cursor is.** The `**` around a word show
+  while the cursor is in the word, the `##` before a heading while the
+  cursor is on its line, and the fences of a code block while the cursor
+  is anywhere in it. They hide again when the cursor leaves. The arrow
+  keys move through hidden marks as through any text, and End goes to
+  the end of the line, after any hidden marks.
+  Hidden marks are hidden from assistive technology as well as from
+  sight, so a screen reader reads the formatted text. **Source** shows the
+  document's full structure as text.
+- **To-do items.** `- [ ]` and `- [x]` are shown as checkboxes. Click
+  one to tick or untick the item, or press Ctrl+Enter (Cmd+Enter on a
+  Mac) with the cursor on the item's line. Only the `[ ]` or `[x]`
+  changes.
+- **Source.** The **Source** button on the toolbar shows the raw Markdown
+  instead, with syntax colours and nothing rendered. It applies to every
+  Markdown field on the page. Press it again to go back. Your text and
+  cursor stay where they were, and the choice is remembered in this
+  browser. `html` fields have no Source button: they always show source.
+- The toolbar, its shortcuts, list continuation on Enter, Tab,
+  find and replace (Ctrl+F, or Cmd+F on a Mac), undo, the line and word
+  count and Ctrl/Cmd+S work the same in both modes. The count is of the
+  Markdown as typed. Colours follow the light or dark theme.
+
+### Code blocks
+
+A fenced code block gets syntax colours when the line that opens it names
+one of these languages. Colours show in both modes.
+
+| Language | Names |
+|---|---|
+| JavaScript | `javascript`, `js`, `jsx`, `mjs`, `cjs`, `node` |
+| TypeScript | `typescript`, `ts`, `tsx` |
+| JSON | `json`, `jsonc` |
+| HTML | `html`, `htm` |
+| CSS | `css` |
+| Python | `python`, `py` |
+| Rust | `rust`, `rs` |
+| Shell | `shell`, `sh`, `bash`, `zsh` |
+| TOML | `toml` |
+| YAML | `yaml`, `yml` |
+| SQL | `sql` |
+
+A block with no language, or any other, is shown in one colour. That is
+not an error.
+
+### Images and tables
+
+- **Images.** A Markdown image whose address is on this site, relative to
+  the page or starting with `/`, is shown under its line, scaled to fit.
+  An image that does not load is shown as a placeholder with its
+  description and address. So is an image from another site: the editor
+  never asks another site for anything. A hidden page is not built, so
+  its images are always placeholders.
+- **Tables.** A pipe table is shown as a grid with a header row, the
+  formatting inside its cells and the column alignment. A table wider
+  than the editor scrolls sideways by itself. Click a cell to see the
+  table's Markdown with the cursor in that cell. Move the cursor out and
+  the grid returns.
+
+## Inserting blocks
+
+Type `/` on an empty line to open the slash menu. Indentation, a list mark
+or a quote mark before the `/` is fine. Text after the `/` narrows the
+list by name or alias. The arrow keys move, Enter or Tab inserts, a click
+inserts, and Escape closes the menu and keeps what you typed. If nothing
+matches, the menu closes. A `/` inside a sentence or inside code opens
+nothing.
+
+| Item | Alias | Inserts |
+|---|---|---|
+| Text | | an empty line |
+| Heading 1 | `h1` | `# ` |
+| Heading 2 | `h2` | `## ` |
+| Heading 3 | `h3` | `### ` |
+| Bulleted list | `ul` | `- ` |
+| Numbered list | `ol` | `1. ` |
+| To-do list | `todo` | `- [ ] ` |
+| Quote | | `> ` |
+| Code block | `code` | a pair of fences, with the cursor between them |
+| Divider | `hr` | `---` and a line break, with the cursor on the next line |
+| Table | | a table of two columns, with "Column 1" selected |
+| Image | `img` | `![description](address)`, with "address" selected |
+
+The menu works in both modes. An empty Markdown field shows the hint
+"Type '/' for commands", or the model's own placeholder when it has one.
+The hint is not part of the text.
+
+Two typing shortcuts:
+
+- `[] ` at the start of a line becomes `- [ ] `, a to-do item.
+- Enter at the end of a line that opens a code fence, such as three
+  backticks and `rust`, adds the closing fence on the line below and puts
+  the cursor between them. This only happens when the fence has no closing
+  one yet.
+
+Ctrl+Z (Cmd+Z on a Mac) undoes either in one step and gives back what
+you typed. On a Mac, Ctrl+Z works in the editor too.
+
+## Unsaved changes and drafts
+
+Saving is always your choice. Nothing is saved on its own.
+
+- **Unsaved changes** appears beside **Save** when the form differs from
+  the page as it was loaded, and goes away when you change it back. It
+  also shows after a refused save.
+- **A draft** of the whole form (fields, page settings and flow blocks)
+  is kept in this browser a moment after you stop typing. It is kept
+  separately for each page and each language. It is never sent anywhere
+  except back to this site when you restore it. When the form is back to
+  how the page was loaded, the draft is removed.
+- **Coming back.** If you leave without saving and open the page again, a
+  banner above the form reads "Unsaved changes from" and the date and
+  time, with **Restore** and **Discard**. The form still shows the page
+  as it is on disk. Nothing is put back until you click **Restore**.
+- **Restore** fills the form with the draft, including added, removed and
+  moved flow blocks. It does not save and does not reload the page. The
+  page shows "Unsaved changes", and **Save** writes the restored values.
+  Fields the model no longer has are ignored.
+- **Discard** removes the draft and leaves the form as loaded.
+- **Changed on disk.** If the page's file changed since the draft was
+  made, for example you edited it in another editor, the banner adds
+  "This page has changed on disk since." Restoring then replaces those
+  newer values with the draft's, so look before you save. Restore and
+  Discard work as before.
+- **Typing past the banner** replaces the old draft with the new edits
+  and removes the banner.
+- **When drafts go.** A successful save removes the page's draft for that
+  language. A refused save keeps it. Drafts older than 30 days are removed
+  when any edit page is opened. Drafts are for the edit form only, not
+  for **New page** or databags.
+- **Leaving a page** with unsaved changes gives no warning, because the
+  draft makes leaving safe. A browser that does not allow storage works as
+  before, without drafts and without an error.
+- **This browser only.** Drafts do not follow you to another browser or
+  another machine, and clearing the browser's site data removes them.
 
 ## Themes
 
@@ -220,8 +397,10 @@ empty are removed from the file, so the default applies again. The admin
 reads the files afresh on every request, so edits made in your editor show
 up at once, and the reverse.
 
-There is no undo, and two tabs saving the same page overwrite each other.
-Keep the site in version control.
+There is no undo of a save, and two tabs saving the same page overwrite
+each other. Keep the site in version control. There is no autosave: the
+file changes only when you save, and [drafts](#unsaved-changes-and-drafts)
+only protect what you have not saved yet.
 
 ### Safety rules
 
@@ -255,3 +434,14 @@ The admin can write to your files, so it only answers this machine:
   pages that show the record (a list, a tag page) change only when you do.
 - `_model` cannot be changed in the admin, and date-times are plain text
   inputs.
+- The editor's formatting is an aid, and can differ from the built site at
+  the edges. The **Split** or **Preview** view shows the real page.
+- The editor loads images only from this site. Images from other sites,
+  and all images of a hidden page, are shown as placeholders.
+- A table inside a quote or inside an indented list item stays as
+  Markdown. So do reference-style links and autolinks, which are not
+  shown as links. An image inside a table cell is shown as its Markdown
+  in the grid, not as a picture.
+- To-do checkboxes are always drawn as checkboxes in the formatted view.
+  To edit the raw `[ ]`, use **Source**.
+- The **New page** form does not have the writing layout.

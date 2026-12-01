@@ -25,7 +25,7 @@ use headless_chrome::{Browser as Chrome, LaunchOptions};
 use crate::SiteWorld;
 
 /// How long a waiting step waits.
-const PATIENCE: Duration = Duration::from_secs(15);
+pub(super) const PATIENCE: Duration = Duration::from_secs(15);
 
 /// The names Chromium goes by on the PATH.
 const NAMES: &[&str] = &[
@@ -68,11 +68,60 @@ pub fn serial() -> bool {
     std::env::var("MOTABHAI_BROWSER_SERIAL").is_ok_and(|v| v == "1")
 }
 
+/// Whether `@browser` scenarios are left out altogether:
+/// `MOTABHAI_SKIP_BROWSER=1`, for a CI job that runs everything else while
+/// another job runs them. It wins over `MOTABHAI_REQUIRE_BROWSER`.
+pub fn skip() -> bool {
+    std::env::var("MOTABHAI_SKIP_BROWSER").is_ok_and(|v| v == "1")
+}
+
+/// One slice of the `@browser` scenarios, `MOTABHAI_BROWSER_SHARD=i/n`:
+/// only the scenarios that [`Shard::holds`] says are in slice `i` of `n`.
+#[derive(Clone, Copy)]
+pub struct Shard {
+    pub index: u64,
+    pub total: u64,
+}
+
+impl Shard {
+    /// The shard `MOTABHAI_BROWSER_SHARD` names, if it is set. A value that
+    /// is not `i/n` with `i < n` ends the run with a message.
+    pub fn from_env() -> Option<Self> {
+        let value = std::env::var("MOTABHAI_BROWSER_SHARD").ok()?;
+        let parsed = value.split_once('/').and_then(|(i, n)| {
+            let (index, total) = (i.parse::<u64>().ok()?, n.parse::<u64>().ok()?);
+            (index < total).then_some(Self { index, total })
+        });
+        parsed.or_else(|| {
+            eprintln!(
+                "invalid MOTABHAI_BROWSER_SHARD={value:?}: expected `i/n` with 0 <= i < n, such as `0/4`"
+            );
+            std::process::exit(2)
+        })
+    }
+
+    /// Whether a scenario is in this shard. `key` is the scenario's feature
+    /// file relative to `features/`, its name and, for a row of an outline,
+    /// its line; the hash is FNV-1a, which does not change between
+    /// machines, runs or the order the scenarios come in.
+    pub fn holds(self, key: &[&str]) -> bool {
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        for part in key {
+            for byte in part.bytes().chain([0]) {
+                hash ^= u64::from(byte);
+                hash = hash.wrapping_mul(0x0100_0000_01b3);
+            }
+        }
+        hash % self.total == self.index
+    }
+}
+
 /// A Chromium with one tab, closed when the scenario ends.
 pub struct Browser {
     /// Kept so the browser lives as long as the tab.
     _chrome: Chrome,
-    tab: Arc<Tab>,
+    /// The tab, for steps that type or press keys.
+    pub(super) tab: Arc<Tab>,
 }
 
 impl std::fmt::Debug for Browser {
@@ -82,7 +131,10 @@ impl std::fmt::Debug for Browser {
 }
 
 impl Browser {
-    fn launch() -> Self {
+    /// Starts a Chromium with one tab. `I open` does this when no step has
+    /// yet; a step that must prepare the tab before the first page loads
+    /// may do it earlier.
+    pub(super) fn launch() -> Self {
         let path = chromium().unwrap_or_else(|| {
             panic!(
                 "no Chromium found: set MOTABHAI_CHROMIUM to its path, or put chromium on the PATH"
@@ -116,7 +168,7 @@ impl Browser {
     /// Runs `script` in the page and returns its value as JSON. Only
     /// strings, numbers, booleans and null come back; return anything else
     /// through `JSON.stringify`.
-    fn eval(&self, script: &str) -> serde_json::Value {
+    pub(super) fn eval(&self, script: &str) -> serde_json::Value {
         let result = self
             .tab
             .evaluate(script, true)
@@ -126,14 +178,15 @@ impl Browser {
 
     /// Like [`eval`](Self::eval), but `None` while the page cannot run it,
     /// as during a navigation.
-    fn try_eval(&self, script: &str) -> Option<serde_json::Value> {
+    pub(super) fn try_eval(&self, script: &str) -> Option<serde_json::Value> {
         self.tab
             .evaluate(script, true)
             .ok()
             .map(|r| r.value.unwrap_or_default())
     }
 
-    fn eval_str(&self, script: &str) -> String {
+    /// Like [`eval`](Self::eval), for a script that returns text.
+    pub(super) fn eval_str(&self, script: &str) -> String {
         match self.eval(script) {
             serde_json::Value::String(s) => s,
             other => panic!("expected text from the page, got {other}"),
@@ -141,7 +194,7 @@ impl Browser {
     }
 
     /// Waits until the page has loaded and its scripts have run.
-    fn settle(&self) {
+    pub(super) fn settle(&self) {
         wait_for("the page to load", || {
             self.try_eval("document.readyState")
                 .is_some_and(|state| state == "complete")
@@ -150,7 +203,7 @@ impl Browser {
 }
 
 /// Polls `check` until it holds, failing with `what` after [`PATIENCE`].
-fn wait_for(what: &str, mut check: impl FnMut() -> bool) {
+pub(super) fn wait_for(what: &str, mut check: impl FnMut() -> bool) {
     let start = Instant::now();
     while !check() {
         assert!(start.elapsed() < PATIENCE, "timed out waiting for {what}");
@@ -158,7 +211,7 @@ fn wait_for(what: &str, mut check: impl FnMut() -> bool) {
     }
 }
 
-fn browser(world: &SiteWorld) -> &Browser {
+pub(super) fn browser(world: &SiteWorld) -> &Browser {
     world
         .browser
         .as_ref()
@@ -166,14 +219,14 @@ fn browser(world: &SiteWorld) -> &Browser {
 }
 
 /// A JavaScript string literal.
-fn js(text: &str) -> String {
+pub(super) fn js(text: &str) -> String {
     serde_json::Value::from(text).to_string()
 }
 
 /// Script finding the control labelled `name`: by `<label>` (its whole
 /// text, or its text before any child element such as a `<code>`), by
 /// `aria-label`, or by `placeholder`. Evaluates to the element or null.
-fn labelled(name: &str) -> String {
+pub(super) fn labelled(name: &str) -> String {
     format!(
         "(() => {{
           const name = {name};
@@ -198,7 +251,7 @@ fn labelled(name: &str) -> String {
 /// `aria-label`, `title` or (for inputs) value. Elements hidden from
 /// people (`aria-hidden`, `visibility: hidden`) are skipped, and while a
 /// modal `<dialog>` is open only its contents are looked at.
-fn clickable(name: &str) -> String {
+pub(super) fn clickable(name: &str) -> String {
     format!(
         "(() => {{
           const name = {name};
@@ -209,7 +262,8 @@ fn clickable(name: &str) -> String {
             'button, a, summary, [role=button], input[type=submit], input[type=button], input[type=checkbox]');
           for (const el of all) {{
             const names = [el.innerText, el.getAttribute('aria-label'), el.title, el.value];
-            if (el.getClientRects().length && !el.disabled
+            // checkVisibility: nothing inside a closed <details> can be reached.
+            if (el.getClientRects().length && el.checkVisibility() && !el.disabled
                 && !el.closest('[aria-hidden=true]')
                 && getComputedStyle(el).visibility === 'visible'
                 && names.some((n) => clean(n) === name)) return el;
@@ -222,7 +276,7 @@ fn clickable(name: &str) -> String {
 
 /// Script finding the element whose own text is `text`: the innermost one
 /// whose whole visible text it is.
-fn by_text(text: &str) -> String {
+pub(super) fn by_text(text: &str) -> String {
     format!(
         "(() => {{
           const text = {text};
@@ -238,7 +292,7 @@ fn by_text(text: &str) -> String {
 }
 
 /// The middle of the element `find` evaluates to, scrolled into view.
-fn middle(browser: &Browser, find: &str, what: &str) -> Point {
+pub(super) fn middle(browser: &Browser, find: &str, what: &str) -> Point {
     let mut point = None;
     wait_for(what, || {
         let script = format!(
@@ -422,6 +476,12 @@ fn choose(world: &mut SiteWorld, option: String, name: String) {
 /// `Meta+K`, in whatever has the focus.
 #[when(expr = "I press {string}")]
 fn press(world: &mut SiteWorld, keys: String) {
+    press_keys(browser(world), &keys);
+}
+
+/// Presses a key or combination such as `Control+S`, in whatever has the
+/// focus.
+pub(super) fn press_keys(browser: &Browser, keys: &str) {
     let mut parts: Vec<&str> = keys.split('+').collect();
     let key = parts.pop().expect("no key to press");
     let modifiers: Vec<ModifierKey> = parts
@@ -434,13 +494,20 @@ fn press(world: &mut SiteWorld, keys: String) {
             other => panic!("unknown modifier {other:?} in {keys:?}"),
         })
         .collect();
-    // Single letters are named in lower case in the key table.
-    let key = if key.chars().count() == 1 {
-        key.to_ascii_lowercase()
-    } else {
-        key.to_owned()
-    };
-    browser(world)
+    // Single letters are named in lower case in the key table, and the
+    // space bar by its character. With Shift a letter is sent in upper
+    // case, as a keyboard sends it: scripts tell "K" from "k".
+    let key =
+        if key.chars().count() == 1 && modifiers.iter().any(|m| matches!(m, ModifierKey::Shift)) {
+            key.to_ascii_uppercase()
+        } else if key.chars().count() == 1 {
+            key.to_ascii_lowercase()
+        } else if key.eq_ignore_ascii_case("space") {
+            " ".to_owned()
+        } else {
+            key.to_owned()
+        };
+    browser
         .tab
         .press_key_with_modifiers(&key, Some(&modifiers))
         .unwrap_or_else(|e| panic!("could not press {keys:?}: {e:#}"));
@@ -695,7 +762,7 @@ fn page_light(world: &mut SiteWorld) {
 
 /// Script finding the code editor that replaced the field labelled `name`
 /// (the `.code-editor` right after its textarea), or null.
-fn editor_of(name: &str) -> String {
+pub(super) fn editor_of(name: &str) -> String {
     format!(
         "(() => {{
           const field = {find};

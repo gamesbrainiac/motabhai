@@ -1,0 +1,52 @@
+#!/bin/sh
+# Checks the vendored CodeMirror bundle, crates/motabhai-server/src/admin/static/
+# vendor/codemirror.js: its SHA-256 must match the hash recorded for it in
+# VENDOR.md, and it must fit the size budget. `scripts/run-checks` runs this
+# first, and CircleCI runs it through `scripts/run-checks`.
+# An optional first argument (a path, relative to the repo root or absolute)
+# checks another file against the same VENDOR.md hash, for testing.
+set -eu
+
+# Size budget for codemirror.js: 900 KB. The budget comes from
+# openspec/changes/archive/2026-12-01-notion-like-editor/design.md (D4).
+BUDGET=921600
+
+cd "$(dirname "$0")/.."
+
+vendor_md=crates/motabhai-server/src/admin/static/vendor/VENDOR.md
+file=${1:-crates/motabhai-server/src/admin/static/vendor/codemirror.js}
+
+fail() {
+  echo "check-vendor: $*" >&2
+  exit 1
+}
+
+[ -f "$file" ] || fail "no such file: $file"
+[ -f "$vendor_md" ] || fail "no such file: $vendor_md"
+
+if command -v sha256sum >/dev/null 2>&1; then
+  actual=$(sha256sum "$file" | awk '{print $1}')
+else
+  actual=$(shasum -a 256 "$file" | awk '{print $1}')
+fi
+[ -n "$actual" ] || fail "could not compute the SHA-256 of $file"
+
+# The table row whose first cell is `codemirror.js`, then its 64-hex hash in backticks.
+row=$(awk -F'|' '$2 ~ /^ *`codemirror\.js` *$/ { print; exit }' "$vendor_md")
+[ -n "$row" ] || fail "no codemirror.js row in $vendor_md"
+expected=$(printf '%s\n' "$row" | grep -o '`[0-9a-f]\{64\}`' | head -n 1 | tr -d '`')
+[ -n "$expected" ] || fail "no SHA-256 for codemirror.js in $vendor_md"
+
+if [ "$actual" != "$expected" ]; then
+  fail "SHA-256 mismatch for $file
+  actual:   $actual
+  expected: $expected (from $vendor_md)
+Run scripts/vendor-admin and update the SHA-256 for codemirror.js in $vendor_md."
+fi
+
+size=$(wc -c < "$file" | tr -d ' ')
+if [ "$size" -gt "$BUDGET" ]; then
+  fail "$file is $size bytes, over the budget of $BUDGET bytes"
+fi
+
+echo "check-vendor: $file is $size bytes (budget $BUDGET), SHA-256 matches $vendor_md"

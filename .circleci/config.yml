@@ -1,6 +1,12 @@
 # Runs the project's checks (scripts/run-checks) on every push: formatting,
 # clippy, every test (unit tests and the BDD scenarios) and the docs for
-# Linux, then clippy for Windows, all with warnings as errors.
+# Linux, then clippy for Windows, all with warnings as errors. The spec
+# checks (scripts/check-specs) run on every push too, in the `specs` job.
+#
+# The `@browser` scenarios, which start a headless Chromium each and so are
+# most of the time the tests take, are split off: the `check` job leaves
+# them out (MOTABHAI_SKIP_BROWSER) and the `browser` job runs them in four
+# parallel shards (MOTABHAI_BROWSER_SHARD). See features/README.md.
 #
 # This is the same toolchain as container/Containerfile, which
 # `scripts/check` and the pre-commit hook use locally. CircleCI cannot build
@@ -18,23 +24,19 @@ jobs:
       CARGO_TERM_COLOR: always
       RUSTFLAGS: -D warnings
       RUSTDOCFLAGS: -D warnings
-      # The `@browser` scenarios fail rather than skip without Chromium.
-      MOTABHAI_CHROMIUM: /usr/bin/chromium
-      MOTABHAI_REQUIRE_BROWSER: "1"
-      # One Chromium at a time: a dozen at once, with their servers, need
-      # over 2,000 processes and threads, and hang where that is capped.
-      MOTABHAI_BROWSER_SERIAL: "1"
+      # The `@browser` scenarios run in the `browser` job instead, so this
+      # one needs no Chromium.
+      MOTABHAI_SKIP_BROWSER: "1"
     steps:
       # git and ssh are for the checkout, git and rsync for the deploy
-      # scenarios, and Chromium for the `@browser` scenarios; the MinGW-w64
-      # C compiler is for crates with C code (SQLite, BLAKE3) when checking
-      # for Windows.
+      # scenarios; the MinGW-w64 C compiler is for crates with C code
+      # (SQLite, BLAKE3) when checking for Windows.
       - run:
           name: Install the toolchain
           command: |
             apt-get update
             apt-get install --yes --no-install-recommends \
-              chromium git openssh-client rsync gcc-mingw-w64-x86-64
+              git openssh-client rsync gcc-mingw-w64-x86-64
             rustup component add rustfmt clippy
             rustup target add x86_64-pc-windows-gnu
       - checkout
@@ -54,6 +56,74 @@ jobs:
           paths:
             - /usr/local/cargo/registry
             - target
+
+  # The `@browser` scenarios and nothing else, in four parallel nodes: node
+  # i runs the scenarios whose hash modulo 4 is i, so each runs on exactly
+  # one node. It builds the same test binary as `check` and shares its
+  # cargo cache key, so whichever job saves first helps the other. Only
+  # node 0 saves it, so four nodes do not upload the same cache at once
+  # (a key that exists is never overwritten, so a race would be harmless,
+  # only wasteful).
+  browser:
+    docker:
+      - image: rust:1.100.0-slim-trixie
+    resource_class: medium
+    parallelism: 4
+    environment:
+      CARGO_TERM_COLOR: always
+      RUSTFLAGS: -D warnings
+      # The `@browser` scenarios fail rather than skip without Chromium.
+      MOTABHAI_CHROMIUM: /usr/bin/chromium
+      MOTABHAI_REQUIRE_BROWSER: "1"
+      # One Chromium at a time: a dozen at once, with their servers, need
+      # over 2,000 processes and threads, and hang where that is capped.
+      MOTABHAI_BROWSER_SERIAL: "1"
+    steps:
+      # git and ssh are for the checkout, and Chromium for the scenarios.
+      # The scenarios also build and serve sites, so git and rsync stay,
+      # as in `check`.
+      - run:
+          name: Install the toolchain
+          command: |
+            apt-get update
+            apt-get install --yes --no-install-recommends \
+              chromium git openssh-client rsync
+      - checkout
+      # Same keys as in `check`.
+      - restore_cache:
+          keys:
+            - v1-cargo-{{ arch }}-{{ checksum "Cargo.lock" }}
+            - v1-cargo-{{ arch }}-
+      - run:
+          name: Run this node's browser scenarios
+          command: |
+            MOTABHAI_BROWSER_SHARD="${CIRCLE_NODE_INDEX}/${CIRCLE_NODE_TOTAL}" \
+              cargo test --locked -p motabhai --test bdd
+      - run:
+          name: Save the cache from node 0 only
+          command: |
+            test "$CIRCLE_NODE_INDEX" = 0 || circleci-agent step halt
+      - save_cache:
+          key: v1-cargo-{{ arch }}-{{ checksum "Cargo.lock" }}
+          paths:
+            - /usr/local/cargo/registry
+            - target
+
+  # Checks the OpenSpec specs (scripts/check-specs): every spec validates
+  # under `openspec validate --strict`, and every requirement is covered by a
+  # Gherkin rule. It is separate from `check` because it needs Node, not Rust.
+  specs:
+    docker:
+      - image: cimg/node:24.8
+    resource_class: small
+    environment:
+      # Turns off the OpenSpec CLI's telemetry.
+      OPENSPEC_TELEMETRY: "0"
+    steps:
+      - checkout
+      - run:
+          name: Check the specs
+          command: sh scripts/check-specs
 
   # Release builds: one archive per target in dist/, made by
   # scripts/package, handed to `publish` through the workspace.
@@ -198,6 +268,8 @@ workflows:
       not: << pipeline.git.tag >>
     jobs:
       - check
+      - browser
+      - specs
 
   # Tags such as v0.1.0 only. See RELEASING.md. The workflow is chosen with
   # `when` on the pipeline's tag, which works for projects connected through
@@ -213,23 +285,27 @@ workflows:
           filters: &tags
             tags:
               only: /.*/
+      - browser:
+          filters: *tags
+      - specs:
+          filters: *tags
       - package-linux:
           name: package-x86_64-unknown-linux-musl
           target: x86_64-unknown-linux-musl
           resource_class: medium
-          requires: [check]
+          requires: [check, browser, specs]
           filters: *tags
       - package-linux:
           name: package-aarch64-unknown-linux-musl
           target: aarch64-unknown-linux-musl
           resource_class: arm.medium
-          requires: [check]
+          requires: [check, browser, specs]
           filters: *tags
       - package-windows:
-          requires: [check]
+          requires: [check, browser, specs]
           filters: *tags
       - package-macos:
-          requires: [check]
+          requires: [check, browser, specs]
           filters: *tags
       - publish:
           context: motabhai-release

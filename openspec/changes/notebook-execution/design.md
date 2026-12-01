@@ -1,0 +1,120 @@
+# Design
+
+## Context
+
+See `proposal.md` for the motivation. What shapes the approach:
+
+- After `notebook-posts`, a cell's outputs are data on the cell in `motabhai-core`'s `Notebook`, rendered by `motabhai_render::notebook`, shown read-only under the cell on the edit page, and never part of the edit form. Cells are form inputs (`_cells.<n>.*`) and cell actions re-render `#fields` through htmx.
+- The admin already streams from server to browser with server-sent events (the build status and the deploy output, `deploy.rs` running child processes and `tokio-stream`), and its scripts already consume them (`js/deploy.js`).
+- The admin is served only on loopback, and `admin/guard.rs` refuses foreign `Host`s and cross-site writes.
+- `motabhai-server` runs on tokio with axum; the workspace has no WebSocket client. The build crate is synchronous (rayon) and has `ureq`.
+- The BDD suite skips `@browser` scenarios without Chromium unless `MOTABHAI_REQUIRE_BROWSER=1`; CI and the container set it. `features/cli/deploy.feature` uses a stand-in server for S3.
+- The checks also compile and lint for Windows without running.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- The browser never talks to Jupyter. Everything the page can cause is one of four narrow, guarded, POST-only actions.
+- No Jupyter process exists until the user runs something on a site that turned running on.
+- Reuse: one renderer and sanitiser for stored, streamed and build-time outputs; the existing SSE pattern for streaming.
+
+**Non-Goals:**
+
+- Being a Jupyter front end: no completion, inspection, widgets or `input()`.
+- Speaking ZeroMQ. Jupyter Server is the only thing that talks to kernels.
+
+## Decisions
+
+### D1. Jupyter Server as a private child; motabhai is its only client
+
+`motabhai-server/src/jupyter.rs` owns a `Jupyter` handle in `Site`'s state:
+
+- **Find.** `[notebook] jupyter` (default `jupyter`) resolved on the PATH; availability is `jupyter server --version` succeeding, cached until the config changes. Kernels come from `GET /api/kernelspecs` once the server runs; before that, from `jupyter kernelspec list --json`.
+- **Start.** On first use: bind a listener to `127.0.0.1:0` to pick a port, drop it, then spawn `jupyter server --no-browser --ServerApp.ip=127.0.0.1 --ServerApp.port=<port> --ServerApp.port_retries=0 --ServerApp.root_dir=<site>/content --ServerApp.allow_origin='' --ServerApp.disable_check_xsrf=False` with `JUPYTER_TOKEN=<32 random bytes, hex>` in its environment (not on the command line, where other users could read it). Wait for `GET /api/status` to answer with the token, up to 30 s; stderr is kept in a ring buffer for error reports.
+- **Stop.** On drop and on the server's shutdown path: `POST /api/shutdown`, then kill the child's process group after 5 s (Unix: `setsid` at spawn and `killpg`; Windows: a job object, behind `cfg`). A `kill_on_drop` guard covers panics.
+- **Sessions.** One Jupyter session per record key and language, created with `path` set to the record's content file relative to `content/`, so the kernel's working directory is the record's directory. A map of key to session id, kernel id, last-used time and a run lock.
+
+The loopback HTTP calls use `hyper`'s client, already in the tree under axum; the kernel channel uses `tokio-tungstenite` (new dependency) on `/api/kernels/<id>/channels`.
+
+*Alternatives:* ZeroMQ directly (rejected with the user: a native dependency and all kernel management ours). A transparent proxy of Jupyter's API to the browser (rejected: it would expose the contents API, which writes files, and terminals, which are shells, to any script in the admin's pages; the narrow endpoints expose only "run this code in this notebook's kernel").
+
+### D2. Four endpoints, one event stream
+
+All under the guard, POST only, each taking `key` (and `lang`):
+
+| Endpoint | Body | Answer |
+|---|---|---|
+| `/admin/notebook/run` | `code`, `cell` (a client-chosen token) | SSE stream until the cell is idle |
+| `/admin/notebook/interrupt` | | 204 |
+| `/admin/notebook/restart` | | 204 |
+| `/admin/notebook/status` (GET) | | JSON: `can_run`, else `reason` and its details |
+
+`run` checks, in order: admin on loopback, `execute = true`, the record exists and is a notebook, Jupyter found, kernel installed; each failure is a JSON problem with a `reason` code the page turns into the spec's messages. It then takes the notebook's run lock (so cells run one at a time per kernel), sends an `execute_request`, and relays the kernel's `iopub` messages for that request as events:
+
+- `output`: `{ html, raw }`, where `raw` is the nbformat output object and `html` is `motabhai_render::notebook::render_output(raw)`, the same sanitised rendering as stored outputs, with images as the admin output URLs;
+- `clear` (for `clear_output`), `status` (`running`, then `ok`, `error` or `interrupted` with the execution count), `problem` (kernel died, Jupyter exited).
+
+Stream chunks are merged into the previous stream output of the same name, as nbformat stores them. `stdin` requests are answered with an empty reply and a `problem` event saying input prompts are not supported.
+
+Run all is the page calling `run` per cell in order and stopping on `error`; the server needs no queue beyond the lock. Interrupt calls Jupyter's interrupt and the page drops its queue.
+
+### D3. Results live in the form until Save
+
+The page keeps each run's `raw` outputs and execution count and writes them, as JSON, into two hidden inputs the cell template already carries empty: `_cells.<n>.outputs` and `_cells.<n>.execution_count`. `form::decode` puts them on `CellInput { outputs: Option<Vec<Json>>, execution_count }`; `edit::save` replaces the cell's outputs when present, validates their shape (the four nbformat output types, bounded total size of 20 MB per notebook), and removes `stale_at`. Cell actions and the preview carry the inputs along like any other, so a moved cell keeps its fresh outputs and the preview shows them.
+
+Because run-time images are not in the file yet, the admin serves them from the form's own data: `html` references `blob:` URLs the page makes from `raw` for PNG and JPEG, so nothing new is stored on the server between run and save.
+
+`draft.js` excludes `_cells.*.outputs` and `_cells.*.execution_count` from its snapshot (a one-line filter beside the existing `_action` one). So running alone does not make a draft, and the dirty indicator needs an explicit nudge: `run.js` sets a `data-ran` flag the indicator treats as dirty.
+
+*Alternative:* writing outputs to the file as they arrive: contradicts explicit save, and a half-run notebook would be published by the next build.
+
+### D4. Lifetimes
+
+A reaper task wakes each minute: sessions idle for 30 minutes are deleted through Jupyter's API; when none remain for 5 minutes the child is stopped. A kernel that Jupyter reports dead or restarting during a run ends the stream with `problem`; the session is dropped and the next run makes a new one, with a `restarted` note in its first `status` event that the page shows. The times are constants read through one function so scenarios can shorten them with an environment variable (`MOTABHAI_KERNEL_IDLE_SECS`), as the browser harness does for its own timing.
+
+### D5. The page: `run.js`
+
+Attaches to code cells of a form with `data-can-run`. Buttons and shortcuts (Ctrl/Cmd+Enter, Shift+Enter) call `run` with `fetch` and read the SSE body with a stream reader (POST rules out `EventSource`), appending `html` into the cell's output element, which has `aria-live="off"`; a separate status element with `role="status"` announces completion. States are a `data-run-state` attribute on the cell (`waiting`, `running`, `ok`, `error`, `interrupted`), styled in `css/49-run.css`. Output insertion never touches focus or selection. When `can_run` is false the server renders the controls disabled with the reason, so there is no flash of enabled buttons.
+
+After an htmx swap of `#fields` (a cell action), cells are new elements: `run.js` keeps run state keyed by the cell token in the hidden inputs, not by element.
+
+### D6. `build --execute` uses `nbconvert`, into the cache
+
+For each notebook record to build: `jupyter nbconvert --to notebook --execute --stdout --ExecutePreprocessor.timeout=<timeout> --ExecutePreprocessor.kernel_name=<name> [--allow-errors is not used] <file>`, with the working directory set to the record's directory, capturing stdout as the executed notebook. Cells tagged `raises-exception` are honoured by nbconvert itself. The executed notebook replaces the record's `Value::Notebook` in memory for this build only; the source file is never opened for writing. Executions run in parallel across notebooks with the build's rayon pool, bounded to 4, since each is a Python process.
+
+A non-zero exit is parsed for `CellExecutionError` to find the cell and error name; when parsing fails the whole stderr tail is the message. All notebooks are attempted, problems collected, and the build fails before rendering if any failed. Presence of `jupyter`, `nbconvert` and each needed kernel is checked first.
+
+Executed notebooks are not cached between builds: `--execute` means "run them", and a stale cache would defeat its purpose. Incremental state is keyed on the executed content, so pages whose outputs did not change are not rewritten.
+
+*Alternative:* driving the admin's Jupyter Server path from the build: the build crate is synchronous and has no reason to hold kernels open; nbconvert is the tool for batch execution.
+
+### D7. Testing with and without Jupyter
+
+- **Real Jupyter** for behaviour that is about running: scenarios tagged `@jupyter`, which need `jupyter server`, `nbconvert` and `ipykernel`. Like `@browser`: skipped with one printed line when Jupyter is not found, failing instead when `MOTABHAI_REQUIRE_JUPYTER=1`, which the container and CircleCI set after installing Debian's `python3-ipykernel`, `python3-jupyter-server` and `jupyter-nbconvert` (or `pip` in a virtual environment if a package is missing in trixie; the task verifies).
+- **A stand-in `jupyter`** for behaviour that is about Jupyter going wrong (`tests/fixtures/fake-jupyter/`: a POSIX shell script selected by `[notebook] jupyter`, which can exit with a message, never answer, or report no kernels), so those scenarios need no Python. Not run on Windows, like the rest of the suite.
+- **No Jupyter at all** for the refusals: not enabled, not loopback, foreign origin, wrong method, Markdown record. These assert that no process was started by pointing `jupyter` at a stand-in that writes a marker file when invoked.
+- Timing-sensitive scenarios (streaming order, interrupt, idle reaping) use cells that wait on a file the scenario creates rather than on sleeps, where the kernel language allows.
+
+### D8. BDD and guardrails
+
+As the earlier changes: scenarios first with `# spec:` comments, `.coverage-pending`, `scripts/check-specs`. Added here: a dedicated security review task over D1 to D3 before merge, and a scenario group that is the security requirements verbatim (the refusals of D7), which must stay green on every later change.
+
+## Risks / Trade-offs
+
+- [The admin can execute code: a flaw in the guard or the enablement checks is remote code execution from a web page] → Checks at the top of every endpoint in one function, refusals as scenarios that also assert no process started, token never leaves the server, POST only, loopback only, per-site opt-in, security review task, and no generic proxy.
+- [Orphaned Jupyter or kernel processes after a crash] → Process group kill on drop and on shutdown, `kill_on_drop`, and Jupyter's own `shutdown_no_activity_timeout` set as a backstop so an orphan exits by itself.
+- [Jupyter Server's startup options or API differ across versions] → Supported: Jupyter Server 2.x; the version is read at startup and an older one is reported as "not found: needs Jupyter Server 2". The options used are in one function.
+- [Debian's Jupyter packages are old, missing, or pull a large tree into the CI image] → Task 1.2 measures the image size and time; the fallback is a pinned `pip install` into a virtual environment in the image.
+- [Large outputs in hidden form inputs make saves and htmx swaps heavy] → Bounded at 20 MB per notebook with a clear problem; images stay base64 only until save, as they are in the file anyway.
+- [`build --execute` makes builds slow and environment-dependent] → It is a flag, off by default, and the docs say when to use it; CI for a site decides for itself.
+- [Windows: process groups, signals for interrupt, and no test run] → Interrupt goes through Jupyter's API, not signals; process cleanup is behind `cfg` with a job object; the Windows clippy check must pass; behaviour on Windows is documented as untested in this change.
+- [Results that are run but not saved are lost on leaving, and drafts do not keep them] → The unsaved indicator covers runs; the docs say so; re-running is the recovery.
+
+## Migration Plan
+
+Additive and off by default. A site turns it on with `[notebook] execute = true`. Rollback is reverting the branch; notebooks saved with fresh outputs remain valid notebooks.
+
+## Open Questions
+
+- Whether to show elapsed time per cell and keep it in cell metadata (as JupyterLab's `execution` timing does) can be decided after first use.

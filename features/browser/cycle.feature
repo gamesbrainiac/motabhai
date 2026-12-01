@@ -93,3 +93,70 @@ Feature: The whole admin cycle in a browser
     When I click "Delete"
     Then the page soon shows "Deleted 1 page."
     And there is no file "content/blog/notes"
+
+  Scenario: A post is written with the new editor
+    Given the file "content/trip/index.md":
+      """
+      +++
+      title = "Trip"
+      +++
+
+      Packing list.
+      """
+    When the server is started in the site
+    And I open "/admin/edit?key=/trip" in the browser
+    Then the input "Title" holds "Trip"
+    And the page has 1 level-one heading
+    And the frame "preview" is not visible
+    When I click "Split view"
+    Then the frame "preview" is visible
+    When I put the cursor in "Body" at line 1
+    And I press "End"
+    And I press "Enter"
+    And I type "/"
+    Then the slash menu is open
+    When I choose "Heading 2" in the slash menu
+    And I type "Luggage"
+    And I press "Enter"
+    And I type "/"
+    And I choose "To-do list" in the slash menu
+    And I type "Passport"
+    Then the editor "Body" shows a heading "Luggage" of level 2
+    And the editor "Body" does not show "##"
+    And the input "Body" holds:
+      """
+      Packing list.
+      ## Luggage
+      - [ ] Passport
+      """
+    When I click the checkbox of "Passport" in "Body"
+    Then the input "Body" holds:
+      """
+      Packing list.
+      ## Luggage
+      - [x] Passport
+      """
+    And the page is marked unsaved
+    And the frame "preview" soon shows "Passport"
+    When a draft of "/trip" is soon kept
+    And I open "/admin/pages" in the browser
+    And I open "/admin/edit?key=/trip" in the browser
+    Then the draft banner is shown
+    And the editor "Body" soon shows "Packing list."
+    And the editor "Body" does not show "Passport"
+    When I click "Restore"
+    Then the editor "Body" soon shows "Passport"
+    And the input "Body" holds:
+      """
+      Packing list.
+      ## Luggage
+      - [x] Passport
+      """
+    And the page is marked unsaved
+    When I press "Control+S"
+    Then the browser is soon at "/admin/edit?key=/trip&saved"
+    And the file "content/trip/index.md" contains "## Luggage"
+    And the file "content/trip/index.md" contains "- [x] Passport"
+    And no draft banner is shown
+    And the frame "preview" soon shows "Luggage"
+    And the frame "preview" soon shows "Passport"

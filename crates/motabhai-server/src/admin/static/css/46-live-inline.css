@@ -1,0 +1,22 @@
+/* Live mode's inline formatting (js/editor/live/inline.js): inline code and
+   links drawn in place. Bold, italic and struck text come from the syntax
+   highlight style (js/editor/core.js), so they need nothing here. Code goes
+   back to the monospace face, since 46-live-core.css sets prose. Tokens
+   only, so both themes follow. Also used by the table renderer's cells. */
+
+.code-editor[data-mode="live"] .cm-live-code-inline,
+.live-table .cm-live-code-inline {
+  font-family: var(--mono);
+  font-size: 0.92em;
+  color: var(--syn-code);
+  background: var(--sunken);
+  border-radius: var(--radius-sm);
+  padding: 0.1em 0.3em;
+}
+
+.code-editor[data-mode="live"] .cm-live-link {
+  color: var(--syn-link);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: text;
+}

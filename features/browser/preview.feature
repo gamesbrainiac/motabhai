@@ -96,6 +96,7 @@ Feature: The live preview in a browser
         """
       When the server is started in the site
       And I open "/admin/edit?key=/about" in the browser
+      And I click "Split view"
       Then the frame "preview" soon shows "About"
       When I scroll the frame "preview" down by 400 pixels
       And I type "About us" into "Title"
@@ -107,6 +108,7 @@ Feature: The live preview in a browser
     Scenario: A badge names the problem while the input is refused
       When the server is started in the site
       And I open "/admin/edit?key=/about" in the browser
+      And I click "Split view"
       And I type "About us" into "Title"
       Then the frame "preview" soon shows "About us"
       When I select all the text of "Title"
@@ -119,9 +121,10 @@ Feature: The live preview in a browser
 
   Rule: The view is split, the editor alone or the preview alone
 
-    Scenario: The form and the preview start side by side
+    Scenario: The split view shows the form and the preview side by side
       When the server is started in the site
       And I open "/admin/edit?key=/about" in the browser
+      And I click "Split view"
       Then the page shows "Page settings"
       And the frame "preview" is visible
 

@@ -11,10 +11,13 @@ export function read(key, fallback = null) {
   }
 }
 
+/** Stores `value` as JSON under `key`; says whether it was stored. */
 export function write(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
     // Forget, then.
+    return false;
   }
 }
