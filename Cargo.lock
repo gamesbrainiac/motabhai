@@ -1973,7 +1973,7 @@ dependencies = [
 
 [[package]]
 name = "motabhai"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "clap",
  "cucumber",
@@ -1996,7 +1996,7 @@ dependencies = [
 
 [[package]]
 name = "motabhai-build"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "blake3",
  "image",
@@ -2011,7 +2011,7 @@ dependencies = [
 
 [[package]]
 name = "motabhai-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "browserslist-rs",
  "jiff",
@@ -2025,7 +2025,7 @@ dependencies = [
 
 [[package]]
 name = "motabhai-deploy"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "md-5",
  "motabhai-core",
@@ -2036,7 +2036,7 @@ dependencies = [
 
 [[package]]
 name = "motabhai-render"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "image",
  "indexmap",
@@ -2051,7 +2051,7 @@ dependencies = [
 
 [[package]]
 name = "motabhai-server"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "axum",
  "miette",

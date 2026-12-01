@@ -17,7 +17,8 @@ generated skills are in `.claude/skills/` and `.agents/skills/`). The
   and `notebook-execution` (running cells from the admin, `build
   --execute`; 27 tasks) are planned and approved by the user, not started.
   Build them in that order: the second needs the first.
-- Not merged to `main`, not pushed. CircleCI has never run the new config.
+- Released as 0.1.1 on 2026-12-01: merged to `main`, tagged `v0.1.1`.
+  CircleCI ran the new config on the branch and all three jobs passed.
 
 ## Before starting notebook-posts
 
@@ -151,8 +152,6 @@ cargo test --test bdd --locked -- --name "<regex over scenario names>"
 
 ## Open items
 
-- CircleCI: the `browser` job's "save the cache from node 0 only" step and
-  dropping Chromium from `check` are untested there. Fix on first push.
 - The bundle exports seven names nothing imports (`currentCompletions`,
   `selectedCompletion`, `startCompletion`, `closeCompletion`,
   `completionKeymap`, `RangeSetBuilder`, `StateEffect`); drop them at the

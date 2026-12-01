@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 (2026-12-01)
 
 - The admin's edit page works like a document editor, in the
   [admin guide](docs/content/admin/index.md). Markdown fields show their
