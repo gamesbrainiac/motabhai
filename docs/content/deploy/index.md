@@ -130,7 +130,7 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     env:
-      MOTABHAI_VERSION: "0.1.1"
+      MOTABHAI_VERSION: "0.2.0"
     steps:
       - uses: actions/checkout@v5
       - name: Install motabhai

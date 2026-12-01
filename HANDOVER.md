@@ -1,28 +1,34 @@
 # Handover: notebook-posts and notebook-execution built
 
-Written 2026-12-01 (later the same day as the entry below). Both changes
-are built on branches cut one from the other and are NOT pushed, merged or
-archived:
+Written 2026-12-01 (later the same day as the entry below), and brought up
+to date at the 0.2.0 release the same day.
 
-- `notebook-posts`: branch `notebook-posts`, commit `a2ee057`. All 38 tasks
-  done; `scripts/check` passed in the container (1,575 scenarios).
-- `notebook-execution`: branch `notebook-execution`, on top of it. All 27
-  tasks done. See the commit on that branch for the check result.
+- `notebook-posts` (38 tasks) and `notebook-execution` (27 tasks) are
+  built, merged to `main` and archived.
+- A third change, `page-created-date`, followed at the maintainer's
+  request and is merged and archived too: the `_created` system field
+  (written by the admin into every page it creates), a "Created" column on
+  the Pages screen that falls back to the day the content file was made,
+  and the Pages screen and sidebar tree listing children newest first. The
+  same commit made a notebook's Markdown cells source-only with a
+  per-cell **Preview** button (`POST /admin/notebook/markdown`); that is
+  in the `admin-notebook-editor` spec.
+- Released as 0.2.0 on 2026-12-01. CircleCI passed on the branch head
+  (`check`, `browser`, `specs`), including the Jupyter install.
+- The scenarios' server takes its day from `MOTABHAI_TODAY`, which
+  `steps/serve.rs` sets to 2026-11-30, so files the admin creates in a
+  scenario have `_created = 2026-11-30`.
 
 ## Left for the maintainer
 
-- Push both branches and confirm CircleCI (`check`, four `browser` shards,
-  `specs`). The CircleCI side of Jupyter (Debian packages in `check` and
-  `browser`, `MOTABHAI_REQUIRE_JUPYTER=1`) is only syntax-checked.
-- Merge, then archive both changes in order (`openspec archive
-  notebook-posts`, then `notebook-execution`) and run `scripts/check-specs`.
-  `notebook-posts` has a MODIFIED delta for `admin-writing-layout`;
-  `notebook-execution` has one for `admin-draft-recovery`.
 - Decide: Markdown cells of an uploaded notebook are not sanitised (as
   Markdown posts are not), so a script in someone else's notebook runs in
   the admin's origin through the preview frame. Options: sanitise uploaded
-  notebooks' Markdown cells, or sandbox the preview iframe.
-- The release (version, tag, formula) is not started.
+  notebooks' Markdown cells, or sandbox the preview iframe. (The per-cell
+  Preview is sanitised.)
+- "A new class in a template reaches the stylesheet"
+  (`features/cli/serve.feature`) failed once in the container and passed
+  on the next run and three times locally; the cause was not found.
 
 ## Running the Jupyter scenarios
 

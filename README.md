@@ -8,7 +8,7 @@ A static CMS in the spirit of [Lektor](https://www.getlektor.com/), written
 in Rust. It is one binary with a build engine, a dev server and a
 browser-based admin UI.
 
-> **Status:** version 0.1.1 is out (see [`CHANGELOG.md`](CHANGELOG.md));
+> **Status:** version 0.2.0 is out (see [`CHANGELOG.md`](CHANGELOG.md));
 > every phase of [`PLAN.md`](PLAN.md) is built. Formats may still
 > change before 1.0. The documentation is at
 > <http://nafiulis.me/motabhai/> (and in [`docs/`](docs/),

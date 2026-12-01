@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-01)
 
 - A blog post can be a Jupyter notebook, in the new
   [Notebook posts](docs/content/notebook-posts/index.md) guide. A model
