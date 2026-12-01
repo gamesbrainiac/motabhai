@@ -91,6 +91,10 @@ As D11 of the archived `notion-like-editor` design: scenarios first with `# spec
 
 Lessons of the last change apply: browser scenarios are the expensive ones (about one second each, run serially, in four CircleCI shards), so scenario writers keep to the spec's scenarios and merge variants into outline rows; the two wall-clock scenarios of `live_preview.feature` become ratio checks before this change adds to the hook (task 1.0); every task's scenarios are run by the coordinator before the task is ticked; negative checks hold for a moment rather than passing on the first poll.
 
+### D10. Markdown cells are edited as source and previewed on demand (added after the build)
+
+The first build put Markdown cells in live mode, as the body of a Markdown post is. In a notebook that was the wrong default: the maintainer wanted the text as written while typing, and the rendered cell only when asked, as Jupyter does. So a Markdown cell's textarea carries `data-mode="source"`, which `mode.js` honours whatever the page's mode is, and its toolbar has no Source button. Each cell has a Preview toggle. The preview is made by the server (`POST /admin/notebook/markdown`) with the renderer the site uses, so it is the published cell and not an approximation, and it is sanitised like outputs, because it goes into the admin's own page rather than the preview frame. Relative image and link addresses are resolved in the page against the built page's URL, as live mode's images are. The preview state is the page's alone: a cell action re-renders the cells, which are then all being edited again.
+
 ## Risks / Trade-offs
 
 - [`Value::Notebook` touches every exhaustive match across four crates] → That is intended as the checklist; task 2.3 is one opus task that lands the variant with every match arm stubbed sensibly, before parallel work starts.

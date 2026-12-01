@@ -883,3 +883,156 @@ fn no_draft_kept(world: &mut SiteWorld, name: String) {
         || matches!(stored_draft(browser, &name), Stored::None),
     );
 }
+
+// The Preview button of a Markdown cell.
+
+#[when(expr = "I double-click the preview of cell {int}")]
+fn double_click_preview(world: &mut SiteWorld, n: usize) {
+    soon(
+        browser(world),
+        &format!("could not double-click the preview of cell {n}"),
+        &on_cell(
+            n,
+            "const box = cell.querySelector('.cell-preview');
+             if (!box || box.hidden) return 'it has no preview showing';
+             box.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+             return true;",
+        ),
+    );
+}
+
+#[then(expr = "the preview of cell {int} shows {string}")]
+fn preview_shows(world: &mut SiteWorld, n: usize, text: String) {
+    soon(
+        browser(world),
+        &format!("the preview of cell {n} does not show {text:?}"),
+        &on_cell(
+            n,
+            &format!(
+                "const box = cell.querySelector('.cell-preview');
+                 if (!box || box.hidden || !box.checkVisibility()) return 'it has no preview showing';
+                 return clean(box.innerText).includes(clean({text}))
+                   || 'it shows ' + JSON.stringify(clean(box.innerText));",
+                text = js(&text)
+            ),
+        ),
+    );
+}
+
+#[then(expr = "the preview of cell {int} has the element {string}")]
+fn preview_has(world: &mut SiteWorld, n: usize, selector: String) {
+    soon(
+        browser(world),
+        &format!("the preview of cell {n} has no {selector:?}"),
+        &on_cell(
+            n,
+            &format!(
+                "const box = cell.querySelector('.cell-preview');
+                 if (!box || box.hidden) return 'it has no preview showing';
+                 return !!box.querySelector({selector}) || 'it holds ' + box.innerHTML;",
+                selector = js(&selector)
+            ),
+        ),
+    );
+}
+
+#[then(expr = "the preview of cell {int} has an image that has loaded")]
+fn preview_image(world: &mut SiteWorld, n: usize) {
+    soon(
+        browser(world),
+        &format!("the preview of cell {n} has no loaded image"),
+        &on_cell(
+            n,
+            "const image = cell.querySelector('.cell-preview img');
+             if (!image) return 'it has no image';
+             return (image.complete && image.naturalWidth > 0) || 'its image ' + image.src + ' has not loaded';",
+        ),
+    );
+}
+
+#[then(regex = r"^cell (\d+) is being (edited|previewed)$")]
+fn cell_view(world: &mut SiteWorld, n: usize, view: String) {
+    let previewed = view == "previewed";
+    soon(
+        browser(world),
+        &format!("cell {n} is not being {view}"),
+        &on_cell(
+            n,
+            &format!(
+                "const box = cell.querySelector('.cell-preview');
+                 const toggle = cell.querySelector('.cell-preview-toggle');
+                 if (!box || !toggle || !editor) return 'it has no preview button or editor yet';
+                 const editing = editor.checkVisibility() && box.hidden
+                   && toggle.getAttribute('aria-pressed') === 'false';
+                 const previewing = !editor.checkVisibility() && !box.hidden && box.checkVisibility()
+                   && toggle.getAttribute('aria-pressed') === 'true';
+                 return ({previewed} ? previewing : editing)
+                   || 'its editor is ' + (editor.checkVisibility() ? 'shown' : 'hidden')
+                     + ', its preview ' + (box.hidden ? 'hidden' : 'shown')
+                     + ' and its button pressed: ' + toggle.getAttribute('aria-pressed');"
+            ),
+        ),
+    );
+}
+
+#[then(expr = "the editor of cell {int} is in source mode")]
+fn cell_source_mode(world: &mut SiteWorld, n: usize) {
+    soon(
+        browser(world),
+        &format!("the editor of cell {n} is not in source mode"),
+        &on_cell(
+            n,
+            "if (!editor || !editor.querySelector('.cm-content')) return 'it has no editor yet';
+             return editor.dataset.mode === 'source' || 'its mode is ' + editor.dataset.mode;",
+        ),
+    );
+}
+
+#[then(expr = "the toolbar of cell {int} has no {string} button")]
+fn cell_toolbar_without(world: &mut SiteWorld, n: usize, name: String) {
+    let browser = browser(world);
+    soon(
+        browser,
+        &format!("cell {n} has no toolbar"),
+        &on_cell(
+            n,
+            "return !!cell.querySelector('.editor-toolbar button') || 'it has no toolbar yet';",
+        ),
+    );
+    let script = on_cell(
+        n,
+        &format!(
+            "return ![...cell.querySelectorAll('.editor-toolbar button')]
+               .some((b) => b.getAttribute('aria-label') === {name}) || 'it has one';",
+            name = js(&name)
+        ),
+    );
+    stays(&format!("cell {n} has a {name:?} button"), || {
+        browser.try_eval(&script).is_some_and(|v| v == true)
+    });
+}
+
+#[then(expr = "cell {int} has no {string} button")]
+fn cell_without_button(world: &mut SiteWorld, n: usize, name: String) {
+    let browser = browser(world);
+    soon(
+        browser,
+        &format!("cell {n} has no editor"),
+        &on_cell(
+            n,
+            "return (editor && editor.querySelector('.cm-content')) ? true : 'it has no editor yet';",
+        ),
+    );
+    let script = on_cell(
+        n,
+        &format!(
+            "return ![...cell.querySelectorAll('button')].some((b) =>
+               [b.innerText, b.getAttribute('aria-label'), b.title].some((t) => clean(t) === {name}))
+               || 'it has one';",
+            name = js(&name)
+        ),
+    );
+    stays(&format!("cell {n} has a {name:?} button"), || {
+        browser.try_eval(&script).is_some_and(|v| v == true)
+    });
+}

@@ -113,6 +113,7 @@ them; `_redirect_from` is the exception, and is not available to either.
 | `_slug` | string | the directory name, or what the parent model's `children.slug_format` gives | The page's URL segment(s), relative to its parent's URL. |
 | `_hidden` | boolean | `false`, or the parent model's `children.hidden` | A hidden page, and everything below it, is not built. |
 | `_discoverable` | boolean | `true` | An undiscoverable page is built, but left out of `children` queries, and so of `prev` and `next`, paginated lists, tag pages and feeds, and of the sitemap. |
+| `_created` | date | none | The day the page was created. The admin writes it; see below. |
 | `_redirect_from` | list of strings | none | Old URLs that redirect to this page. |
 | `_id` | read-only | | The directory name; `""` for the root. |
 | `_path` | read-only | | The content path, such as `/blog/first-post`. |
@@ -136,6 +137,25 @@ model has `children.enabled = false` is
 parent's `children.allowed_models` is
 `motabhai::content::model_not_allowed`. See
 [Models and field types](/models).
+
+### `_created`
+
+```toml
+_created = 2026-11-29
+```
+
+The day the page was created. The [admin](/admin) writes today's date, in
+your machine's time zone, into every page it creates, and shows it in the
+**Created** column of its Pages screen; saving a page leaves it alone. A
+page you make by hand has none unless you write the line; the column then
+shows the day its file was made on your machine, in italics, which is not
+available to templates. It is a date
+without a time: anything else is `motabhai::field::wrong_type`. In a
+notebook, whose metadata has no dates, it is the text `"2026-11-29"`.
+
+Templates read it as `this._created`, which is `none` for a page without
+one, and queries can order by it: `order_by = ["-_created"]` under a
+model's `[children]` lists the newest pages first.
 
 ### `_slug`
 

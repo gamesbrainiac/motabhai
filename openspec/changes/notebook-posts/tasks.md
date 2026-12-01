@@ -61,6 +61,14 @@ Builds on `notion-like-editor` (archived at `openspec/changes/archive/2026-12-01
 - [x] 7.2 Independent review of the branch diff against the three specs and `design.md` by a reviewer that did not write the code, with a dedicated pass over the sanitiser allow-list, the output endpoint and the multipart upload. Fix what it confirms. Verify: findings each fixed or answered in the task notes; `scripts/check` passes. `[opus · 7.1 · none owned]`
 - [x] 7.3 Final gate: open `tests/fixtures/notebooks/basic.ipynb` after an admin save with Jupyter's own validator if `jupyter` is installed on the machine (`jupyter nbconvert --to notebook --stdout`), otherwise note that it was not run; `.coverage-pending` empty; all three check scripts pass; `CHANGELOG.md` entry. Verify: the scripts exit 0 on a clean tree. `[sonnet · 7.2 · CHANGELOG.md]`
 
+## 8. After the build: Markdown cells as source, with a preview toggle
+
+Asked for by the maintainer after trying the built editor: the in-place rendering is removed from Markdown cells, and each gets a toggle between editing and a preview. The requirement "Markdown cells use the Markdown editor" is changed and "A Markdown cell can be previewed" added.
+
+- [x] 8.1 Change the scenarios of "Markdown cells use the Markdown editor" in `features/browser/notebook.feature` and add the rule "A Markdown cell can be previewed" there and, for the endpoint, in `features/admin_notebooks.feature`; new steps in `steps/browser_notebook.rs`.
+- [x] 8.2 `data-mode="source"` on a Markdown cell's textarea: `editor/mode.js` keeps such an editor in source mode and `editor/toolbar.js` leaves the Source button out. Green: rule "Markdown cells use the Markdown editor"; `live_preview.feature` unchanged.
+- [x] 8.3 `POST /admin/notebook/markdown` (`admin/notebook.rs`, `motabhai_render::notebook::render_markdown`): one cell's text rendered and sanitised, attachments as `data:` addresses. The Preview button and `.cell-preview` in `templates/cells.html`, worked by `js/cells.js`, styled in `css/48-cells.css`. Green: rule "A Markdown cell can be previewed".
+
 ## Workflow follow-up
 
 - Push and confirm the CircleCI jobs (`check`, the four `browser` shards, `specs`) pass before merging.

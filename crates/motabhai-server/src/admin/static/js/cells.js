@@ -30,6 +30,16 @@
 //   already differs from the file (after a cell action or a Restore), and
 //   marks `.cell-output[data-stale]` when the file itself says the outputs
 //   are out of date: that mark stays whatever is typed.
+// - Preview. A Markdown cell's editor shows its text as written (source
+//   mode, always). Its "Preview" button (aria-pressed) swaps the editor
+//   for the text as the site publishes it: the server renders and
+//   sanitises it (POST /admin/notebook/markdown, admin/notebook.rs), and
+//   relative image and link addresses are resolved against the built page
+//   (the textarea's data-image-base). Pressing the button again, or a
+//   double click on the preview, goes back to editing with the focus in
+//   the editor. While a cell is previewed its section has
+//   data-view="preview". A cell action re-renders every cell, which are
+//   then all being edited again.
 // - The slash menu of a Markdown cell offers "Code cell": it removes the
 //   typed "/code cell" and adds a code cell below, with the cursor in it.
 //   Markdown fields outside a notebook do not offer it.
@@ -141,7 +151,94 @@ document.addEventListener("htmx:confirm", (event) => {
   });
 });
 
+/** The address `value` of an image or link in a preview, resolved against
+ *  the built page `base`; as it is when there is no base or it is not
+ *  relative to the page. */
+function resolved(value, base) {
+  if (!base || /^([a-z][a-z0-9+.-]*:|#)/i.test(value)) return value;
+  try {
+    return new URL(value, new URL(base, location.origin)).href;
+  } catch {
+    return value;
+  }
+}
+
+/** Shows a message in place of a preview. */
+function previewNote(box, text, problem = false) {
+  const note = document.createElement("p");
+  note.className = problem ? "problem" : "help";
+  note.textContent = text;
+  box.replaceChildren(note);
+}
+
+/** Switches the Markdown cell `cell` to its preview (`on`) or back to its
+ *  editor. */
+async function setPreview(cell, on) {
+  const toggle = cell.querySelector(".cell-preview-toggle");
+  const box = cell.querySelector(".cell-preview");
+  const area = cell.querySelector("textarea[data-editor='markdown']");
+  if (!toggle || !box || !area) return;
+  if (!on) {
+    box.hidden = true;
+    box.replaceChildren();
+    delete cell.dataset.view;
+    toggle.setAttribute("aria-pressed", "false");
+    focusEditor(cell);
+    return;
+  }
+  toggle.setAttribute("aria-pressed", "true");
+  cell.dataset.view = "preview";
+  box.hidden = false;
+  box.setAttribute("aria-busy", "true");
+  const form = cell.closest("form");
+  const key = form ? new URL(form.action, location.href).searchParams.get("key") || "" : "";
+  const body = new URLSearchParams({ key, source: area.value });
+  const from = cell.querySelector("input[name$='._source']")?.value;
+  if (from) body.set("from", from);
+  let html = null;
+  try {
+    const response = await fetch("/admin/notebook/markdown", { method: "POST", body });
+    if (response.ok) html = await response.text();
+  } catch {
+    html = null;
+  }
+  // The cell may have gone back to editing, or left the page, meanwhile.
+  if (!cell.isConnected || cell.dataset.view !== "preview") return;
+  box.removeAttribute("aria-busy");
+  if (html === null) {
+    previewNote(box, "The preview could not be made. Is motabhai serve still running?", true);
+    return;
+  }
+  if (!html.trim()) {
+    previewNote(box, "Nothing to preview.");
+    return;
+  }
+  // Sanitised by the server, as outputs are.
+  box.innerHTML = html;
+  const base = area.dataset.imageBase || null;
+  for (const image of box.querySelectorAll("img[src]")) {
+    image.setAttribute("src", resolved(image.getAttribute("src"), base));
+  }
+  for (const link of box.querySelectorAll("a[href]")) {
+    link.setAttribute("href", resolved(link.getAttribute("href"), base));
+    // Following a link must not take the form, and what is unsaved, away.
+    if (!link.getAttribute("href").startsWith("#")) {
+      link.target = "_blank";
+      link.rel = "noopener";
+    }
+  }
+}
+
 feature("#fields section.cell", (cell) => {
+  // The Preview button of a Markdown cell.
+  const toggle = cell.querySelector(".cell-preview-toggle");
+  if (toggle) {
+    toggle.addEventListener("click", () => {
+      setPreview(cell, toggle.getAttribute("aria-pressed") !== "true");
+    });
+    cell.querySelector(".cell-preview")?.addEventListener("dblclick", () => setPreview(cell, false));
+  }
+
   // The shortcuts that move a cell, from inside its editor.
   cell.addEventListener("keydown", (event) => {
     if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.altKey) return;

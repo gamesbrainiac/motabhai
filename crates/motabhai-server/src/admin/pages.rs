@@ -328,7 +328,11 @@ async fn new_post(
     if !problems.is_empty() {
         return again(REFUSED, &submitted.changes, &problems);
     }
-    let creation = edit::Creation { format, upload };
+    let creation = edit::Creation {
+        format,
+        upload,
+        created: Some(today()),
+    };
     match edit::create(&db, parent_key, id, model_id, &submitted.changes, &creation) {
         Ok(key) => {
             site.mark_dirty();
@@ -479,4 +483,14 @@ async fn jump(State(site): State<Arc<Site>>, Query(query): Query<JumpQuery>) -> 
         };
         url = format!("{parent}/");
     }
+}
+
+/// Today's date here, which a new page records as its `_created`.
+/// `MOTABHAI_TODAY` (a date such as `2026-11-29`) replaces it, so that
+/// what a test creates does not depend on the day it runs.
+fn today() -> motabhai_core::jiff::civil::Date {
+    std::env::var("MOTABHAI_TODAY")
+        .ok()
+        .and_then(|text| text.trim().parse().ok())
+        .unwrap_or_else(|| motabhai_core::jiff::ZonedDateTime::now().date())
 }

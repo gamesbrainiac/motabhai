@@ -328,7 +328,7 @@ impl Field {
     }
 }
 
-fn convert_date(date: toml::value::Date) -> Result<civil::Date, ()> {
+pub(crate) fn convert_date(date: toml::value::Date) -> Result<civil::Date, ()> {
     let year = i16::try_from(date.year).map_err(|_| ())?;
     let month = i8::try_from(date.month).map_err(|_| ())?;
     let day = i8::try_from(date.day).map_err(|_| ())?;

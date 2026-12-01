@@ -85,7 +85,7 @@ pub const FLOWBLOCKS_DIR: &str = "flowblocks";
 pub const DEFAULT_MODEL: &str = "page";
 
 /// System fields that can be used in `order_by` and filters.
-pub const SYSTEM_FIELDS: [&str; 8] = [
+pub const SYSTEM_FIELDS: [&str; 9] = [
     "_id",
     "_path",
     "_alt",
@@ -94,6 +94,7 @@ pub const SYSTEM_FIELDS: [&str; 8] = [
     "_slug",
     "_hidden",
     "_discoverable",
+    "_created",
 ];
 
 /// Names templates use for record properties (`this.parent`,

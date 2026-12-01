@@ -765,6 +765,7 @@ Feature: The admin UI
       And the file "content/hello-world/index.md" is:
         """
         +++
+        _created = 2026-11-30
         title = "Hello, World!"
         +++
         """
@@ -809,6 +810,7 @@ Feature: The admin UI
       Then the file "content/blog/one/index.md" is:
         """
         +++
+        _created = 2026-11-30
         title = "One"
         +++
         """
@@ -816,6 +818,7 @@ Feature: The admin UI
         """
         +++
         _model = "page"
+        _created = 2026-11-30
         title = "Two"
         +++
         """
@@ -1109,6 +1112,7 @@ Feature: The admin UI
       And the file "content/blog/second-post/index.md" is:
         """
         +++
+        _created = 2026-11-30
         title = "Second post"
         +++
         """

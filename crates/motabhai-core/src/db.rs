@@ -68,6 +68,7 @@ pub struct Record {
     slug: String,
     hidden: bool,
     discoverable: bool,
+    created: Option<jiff::civil::Date>,
     fields: BTreeMap<String, Value>,
     attachments: Vec<Attachment>,
     redirect_from: Vec<String>,
@@ -156,6 +157,13 @@ impl Record {
         self.discoverable
     }
 
+    /// The day the record was created (`_created`), when its file says:
+    /// the admin writes it into every page it creates.
+    #[must_use]
+    pub fn created(&self) -> Option<jiff::civil::Date> {
+        self.created
+    }
+
     /// Whether this is the root record.
     #[must_use]
     pub fn is_root(&self) -> bool {
@@ -163,8 +171,9 @@ impl Record {
     }
 
     /// Reads a field by name. System fields (`_id`, `_path`, `_alt`,
-    /// `_model`, `_template`, `_slug`, `_hidden`, `_discoverable`) are
-    /// included.
+    /// `_model`, `_template`, `_slug`, `_hidden`, `_discoverable`,
+    /// `_created`) are included; `_created` has no value when the file
+    /// does not set it.
     #[must_use]
     pub fn get(&self, name: &str) -> Option<Cow<'_, Value>> {
         let string = |s: &str| Some(Cow::Owned(Value::String(s.to_owned())));
@@ -177,6 +186,7 @@ impl Record {
             "_slug" => string(&self.slug),
             "_hidden" => Some(Cow::Owned(Value::Boolean(self.hidden))),
             "_discoverable" => Some(Cow::Owned(Value::Boolean(self.discoverable))),
+            "_created" => self.created.map(|date| Cow::Owned(Value::Date(date))),
             _ => self.fields.get(name).map(Cow::Borrowed),
         }
     }
@@ -783,6 +793,7 @@ impl Loader<'_> {
             slug,
             hidden,
             discoverable: parsed.discoverable.unwrap_or(true),
+            created: parsed.created,
             fields: parsed.fields,
             attachments,
             redirect_from: parsed.redirect_from,
@@ -998,6 +1009,7 @@ impl Loader<'_> {
         let mut template = primary.template.clone();
         let mut hidden = own.hidden;
         let mut discoverable = primary.discoverable;
+        let mut created = primary.created;
         let mut slug = own.slug.clone();
         let mut redirect_from = Vec::new();
         let mut slug_span = self.slug_spans[i].clone();
@@ -1009,6 +1021,7 @@ impl Loader<'_> {
             }
             hidden = parsed.hidden.unwrap_or(hidden);
             discoverable = parsed.discoverable.unwrap_or(discoverable);
+            created = parsed.created.or(created);
             slug_span = parsed.head_span;
             if let Some((own_slug, span)) = parsed.slug {
                 slug = Some(own_slug);
@@ -1062,6 +1075,7 @@ impl Loader<'_> {
             slug,
             hidden,
             discoverable,
+            created,
             fields,
             attachments,
             redirect_from,

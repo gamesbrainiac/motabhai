@@ -28,7 +28,7 @@ import {
   LanguageDescription, LanguageSupport, javascript, json, css, python, rust, sql, yaml, shell,
 } from "../../vendor/codemirror.js";
 import { tools, toolbar, forgetToggles } from "./toolbar.js";
-import { modeExtension } from "./mode.js";
+import { modeExtension, sourceOnly } from "./mode.js";
 import { slash, hint } from "./slash.js";
 import { input } from "./input.js";
 
@@ -228,7 +228,7 @@ export function attachEditor(textarea) {
   });
 
   views.add(view);
-  if (kind === "markdown") wrap.prepend(toolbar(view));
+  if (kind === "markdown") wrap.prepend(toolbar(view, !sourceOnly(textarea)));
   // A refused TOML text comes back with the position of its error: mark
   // that line (the active line, tinted) and put the cursor there.
   const errorLine = Number(textarea.dataset.errorLine);

@@ -124,6 +124,65 @@
   .cell[data-kind="markdown"]:focus-within .editor-toolbar { top: 0; }
 }
 
+/* The Preview button of a Markdown cell, beside its kind, and the preview
+   that takes the editor's place while it is pressed: the cell as the
+   site publishes it, in the admin's own type. What is in it is someone's
+   Markdown, which may hold HTML, so it is boxed in as outputs are. */
+.cell-head .cell-preview-toggle {
+  min-height: 1.75rem;
+  margin-right: auto;
+  padding: 0 var(--space-2);
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.cell-head .cell-preview-toggle:hover { background: var(--selected); color: var(--text); }
+.cell-head .cell-preview-toggle[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.cell-head .cell-preview-toggle:focus-visible { box-shadow: var(--ring); }
+.cell[data-view="preview"] .code-editor { display: none; }
+.cell-preview {
+  min-height: 2rem;
+  padding: var(--space-1);
+  overflow-x: auto;
+  font-size: var(--text-md);
+  line-height: 1.7;
+  contain: layout paint;
+  isolation: isolate;
+}
+.cell-preview * {
+  position: static !important;
+  z-index: auto !important;
+  animation: none !important;
+}
+.cell-preview[aria-busy="true"] { opacity: 0.6; }
+.cell-preview .nb-markdown > :first-child { margin-top: 0; }
+.cell-preview .nb-markdown > :last-child { margin-bottom: 0; }
+.cell-preview img,
+.cell-preview svg,
+.cell-preview video {
+  max-width: 100%;
+  height: auto;
+}
+.cell-preview pre {
+  padding: var(--space-2);
+  border-radius: var(--radius);
+  background: var(--sunken);
+  font-family: var(--mono);
+  font-size: var(--text-sm);
+  overflow-x: auto;
+}
+.cell-preview blockquote {
+  margin-inline: 0;
+  padding-left: var(--space-3);
+  border-left: 3px solid var(--line-strong);
+  color: var(--muted);
+}
+
 /* A code cell: monospace on the cell's tint, scrolling sideways rather
    than wrapping, as code is read. */
 .cell .code-editor.is-code { margin-top: var(--space-1); }

@@ -259,15 +259,31 @@ pub fn is_file_name(name: &str) -> bool {
 }
 
 fn markdown_cell(out: &mut Rendered, cell: Cell<'_>, context: &Context<'_>) {
-    let source = cell.source();
-    if source.trim().is_empty() {
-        return;
+    let rendered = render_markdown(&cell.source(), cell.attachments(), context);
+    out.html.push_str(&rendered.html);
+    for (name, bytes) in rendered.files {
+        out.add_file(name, bytes);
     }
-    let attachments = cell.attachments();
+}
+
+/// Renders the text of one Markdown cell as the site publishes it, with
+/// the cell's `attachments` (file names mapped to objects of MIME types
+/// and base64 data) for its `attachment:` images. Text that is blank
+/// renders as nothing. The HTML is not sanitised: Markdown may hold HTML.
+#[must_use]
+pub fn render_markdown(
+    source: &str,
+    attachments: Option<&Map<String, Value>>,
+    context: &Context<'_>,
+) -> Rendered {
+    let mut out = Rendered::default();
+    if source.trim().is_empty() {
+        return out;
+    }
     // `markdown::to_html` takes a `Fn`, so the attachments it meets are
     // collected through a `RefCell`.
     let files = std::cell::RefCell::new(Vec::new());
-    let html = markdown::to_html(&source, &|target| {
+    let html = markdown::to_html(source, &|target| {
         let Some(name) = target.strip_prefix("attachment:") else {
             return (context.links)(target);
         };
@@ -292,6 +308,7 @@ fn markdown_cell(out: &mut Rendered, cell: Cell<'_>, context: &Context<'_>) {
     out.html.push_str("<div class=\"nb-cell nb-markdown\">");
     out.html.push_str(&html);
     out.html.push_str("</div>\n");
+    out
 }
 
 fn code_cell(out: &mut Rendered, cell: Cell<'_>, language: Option<&str>, context: &Context<'_>) {

@@ -69,8 +69,8 @@ Rules for translations:
   (`motabhai::content::alternative_model`), and has no required fields of
   its own. The fields it does set are checked against the model like any
   content.
-- `_slug`, `_template`, `_hidden`, `_discoverable` and `_redirect_from` may
-  differ per language. Each falls back to what the primary page set, except
+- `_slug`, `_template`, `_hidden`, `_discoverable`, `_created` and
+  `_redirect_from` may differ per language. Each falls back to what the primary page set, except
   `_redirect_from`: a translation redirects only from the URLs it lists
   itself.
 - A translation with `_hidden = true` hides the page in that language only.

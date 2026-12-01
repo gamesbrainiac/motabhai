@@ -13,6 +13,8 @@
 .pages .label { color: var(--text); font-weight: 600; text-decoration: none; }
 .pages .label:hover { color: var(--accent); text-decoration: underline; }
 .pages .model { color: var(--muted); }
+.pages .created { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pages .created.from-file { font-style: italic; }
 .pages .row-actions { width: 1%; text-align: right; }
 .pages code { white-space: nowrap; }
 .tree .label { text-decoration: none; }

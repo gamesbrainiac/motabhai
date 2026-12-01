@@ -306,8 +306,16 @@ The edit page has the title and Properties of a Markdown post, with the
 notebook's cells in place of the body. Properties are saved to
 `metadata.motabhai`. The page is marked as a notebook.
 
-- A **Markdown** cell is the [live-preview editor](/admin) of a Markdown
-  field, with its toolbar, typing shortcuts and slash menu.
+- A **Markdown** cell is the [Markdown editor](/admin) of a Markdown
+  field, with its toolbar, typing shortcuts and slash menu, but it always
+  shows the text as you wrote it: nothing is drawn in place, and there is
+  no **Source** button. **Preview**, beside the cell's name, swaps the
+  editor for the cell as the site will publish it, including text you have
+  not saved; press it again, or double-click the preview, to go on
+  editing. Each cell has its own, and a cell action (adding, moving,
+  deleting, switching) puts every cell back in its editor. The preview
+  drops scripts and anything else that could run in the admin, so a cell
+  that relies on them looks different on the built page.
 - A **code** cell is a code editor with colours for the notebook's language,
   and no toolbar or slash menu. Tab indents; press Escape and then Tab to
   leave the editor.

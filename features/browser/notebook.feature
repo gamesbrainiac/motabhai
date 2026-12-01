@@ -1,7 +1,7 @@
 @browser
 Feature: The notebook cell editor in a browser
   A notebook post is edited as a column of cells: Markdown cells in the
-  Markdown editor, code cells in a code editor, with the stored outputs shown
+  Markdown editor (as source, with a Preview button), code cells in a code editor, with the stored outputs shown
   under them. These scenarios check what only a browser shows: the editors,
   the cell buttons and shortcuts that change the page without reloading it,
   the marks on outputs, and drafts. What the server sends and writes is in
@@ -31,13 +31,23 @@ Feature: The notebook cell editor in a browser
   #   Then cell {int} is marked {string}
   #   Then the output of cell {int} has an image that has loaded
   #   Then the page title is not {string}
+  #   When I double-click the preview of cell {int}
+  #   Then the preview of cell {int} shows {string}
+  #   Then the preview of cell {int} has the element {string}       (a CSS selector)
+  #   Then the preview of cell {int} has an image that has loaded
+  #   Then cell {int} is being edited|previewed
+  #   Then the editor of cell {int} is in source mode
+  #   Then the toolbar of cell {int} has no {string} button
+  #   Then cell {int} has no {string} button
   # Reused: the slash menu, draft banner and unsaved-mark steps of
   # browser_slash.rs and browser_drafts.rs, the notebook steps of notebooks.rs
   # and notebook_save.rs.
   #
   # Meanings. "Cell N holds" is the value of the cell's hidden textarea, which
   # the editor keeps equal to its document. "Cell N shows" is what the editor
-  # shows, so live Markdown is rendered. "Is marked" looks at the `.tag`
+  # shows: a Markdown cell's text as written, since its editor is always in
+  # source mode. "The preview of cell N" is the `.cell-preview` its Preview
+  # button fills. "Is marked" looks at the `.tag`
   # elements of the cell (of its output, for "the output of"). Cell actions
   # are the cell's buttons, named by aria-label.
   #
@@ -113,7 +123,7 @@ Feature: The notebook cell editor in a browser
   # spec: admin-notebook-editor/Markdown cells use the Markdown editor
   Rule: Markdown cells use the Markdown editor
 
-    Scenario: A Markdown cell renders in place
+    Scenario: A Markdown cell shows its text as written
       Given the notebook "content/blog/n/index.ipynb" with the cells:
         | kind     | source             |
         | markdown | Some **bold** text |
@@ -121,8 +131,23 @@ Feature: The notebook cell editor in a browser
       When the server is started in the site
       And I open "/admin/edit?key=/blog/n" in the browser
       And I put the cursor in cell 2
-      Then cell 1 shows "Some bold text"
+      Then cell 1 shows "Some **bold** text"
       And cell 1 holds "Some **bold** text"
+      And the editor of cell 1 is in source mode
+      And cell 1 is being edited
+
+    Scenario: A cell's toolbar has no Source button
+      Given the notebook "content/blog/n/index.ipynb" with the cells:
+        | kind     | source |
+        | markdown | Text   |
+      When the server is started in the site
+      And I open "/admin/edit?key=/blog/n" in the browser
+      Then the toolbar of cell 1 has no "Source" button
+
+    Scenario: A Markdown post's body is still drawn in place
+      When the server is started in the site
+      And I open "/admin/edit?key=/blog/plain" in the browser
+      Then the editor "Body" is in live mode
 
     Scenario: The slash menu works in a cell
       Given the notebook "content/blog/n/index.ipynb" with the cells:
@@ -175,6 +200,109 @@ Feature: The notebook cell editor in a browser
       And I type "/"
       Then the slash menu is open
       And the slash menu shows "Code cell"
+
+  # spec: admin-notebook-editor/A Markdown cell can be previewed
+  Rule: A Markdown cell can be previewed
+
+    Scenario: Preview shows the cell as the site publishes it
+      Given the notebook "content/blog/n/index.ipynb" with the cells:
+        | kind     | source             |
+        | markdown | Some **bold** text |
+      When the server is started in the site
+      And I open "/admin/edit?key=/blog/n" in the browser
+      And I click "Preview" on cell 1
+      Then cell 1 is being previewed
+      And the preview of cell 1 shows "Some bold text"
+      And the preview of cell 1 has the element "strong"
+      And cell 1 holds "Some **bold** text"
+      And the page has not reloaded
+
+    Scenario: Pressing Preview again goes back to editing
+      Given the notebook "content/blog/n/index.ipynb" with the cells:
+        | kind     | source             |
+        | markdown | Some **bold** text |
+      When the server is started in the site
+      And I open "/admin/edit?key=/blog/n" in the browser
+      And I click "Preview" on cell 1
+      Then cell 1 is being previewed
+      When I click "Preview" on cell 1
+      Then cell 1 is being edited
+      And the cursor is in cell 1
+      And cell 1 shows "Some **bold** text"
+
+    Scenario: A double click on the preview goes back to editing
+      Given the notebook "content/blog/n/index.ipynb" with the cells:
+        | kind     | source |
+        | markdown | Words  |
+      When the server is started in the site
+      And I open "/admin/edit?key=/blog/n" in the browser
+      And I click "Preview" on cell 1
+      Then the preview of cell 1 shows "Words"
+      When I double-click the preview of cell 1
+      Then cell 1 is being edited
+      And the cursor is in cell 1
+
+    Scenario: The preview shows text that is not saved
+      Given the notebook "content/blog/n/index.ipynb" with the cells:
+        | kind     | source |
+        | markdown | Old    |
+      When the server is started in the site
+      And I open "/admin/edit?key=/blog/n" in the browser
+      And I type "# Fresh words" into cell 1
+      And I click "Preview" on cell 1
+      Then the preview of cell 1 shows "Fresh words"
+      And the preview of cell 1 has the element "h1"
+      And the file "content/blog/n/index.ipynb" does not contain "Fresh words"
+
+    Scenario: One cell is previewed while another is edited
+      Given the notebook "content/blog/n/index.ipynb" with the cells:
+        | kind     | source |
+        | markdown | First  |
+        | markdown | Second |
+      When the server is started in the site
+      And I open "/admin/edit?key=/blog/n" in the browser
+      And I click "Preview" on cell 1
+      Then cell 1 is being previewed
+      And cell 2 is being edited
+      When I type "Changed" into cell 2
+      Then cell 2 holds "Changed"
+      And the preview of cell 1 shows "First"
+
+    Scenario: An empty cell has nothing to preview
+      Given the notebook "content/blog/n/index.ipynb" with the cells:
+        | kind     | source |
+        | markdown |        |
+      When the server is started in the site
+      And I open "/admin/edit?key=/blog/n" in the browser
+      And I click "Preview" on cell 1
+      Then the preview of cell 1 shows "Nothing to preview."
+
+    Scenario: A script in a Markdown cell does not run in the preview
+      Given the file "content/blog/n/index.ipynb":
+        """
+        {
+         "cells": [
+          {"cell_type": "markdown", "metadata": {}, "source": "Text<img src=x onerror=\"document.title='pwned'\"><script>document.title='pwned'</script>"}
+         ],
+         "metadata": {"motabhai": {"title": "N"}},
+         "nbformat": 4,
+         "nbformat_minor": 5
+        }
+        """
+      When the server is started in the site
+      And I open "/admin/edit?key=/blog/n" in the browser
+      And I click "Preview" on cell 1
+      Then the preview of cell 1 shows "Text"
+      And the page title is not "pwned"
+
+    Scenario: A code cell has no Preview button
+      Given the notebook "content/blog/n/index.ipynb" with the cells:
+        | kind | source |
+        | code | x = 1  |
+      When the server is started in the site
+      And I open "/admin/edit?key=/blog/n" in the browser
+      Then cell 1 is a code cell
+      And cell 1 has no "Preview" button
 
   # spec: admin-notebook-editor/Code cells use a code editor
   Rule: Code cells use a code editor

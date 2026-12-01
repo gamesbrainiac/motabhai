@@ -126,6 +126,8 @@ fn start(world: &mut SiteWorld, args: &str) {
         .current_dir(&root)
         .env("NO_COLOR", "1")
         .env("COLUMNS", "200")
+        // The day a page created in a scenario records as its `_created`.
+        .env("MOTABHAI_TODAY", "2026-11-30")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()

@@ -97,7 +97,7 @@ also has:
 | Attribute | Value |
 |---|---|
 | any field | The field's value; see the type table in [Models and field types](/models). |
-| `_id`, `_path`, `_alt`, `_model`, `_template`, `_slug`, `_hidden`, `_discoverable` | The system fields. |
+| `_id`, `_path`, `_alt`, `_model`, `_template`, `_slug`, `_hidden`, `_discoverable`, `_created` | The system fields. `_created` is `none` for a page that does not set it. |
 | `format` | `"markdown"` or `"notebook"`: the kind of content file the page was read from. |
 | `url_path` | The page's URL path without the base path, such as `/blog/first-post/`. Use the `url` filter for links. |
 | `parent` | The parent page; `none` for the root. |

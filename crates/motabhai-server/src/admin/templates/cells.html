@@ -1,6 +1,9 @@
 {#- The cells of a notebook record's edit form (see view/cells.rs). The
     buttons post `_action` and re-render #fields as the flow block buttons
     do. Outputs are the renderer's sanitised HTML, the only `safe` here.
+    A Markdown cell's editor is always in source mode (data-mode="source",
+    js/editor/mode.js); its Preview button and the empty .cell-preview
+    under it are worked by js/cells.js.
     The run bar and each code cell's Run button are the run controls
     (admin/execute.rs): disabled, with the reason, when cells cannot run.
     Interrupt starts disabled: nothing runs when the page is made. The run
@@ -36,6 +39,8 @@
       <span class="cell-kind">{{ c.label or c.kind }}</span>
       {%- if c.kind == "code" %}
       <button type="button" class="cell-run" aria-label="Run"{% if not run.can_run %} disabled{% endif %}>Run</button>
+      {%- elif c.kind == "markdown" %}
+      <button type="button" class="cell-preview-toggle" aria-pressed="false" aria-controls="preview-cell-{{ c.index }}">Preview</button>
       {%- endif %}
       <span class="tools">
         {{ cell_button(action, "cell-add:" ~ c.index ~ ":markdown", "Add Markdown cell below", "+ Markdown") }}
@@ -62,8 +67,9 @@
     {%- endif %}
     <label for="in-cell-{{ c.index }}" class="visually-hidden">{{ c.label or 'Cell' }}{% if c.label %} cell{% endif %} {{ c.number }}</label>
     {%- if c.kind == "markdown" %}
-    <textarea name="_cells.{{ c.index }}.source" data-editor="markdown" id="in-cell-{{ c.index }}" class="code" rows="4"{% if c.image_base %} data-image-base="{{ c.image_base }}"{% endif %}>
+    <textarea name="_cells.{{ c.index }}.source" data-editor="markdown" data-mode="source" id="in-cell-{{ c.index }}" class="code" rows="4"{% if c.image_base %} data-image-base="{{ c.image_base }}"{% endif %}>
 {{ c.source }}</textarea>
+    <div class="cell-preview" id="preview-cell-{{ c.index }}" role="region" aria-label="Preview of cell {{ c.number }}" hidden></div>
     {%- elif c.kind == "code" %}
     <textarea name="_cells.{{ c.index }}.source" data-editor="code"{% if c.language %} data-language="{{ c.language }}"{% endif %}{% if c.original is not none %} data-original="{{ c.original }}"{% endif %} id="in-cell-{{ c.index }}" class="code" rows="4" spellcheck="false">
 {{ c.source }}</textarea>

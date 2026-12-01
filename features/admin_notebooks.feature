@@ -329,6 +329,90 @@ Feature: The admin edits notebook posts
       And the response contains 'data-kind="raw" aria-label="Raw cell 3"'
       And the response does not contain '<textarea name="_cells.2.source" data-editor'
 
+    Scenario: A Markdown cell is served for source editing with a Preview button
+      Given the notebook "content/blog/kinds/index.ipynb" with the cells:
+        | kind     | source |
+        | markdown | prose  |
+        | code     | code   |
+      And the notebook "content/blog/kinds/index.ipynb" with the metadata:
+        """
+        {"title": "Kinds"}
+        """
+      When the server is started in the site
+      And I request "/admin/edit?key=/blog/kinds"
+      Then the response contains '<textarea name="_cells.0.source" data-editor="markdown" data-mode="source"'
+      And the response contains '<button type="button" class="cell-preview-toggle" aria-pressed="false" aria-controls="preview-cell-0">Preview</button>'
+      And the response contains '<div class="cell-preview" id="preview-cell-0" role="region" aria-label="Preview of cell 1" hidden></div>'
+      And the response does not contain 'preview-cell-1'
+
+  # spec: admin-notebook-editor/A Markdown cell can be previewed
+  Rule: A Markdown cell can be previewed
+
+    Background:
+      Given the notebook "content/blog/n/index.ipynb" with the cells:
+        | kind     | source |
+        | markdown | Saved  |
+      And the notebook "content/blog/n/index.ipynb" with the metadata:
+        """
+        {"title": "N"}
+        """
+
+    Scenario: Posted text is answered as the site would publish it
+      When the server is started in the site
+      And I post to "/admin/notebook/markdown" with:
+        | name   | value                     |
+        | key    | /blog/n                   |
+        | source | Some **bold** [text](/a/) |
+      Then the response status is 200
+      And the response header "content-type" is "text/html; charset=utf-8"
+      And the response contains "<p>Some <strong>bold</strong> <a href="
+      And the file "content/blog/n/index.ipynb" does not contain "bold"
+
+    Scenario: What could run in the admin is taken out
+      When the server is started in the site
+      And I post to "/admin/notebook/markdown" with:
+        | name   | value                                                                  |
+        | key    | /blog/n                                                                |
+        | source | Text <script>alert(1)</script><img src="x.png" onerror="alert(2)"> end |
+      Then the response status is 200
+      And the response contains "Text"
+      And the response contains 'src="x.png"'
+      And the response does not contain "<script"
+      And the response does not contain "onerror"
+
+    Scenario: Blank text is answered with nothing
+      When the server is started in the site
+      And I post to "/admin/notebook/markdown" with:
+        | name   | value   |
+        | key    | /blog/n |
+        | source |         |
+      Then the response status is 200
+      And the response does not contain "nb-markdown"
+      And the response does not contain "<p"
+
+    Scenario: A cell's attachment is shown from its own bytes
+      Given the fixture notebook "attachments.ipynb" as "content/blog/att/index.ipynb"
+      And the notebook "content/blog/att/index.ipynb" with the metadata:
+        """
+        {"title": "Att"}
+        """
+      When the server is started in the site
+      And I post to "/admin/notebook/markdown" with:
+        | name   | value                        |
+        | key    | /blog/att                    |
+        | from   | 0                            |
+        | source | ![plot](attachment:plot.png) |
+      Then the response status is 200
+      And the response contains 'src="data:image/png;base64,'
+
+    Scenario: A key that names no record is not found
+      When the server is started in the site
+      And I post to "/admin/notebook/markdown" with:
+        | name   | value    |
+        | key    | /nothing |
+        | source | Text     |
+      Then the response status is 404
+
   # spec: admin-notebook-editor/Stored outputs are shown under their cell
   Rule: Stored outputs are shown under their cell
 

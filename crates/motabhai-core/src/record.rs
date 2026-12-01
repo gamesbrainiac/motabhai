@@ -140,6 +140,8 @@ pub(crate) struct ParsedRecord {
     pub slug: Option<(String, Range<usize>)>,
     pub hidden: Option<bool>,
     pub discoverable: Option<bool>,
+    /// The day the record was created (`_created`), when the file says.
+    pub created: Option<jiff::civil::Date>,
     /// Whether the file set `_template`.
     pub template_set: bool,
     pub fields: BTreeMap<String, Value>,
@@ -187,6 +189,7 @@ struct SystemFields {
     slug: Option<(String, Range<usize>)>,
     hidden: Option<bool>,
     discoverable: Option<bool>,
+    created: Option<jiff::civil::Date>,
     redirect_from: Vec<String>,
 }
 
@@ -363,7 +366,7 @@ fn parse_entries(
     let mut user = Vec::new();
     for (key, value) in entries {
         if key.get_ref().starts_with('_') {
-            read_system_field(file, &key, value, offset, &mut system, errors);
+            read_system_field(file, &key, value, offset, format, &mut system, errors);
         } else {
             user.push((key, value));
         }
@@ -419,6 +422,7 @@ fn parse_entries(
         slug: system.slug,
         hidden: system.hidden,
         discoverable: system.discoverable,
+        created: system.created,
         fields: BTreeMap::new(),
         redirect_from: system.redirect_from,
         head_span,
@@ -494,6 +498,7 @@ fn read_system_field(
     key: &Spanned<String>,
     value: Spanned<toml::Value>,
     offset: usize,
+    format: Format,
     system: &mut SystemFields,
     errors: &mut Vec<Error>,
 ) {
@@ -529,6 +534,10 @@ fn read_system_field(
         }
         ("_hidden", toml::Value::Boolean(b)) => system.hidden = Some(b),
         ("_discoverable", toml::Value::Boolean(b)) => system.discoverable = Some(b),
+        ("_created", value) => match created_date(&value, format) {
+            Some(date) => system.created = Some(date),
+            None => errors.push(wrong_type("a date such as 2026-11-29")),
+        },
         ("_redirect_from", toml::Value::Array(items)) => {
             for item in items {
                 match item.as_str().map(check_redirect) {
@@ -569,9 +578,23 @@ fn read_system_field(
                 Some(shift(key.span(), offset)),
                 format!("unknown system field `{name}`"),
             )
-            .with_help("the system fields are `_model`, `_template`, `_slug`, `_hidden`, `_discoverable` and `_redirect_from`; other fields must not start with `_`")
+            .with_help("the system fields are `_model`, `_template`, `_slug`, `_hidden`, `_discoverable`, `_created` and `_redirect_from`; other fields must not start with `_`")
             .into(),
         ),
+    }
+}
+
+/// The date `_created` holds: a TOML date without a time, or, in a
+/// notebook's metadata, which has no dates, a string that is one.
+fn created_date(value: &toml::Value, format: Format) -> Option<jiff::civil::Date> {
+    let datetime = match value {
+        toml::Value::Datetime(datetime) => *datetime,
+        toml::Value::String(text) if format == Format::Notebook => text.trim().parse().ok()?,
+        _ => return None,
+    };
+    match (datetime.date, datetime.time) {
+        (Some(date), None) => crate::field::convert_date(date).ok(),
+        _ => None,
     }
 }
 

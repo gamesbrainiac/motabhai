@@ -177,7 +177,7 @@ fn page_of(
     keep: Option<&str>,
     open: &dyn Fn(&Record) -> Option<Node>,
 ) -> (Vec<Node>, Option<More>) {
-    let all: Vec<&Record> = db.child_records(record).collect();
+    let all = super::children_newest_first(db, record);
     let end = (from + PAGE).min(all.len());
     let mut rows: Vec<Node> = all
         .get(from..end)
@@ -314,8 +314,8 @@ fn narrowed(
 ) -> Node {
     let mut node = row(db, record);
     node.matched = matched.contains(record.path());
-    node.children = db
-        .child_records(record)
+    node.children = super::children_newest_first(db, record)
+        .into_iter()
         .filter(|c| keep.contains(c.path()))
         .map(|c| narrowed(db, c, matched, keep))
         .collect();

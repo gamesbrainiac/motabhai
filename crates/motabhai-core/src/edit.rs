@@ -1541,6 +1541,10 @@ pub struct Creation {
     pub format: Option<Format>,
     /// A notebook to start from, for the notebook format.
     pub upload: Option<Upload>,
+    /// The day to record as the page's `_created`: today, for a page made
+    /// now. `None` records none. An uploaded notebook that already has a
+    /// `_created` keeps its own.
+    pub created: Option<jiff::civil::Date>,
 }
 
 /// An uploaded file.
@@ -1600,11 +1604,15 @@ pub fn create(
     let defaults = |name: &str| model_def.field(name).and_then(|f| f.default.clone());
     let new = match format {
         Format::Markdown => {
-            let start = if explicit {
-                format!("+++\n_model = {}\n+++\n", toml_edit::Value::from(model))
+            let model_line = if explicit {
+                format!("_model = {}\n", toml_edit::Value::from(model))
             } else {
-                "+++\n+++\n".to_owned()
+                String::new()
             };
+            let created_line = creation
+                .created
+                .map_or_default(|date| format!("_created = {date}\n"));
+            let start = format!("+++\n{model_line}{created_line}+++\n");
             apply(&start, model_def, db.models(), changes, true, &defaults)?
         }
         Format::Notebook => {
@@ -1697,6 +1705,15 @@ fn new_notebook(
     fields.shift_remove("_model");
     if explicit {
         fields.shift_insert(0, "_model".to_owned(), model.id.as_str().into());
+    }
+    if let Some(date) = creation.created
+        && !fields.contains_key("_created")
+    {
+        fields.shift_insert(
+            usize::from(explicit),
+            "_created".to_owned(),
+            date.to_string().into(),
+        );
     }
     notebook.set_motabhai_metadata(fields);
     // An upload keeps the values of fields the form leaves empty.

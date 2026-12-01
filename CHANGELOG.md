@@ -14,7 +14,7 @@
   run code, and warn about cells whose outputs are out of date or were
   never made. Templates get `this.format`.
 - The admin edits notebook posts as a document of cells: Markdown cells in
-  the live-preview editor, code cells in a code editor, stored outputs
+  the Markdown editor, code cells in a code editor, stored outputs
   shown read-only under their cell. Cells can be added, moved, deleted and
   switched between Markdown and code; editing code marks its output "Out of
   date" until the cell is run again in Jupyter. Saving keeps outputs, ids
@@ -39,6 +39,17 @@
   `jupyter nbconvert` before building and publishes the fresh outputs,
   without changing any source file. A failing cell, a timeout or a missing
   Jupyter or kernel fails the build and names the notebook and the cell.
+- A notebook's Markdown cells are edited as plain source: nothing is drawn
+  in place and their toolbar has no **Source** button. Each has a
+  **Preview** button that swaps the editor for the cell as the site
+  publishes it, unsaved text included, and back.
+- Pages record the day they were created in a new system field,
+  `_created`. The admin writes today's date into every page it creates and
+  shows it in a **Created** column on the Pages screen; templates read
+  `this._created` and queries can order by it. For a page that
+  records none, the column shows the day its file was made on this machine. The
+  Pages screen and the sidebar tree list each page's children by that day,
+  newest first.
 - `motabhai serve` stops cleanly on Ctrl-C and SIGTERM.
 - The first build after upgrading rebuilds everything once (the build
   state's format changed).

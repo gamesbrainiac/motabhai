@@ -310,6 +310,7 @@ fn created_as(world: &mut SiteWorld, step: &Step, parent: String, name: String) 
     let creation = Creation {
         format: Some(format(&name)),
         upload: None,
+        created: None,
     };
     create(world, step, &parent, &creation);
 }
@@ -329,6 +330,7 @@ fn created_from(world: &mut SiteWorld, step: &Step, parent: String, name: String
             name: upload_name,
             bytes,
         }),
+        created: None,
     };
     create(world, step, &parent, &creation);
 }

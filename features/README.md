@@ -43,9 +43,10 @@ Podman.
 | `pagination.feature` | `[pagination]`, `this.pagination`, pages appearing and disappearing |
 | `virtual_pages.feature` | tag pages, Atom feeds, `sitemap.xml` and `404.html` |
 | `notebooks.feature` | the notebook content format: `formats` in a model, `index.ipynb`, fields in `metadata.motabhai`, validation, translations, notebook records in the tree |
+| `created_date.feature` | the `_created` system field: reading it, the admin writing it into new pages, and the Created column of the Pages screen |
 | `notebook_rendering.feature` | publishing notebook posts: how cells and outputs are built into pages |
 | `notebook_saving.feature` | saving a notebook post from the admin: cells, metadata, what is preserved, how the file is written, creating from a form or an uploaded notebook |
-| `admin_notebooks.feature` | the admin over HTTP for notebook posts: the New page form's format choice and upload, the edit page's cells, outputs and stale marks, the cell buttons, validation, and the notebook mark in lists |
+| `admin_notebooks.feature` | the admin over HTTP for notebook posts: the New page form's format choice and upload, the edit page's cells, outputs and stale marks, the cell buttons, the Markdown cell preview, validation, and the notebook mark in lists |
 | `notebook_execution.feature` | running notebook cells from the admin: off unless `[notebook] execute = true`, refused off loopback and by the admin's guard, nothing run unasked, what the edit page and the status endpoint say about whether cells can run (the HTTP contract is in the file's header; `@jupyter` rules follow) |
 | `editing.feature` | saving records as the admin does: form text to TOML, what is kept, what is refused, translations |
 | `admin.feature` | the admin UI over HTTP: the shell and its page tree (branches, filter), the Pages table, forms, flow block editor, create/move/delete, attachments, edit button, preview, the live preview's endpoint (drafts), the writing layout, the draft revision and the restore action, image bases, the search behind the command palette, the media library, databags, safety |
