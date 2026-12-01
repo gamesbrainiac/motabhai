@@ -1228,4 +1228,4 @@ Feature: Markdown fields are shown formatted as they are typed
       When the server is started in the site
       And I open "/admin/edit?key=/about" in the browser
       Then the editor "Body" is in live mode
-      And typing 100 characters at line 1 of "Body" one at a time takes under 6 ms a character
+      And typing 100 characters at line 1 of "Body" one at a time takes under 12 ms a character

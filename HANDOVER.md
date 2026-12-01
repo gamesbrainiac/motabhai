@@ -152,6 +152,23 @@ cargo test --test bdd --locked -- --name "<regex over scenario names>"
 
 ## Open items
 
+- **Two scenarios are flaky under load, and the pre-commit hook runs all
+  1,325.** Each cost a 23-minute retry on 2026-12-01.
+  - "Typing in a long document is quick" (`live_preview.feature`) asserts a
+    wall-clock budget. It measured 1.7 ms a character on the laptop and
+    8.5 ms in the container while busy, over its 6 ms budget; the budget
+    is now 12 ms, which only makes a failure less likely. "Moving the
+    cursor in a long document is quick" has the same design (2 ms budget,
+    0.2 ms measured). Replace the fixed budgets with a comparison measured
+    in the same run: time the same transactions with the editor's update
+    listener doing nothing, or on a short document, and assert a ratio.
+    Do this before adding more scenarios to the hook.
+  - "A new class in a template reaches the stylesheet"
+    (`features/cli/serve.feature`) timed out once in the container waiting
+    15 s for the dev server to re-run Tailwind after a template change. It
+    predates this work and passed five times in a row on the laptop
+    afterwards. Not investigated: look at whether the file watcher is slow
+    to report under load or the wait is too short.
 - The bundle exports seven names nothing imports (`currentCompletions`,
   `selectedCompletion`, `startCompletion`, `closeCompletion`,
   `completionKeymap`, `RangeSetBuilder`, `StateEffect`); drop them at the
