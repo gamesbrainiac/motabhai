@@ -6,7 +6,7 @@
   <title>Project layout and motabhai.toml · motabhai docs</title>
   <meta name="description" content="The directories of a motabhai project, and every table and key of its config file.">
   <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/motabhai/css/main.37865f02.css">
+  <link rel="stylesheet" href="/motabhai/css/main.14b4c2a0.css">
 </head>
 <body>
   <a class="skip" href="#content">Skip to the content</a>
@@ -117,6 +117,13 @@ name = "English"
 name = "Deutsch"
 url_prefix = "/de/"
 
+[notebook]
+kernel = "python3"
+language = "python"
+execute = false
+jupyter = "jupyter"
+timeout = 600
+
 [sitemap]
 enabled = true
 
@@ -170,6 +177,21 @@ See <a href="/motabhai/translations/">Translations</a>.</p>
 </tbody></table>
 <p>The primary language is <code>project.language</code>. It may have a table too, to
 give it a name or move it under a prefix.</p>
+<h3><code>[notebook]</code></h3>
+<p>What a new notebook post starts with when the admin creates a blank one,
+and how notebooks are run. See <a href="/motabhai/content/">Content files</a> for notebook pages
+and <a href="/motabhai/notebook-posts/">Notebook posts</a> for running them.</p>
+<table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>kernel</code></td><td>string</td><td><code>"python3"</code></td><td>The kernelspec name written into a new notebook.</td></tr>
+<tr><td><code>language</code></td><td>string</td><td><code>"python"</code></td><td>The language of the new notebook's code cells.</td></tr>
+<tr><td><code>execute</code></td><td>boolean</td><td><code>false</code></td><td>Turns on running cells from the admin, on a dev server listening on loopback; it is off because running a cell executes code as your user. See <a href="/motabhai/notebook-posts/">Running cells in the admin</a>. It does not affect <code>motabhai build --execute</code>, which is always allowed.</td></tr>
+<tr><td><code>jupyter</code></td><td>string</td><td><code>"jupyter"</code></td><td>The Jupyter program to run: a command on the <code>PATH</code>, or a path to one (a relative path, such as <code>.venv/bin/jupyter</code>, is relative to the project root). <code>motabhai build --execute</code> runs notebooks with its <code>nbconvert</code>; the admin runs cells with its <code>jupyter server</code>.</td></tr>
+<tr><td><code>timeout</code></td><td>integer</td><td><code>600</code></td><td>How many seconds one cell may run before it is stopped.</td></tr>
+</tbody></table>
+<p>An empty <code>kernel</code>, <code>language</code> or <code>jupyter</code>, or a <code>timeout</code> that is not
+greater than 0, is <code>motabhai::config::invalid_notebook</code>. A value of the
+wrong type, such as <code>timeout = "slow"</code>, is <code>motabhai::toml</code>, as is a key not
+listed here.</p>
 <h3><code>[sitemap]</code></h3>
 <table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
 <tr><td><code>enabled</code></td><td>boolean</td><td><code>true</code></td><td>Whether to build <code>sitemap.xml</code>. It is only built for a site with a <code>project.url</code>.</td></tr>
@@ -241,6 +263,7 @@ by <code>motabhai serve</code>. See <a href="/motabhai/hooks/">Build hooks</a>.<
         <li><a href="/motabhai/templates/">Templates</a></li>
         <li><a href="/motabhai/themes/">Themes</a></li>
         <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
+        <li><a href="/motabhai/notebook-posts/">Notebook posts</a></li>
         <li><a href="/motabhai/translations/">Translations</a></li>
         <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
         <li><a href="/motabhai/assets/">Assets and images</a></li>

@@ -6,7 +6,7 @@
   <title>Models and field types · motabhai docs</title>
   <meta name="description" content="A model declares a page&#x27;s fields, their types and defaults, and how the page&#x27;s children and attachments behave.">
   <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/motabhai/css/main.37865f02.css">
+  <link rel="stylesheet" href="/motabhai/css/main.14b4c2a0.css">
 </head>
 <body>
   <a class="skip" href="#content">Skip to the content</a>
@@ -77,7 +77,18 @@ body = true
 <table><thead><tr><th>Key</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
 <tr><td><code>label</code></td><td>the humanised ID (<code>blog-post</code> becomes "Blog post")</td><td>The name the admin UI shows.</td></tr>
 <tr><td><code>template</code></td><td><code>&lt;id&gt;.html</code></td><td>The template pages of this model render with, unless they set <code>_template</code>. It must not be empty (<code>motabhai::model::empty_template</code>).</td></tr>
+<tr><td><code>formats</code></td><td><code>["markdown"]</code></td><td>The content file formats pages of this model may use: <code>"markdown"</code> for <code>index.md</code>, <code>"notebook"</code> for a Jupyter notebook, <code>index.ipynb</code>. A non-empty list of those two, without repeats (<code>motabhai::model::invalid_formats</code>). A page in a format the model does not list is <code>motabhai::content::format_not_allowed</code>.</td></tr>
 </tbody></table>
+<p>A model that lists <code>"notebook"</code> needs a <code>markdown</code> field with <code>body = true</code>,
+which receives the notebook's cells (<code>motabhai::model::notebook_needs_body</code>),
+and cannot have <code>flow</code> fields (<code>motabhai::model::notebook_with_flow</code>).</p>
+<pre><code class="language-toml">[model]
+formats = ["markdown", "notebook"]
+
+[fields.body]
+type = "markdown"
+body = true
+</code></pre>
 <h2>Fields</h2>
 <p>Each <code>[fields.&lt;name&gt;]</code> table declares one field. Fields keep the order they
 are written in, which is also the order of the admin UI's form.</p>
@@ -148,7 +159,7 @@ front matter is <code>motabhai::content::body_in_front_matter</code>.</p>
 <tr><td><code>enabled</code></td><td><code>true</code></td><td>Whether pages with this model may have children at all (<code>motabhai::content::children_not_allowed</code>).</td></tr>
 <tr><td><code>model</code></td><td>none</td><td>The model of children that do not set <code>_model</code>. It must be one of <code>allowed_models</code>, if those are given (<code>motabhai::model::default_not_allowed</code>).</td></tr>
 <tr><td><code>allowed_models</code></td><td>any</td><td>The only models children may use (<code>motabhai::content::model_not_allowed</code>).</td></tr>
-<tr><td><code>order_by</code></td><td><code>_id</code> order</td><td>The default order of <code>this.children</code>: field names, each with a leading <code>-</code> for descending order (<code>motabhai::model::invalid_order_by</code> for anything else). The system fields <code>_id</code>, <code>_path</code>, <code>_alt</code>, <code>_model</code>, <code>_template</code>, <code>_slug</code>, <code>_hidden</code> and <code>_discoverable</code> may be used.</td></tr>
+<tr><td><code>order_by</code></td><td><code>_id</code> order</td><td>The default order of <code>this.children</code>: field names, each with a leading <code>-</code> for descending order (<code>motabhai::model::invalid_order_by</code> for anything else). The system fields <code>_id</code>, <code>_path</code>, <code>_alt</code>, <code>_model</code>, <code>_template</code>, <code>_slug</code>, <code>_hidden</code>, <code>_discoverable</code> and <code>_created</code> may be used.</td></tr>
 <tr><td><code>hidden</code></td><td><code>false</code></td><td>Whether children are hidden unless they set <code>_hidden = false</code>.</td></tr>
 <tr><td><code>slug_format</code></td><td>the child's <code>_id</code></td><td>How children that do not set <code>_slug</code> get their URL; see <a href="/motabhai/listings/">Listings, feeds and URLs</a>.</td></tr>
 </tbody></table>
@@ -196,6 +207,7 @@ every page.</p>
         <li><a href="/motabhai/templates/">Templates</a></li>
         <li><a href="/motabhai/themes/">Themes</a></li>
         <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
+        <li><a href="/motabhai/notebook-posts/">Notebook posts</a></li>
         <li><a href="/motabhai/translations/">Translations</a></li>
         <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
         <li><a href="/motabhai/assets/">Assets and images</a></li>

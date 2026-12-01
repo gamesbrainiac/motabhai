@@ -6,7 +6,7 @@
   <title>The admin UI · motabhai docs</title>
   <meta name="description" content="The browser admin that motabhai serve provides: a dashboard, a page tree, forms, a document-like editor that shows Markdown formatted as you type with a slash menu, drafts, a live preview, a media library, databags, search, shortcuts and deploying.">
   <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/motabhai/css/main.37865f02.css">
+  <link rel="stylesheet" href="/motabhai/css/main.14b4c2a0.css">
 </head>
 <body>
   <a class="skip" href="#content">Skip to the content</a>
@@ -72,8 +72,18 @@ page's own actions: View page, Add child, Move or rename and Delete.</li>
 <li><strong>Keyboard shortcuts</strong>, when you are not typing in a field or the code
 editor: <code>/</code> moves to the sidebar's filter, <code>g</code> then <code>d</code> goes to the
 dashboard, <code>g</code> then <code>p</code> to Pages, <code>n</code> to New and <code>?</code> lists them all.</li>
-<li><strong>Pages</strong> at <code>/admin/pages</code> is a table of every page with its path, model, whether it is
-hidden and its languages, as on the <a href="/motabhai/quickstart/">quickstart</a> page.</li>
+<li><strong>Pages</strong> at <code>/admin/pages</code> is a table of every page with its path, model,
+the day it was created, whether it is hidden and its languages, as on the
+<a href="/motabhai/quickstart/">quickstart</a> page. The day is the page's
+<a href="/motabhai/content/"><code>_created</code></a>: the admin writes today's date into every page it
+creates. A page made by hand, or before motabhai did this, records no
+day; for it the column shows, in italics, the day its file was made on
+your machine, which after a fresh clone is the day of the clone. Add the
+<code>_created</code> line yourself to fix its day. The table, and the page tree in
+the sidebar, list each page's children by that day, newest first, and by
+name within a day. That is the admin's order only: the order of a list on
+the site is the model's <code>order_by</code>, where <code>["-_created"]</code> gives the same
+for pages that record their day.</li>
 <li><strong>The theme toggle</strong> in the top bar shows the admin light, dark, or
 following your system. The choice is kept in your browser.</li>
 <li><strong>On a narrow screen</strong>, below about 900 pixels, the sidebar hides behind
@@ -351,6 +361,20 @@ before, without drafts and without an error.</li>
 <li><strong>This browser only.</strong> Drafts do not follow you to another browser or
 another machine, and clearing the browser's site data removes them.</li>
 </ul>
+<h2>Notebook posts</h2>
+<p>A page of a model that allows <code>"notebook"</code> in its <code>formats</code> can be a Jupyter
+notebook. The Pages table, the page tree and search results mark such a
+page with a Notebook tag, and its edit page shows the notebook's cells in
+place of the body: Markdown cells in the editor above (as plain source,
+each with a <strong>Preview</strong> button), code cells in a code
+editor with their stored outputs under them, read-only. Cells can be added,
+moved, deleted and switched between code and Markdown, and nothing is
+written until you save. See <a href="/motabhai/notebook-posts/">Notebook posts</a> for creating
+one and for what saving keeps.</p>
+<p>With <code>[notebook] execute = true</code> on a local dev server, each code cell has a
+Run button, with Run all, Interrupt and Restart, and the outputs appear under
+the cell; see <a href="/motabhai/notebook-posts/">Running cells in the admin</a> for what that
+needs and starts.</p>
 <h2>Themes</h2>
 <ul>
 <li><strong>Themes</strong> in the sidebar lists the installed <a href="/motabhai/themes/">themes</a>, marks
@@ -482,6 +506,7 @@ To edit the raw <code>[ ]</code>, use <strong>Source</strong>.</li>
         <li><a href="/motabhai/templates/">Templates</a></li>
         <li><a href="/motabhai/themes/">Themes</a></li>
         <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
+        <li><a href="/motabhai/notebook-posts/">Notebook posts</a></li>
         <li><a href="/motabhai/translations/">Translations</a></li>
         <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
         <li><a href="/motabhai/assets/">Assets and images</a></li>

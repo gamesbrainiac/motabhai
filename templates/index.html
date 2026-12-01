@@ -6,7 +6,7 @@
   <title>Templates · motabhai docs</title>
   <meta name="description" content="Templates are MiniJinja, with Jinja2 syntax. They see the page as this, the site as site, the config as config, and data files through bag().">
   <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/motabhai/css/main.37865f02.css">
+  <link rel="stylesheet" href="/motabhai/css/main.14b4c2a0.css">
 </head>
 <body>
   <a class="skip" href="#content">Skip to the content</a>
@@ -102,7 +102,8 @@ pages use it, and errors in different templates are reported together.</p>
 also has:</p>
 <table><thead><tr><th>Attribute</th><th>Value</th></tr></thead><tbody>
 <tr><td>any field</td><td>The field's value; see the type table in <a href="/motabhai/models/">Models and field types</a>.</td></tr>
-<tr><td><code>_id</code>, <code>_path</code>, <code>_alt</code>, <code>_model</code>, <code>_template</code>, <code>_slug</code>, <code>_hidden</code>, <code>_discoverable</code></td><td>The system fields.</td></tr>
+<tr><td><code>_id</code>, <code>_path</code>, <code>_alt</code>, <code>_model</code>, <code>_template</code>, <code>_slug</code>, <code>_hidden</code>, <code>_discoverable</code>, <code>_created</code></td><td>The system fields. <code>_created</code> is <code>none</code> for a page that does not set it.</td></tr>
+<tr><td><code>format</code></td><td><code>"markdown"</code> or <code>"notebook"</code>: the kind of content file the page was read from.</td></tr>
 <tr><td><code>url_path</code></td><td>The page's URL path without the base path, such as <code>/blog/first-post/</code>. Use the <code>url</code> filter for links.</td></tr>
 <tr><td><code>parent</code></td><td>The parent page; <code>none</code> for the root.</td></tr>
 <tr><td><code>children</code></td><td>A query of the children; see below.</td></tr>
@@ -333,6 +334,7 @@ changes. Nothing in a template needs to declare this.</p>
         <li><a href="/motabhai/templates/" aria-current="page">Templates</a></li>
         <li><a href="/motabhai/themes/">Themes</a></li>
         <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
+        <li><a href="/motabhai/notebook-posts/">Notebook posts</a></li>
         <li><a href="/motabhai/translations/">Translations</a></li>
         <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
         <li><a href="/motabhai/assets/">Assets and images</a></li>

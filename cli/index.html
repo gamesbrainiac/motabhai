@@ -6,7 +6,7 @@
   <title>Command-line reference · motabhai docs</title>
   <meta name="description" content="Every motabhai command and option.">
   <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/motabhai/css/main.37865f02.css">
+  <link rel="stylesheet" href="/motabhai/css/main.14b4c2a0.css">
 </head>
 <body>
   <a class="skip" href="#content">Skip to the content</a>
@@ -82,7 +82,7 @@ summary too:</p>
 <p>Each record is counted once, however many languages it is written in.
 Template errors are only found by a build.</p>
 <h2>motabhai build</h2>
-<pre><code>motabhai build [-o DIR]
+<pre><code>motabhai build [-o DIR] [--execute]
 </code></pre>
 <p>Runs the <code>before_build</code> hooks, builds the site, then runs the <code>after_build</code>
 hooks. The build is incremental: it redoes only the outputs whose inputs
@@ -94,6 +94,7 @@ there are any:</p>
 </code></pre>
 <table><thead><tr><th>Option</th><th>Meaning</th></tr></thead><tbody>
 <tr><td><code>-o</code>, <code>--output &lt;DIR&gt;</code></td><td>The output directory. Defaults to <code>public</code> in the project root. A relative path is relative to the current directory, not the project.</td></tr>
+<tr><td><code>--execute</code></td><td>Run every notebook post from a fresh kernel before building and publish the fresh outputs. The notebook files are not changed. Needs Jupyter; see <a href="/motabhai/notebook-posts/">Running notebooks when building</a>. Only <code>build</code> takes it: <code>serve</code> and <code>deploy</code> refuse it.</td></tr>
 </tbody></table>
 <p>The output directory cannot be the project root, a directory above it, or
 a source directory such as <code>content/</code> or anything inside one
@@ -176,6 +177,7 @@ source directory is never removed.</p>
         <li><a href="/motabhai/templates/">Templates</a></li>
         <li><a href="/motabhai/themes/">Themes</a></li>
         <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
+        <li><a href="/motabhai/notebook-posts/">Notebook posts</a></li>
         <li><a href="/motabhai/translations/">Translations</a></li>
         <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
         <li><a href="/motabhai/assets/">Assets and images</a></li>

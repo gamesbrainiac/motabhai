@@ -6,7 +6,7 @@
   <title>Translations · motabhai docs</title>
   <meta name="description" content="A site can be written in several languages. Each page is translated field by field in index.&lt;lang&gt;.md, and every language is served under its own URL prefix.">
   <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/motabhai/css/main.37865f02.css">
+  <link rel="stylesheet" href="/motabhai/css/main.14b4c2a0.css">
 </head>
 <body>
   <a class="skip" href="#content">Skip to the content</a>
@@ -79,8 +79,8 @@ the English one.</p>
 (<code>motabhai::content::alternative_model</code>), and has no required fields of
 its own. The fields it does set are checked against the model like any
 content.</li>
-<li><code>_slug</code>, <code>_template</code>, <code>_hidden</code>, <code>_discoverable</code> and <code>_redirect_from</code> may
-differ per language. Each falls back to what the primary page set, except
+<li><code>_slug</code>, <code>_template</code>, <code>_hidden</code>, <code>_discoverable</code>, <code>_created</code> and
+<code>_redirect_from</code> may differ per language. Each falls back to what the primary page set, except
 <code>_redirect_from</code>: a translation redirects only from the URLs it lists
 itself.</li>
 <li>A translation with <code>_hidden = true</code> hides the page in that language only.</li>
@@ -91,6 +91,11 @@ language, so relative links work in all of them.</li>
 <li>A <code>slug_format</code> runs on each language's own fields, so translated titles
 give translated URLs.</li>
 <li>A flow field in a translation replaces the primary's blocks as a whole.</li>
+<li>A translation of a notebook page (<code>index.ipynb</code>) is a notebook too,
+<code>index.&lt;code&gt;.ipynb</code>, and one of a Markdown page is Markdown. The other
+format is <code>motabhai::content::translation_format_mismatch</code>. A notebook
+translation's fields, in <code>metadata.motabhai</code>, fall back like any other;
+its cells are its own body and do not fall back.</li>
 </ul>
 <h2>URLs</h2>
 <p>Each language is served under its prefix, below the base path:</p>
@@ -143,7 +148,7 @@ and a paginated page's to page 1.</li>
 </article>
 
       <nav class="pager" aria-label="Previous and next page">
-        <a class="prev" href="/motabhai/flow-blocks/"><small>Previous</small>Flow blocks</a>
+        <a class="prev" href="/motabhai/notebook-posts/"><small>Previous</small>Notebook posts</a>
         <a class="next" href="/motabhai/listings/"><small>Next</small>Listings, feeds and URLs</a>
       </nav>
 
@@ -170,6 +175,7 @@ and a paginated page's to page 1.</li>
         <li><a href="/motabhai/templates/">Templates</a></li>
         <li><a href="/motabhai/themes/">Themes</a></li>
         <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
+        <li><a href="/motabhai/notebook-posts/">Notebook posts</a></li>
         <li><a href="/motabhai/translations/" aria-current="page">Translations</a></li>
         <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
         <li><a href="/motabhai/assets/">Assets and images</a></li>

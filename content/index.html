@@ -6,7 +6,7 @@
   <title>Content files · motabhai docs</title>
   <meta name="description" content="Each page is a directory under content/ with an index.md: TOML front matter, then a Markdown body. Other files beside it are its attachments.">
   <link rel="icon" href="/motabhai/images/mascot.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/motabhai/css/main.37865f02.css">
+  <link rel="stylesheet" href="/motabhai/css/main.14b4c2a0.css">
 </head>
 <body>
   <a class="skip" href="#content">Skip to the content</a>
@@ -72,6 +72,42 @@ front matter that is not valid TOML is <code>motabhai::toml</code>.</li>
 brackets. See <a href="/motabhai/models/">Models and field types</a> for what each type takes.
 Every file is checked, and all problems across the site are reported
 together.</p>
+<h2>Notebooks</h2>
+<p>A page can be a Jupyter notebook instead: an <code>index.ipynb</code> (nbformat 4)
+where <code>index.md</code> would be, for a model whose <code>formats</code> include
+<code>"notebook"</code> (see <a href="/motabhai/models/">Models and field types</a>). A page in a format
+its model does not allow is <code>motabhai::content::format_not_allowed</code>, and a
+directory holding both <code>index.md</code> and <code>index.ipynb</code> is
+<code>motabhai::content::two_content_files</code>. Any other <code>.ipynb</code> file in a page's
+directory is an attachment.</p>
+<p>The notebook's fields and system fields are the keys of the object at
+<code>metadata.motabhai</code>, with the names, defaults, required rules and checks of
+front matter. Values are JSON: <code>strings</code> and <code>checkboxes</code> are arrays of
+strings, and dates and datetimes are strings such as <code>"2026-11-30"</code>. A
+notebook without <code>metadata.motabhai</code> sets no fields. The notebook's cells
+are the body, so <code>metadata.motabhai</code> cannot set the body field
+(<code>motabhai::content::notebook_body_in_metadata</code>).</p>
+<pre style="background-color:#ffffff;background-color:light-dark(#ffffff,#2b303b);color:#323232;color:light-dark(#323232,#c0c5ce);">
+<span style="color:light-dark(#323232,#c0c5ce);">{
+  </span><span style="font-weight:bold;color:light-dark(#183691,#c0c5ce);">&quot;</span><span style="font-weight:bold;color:light-dark(#183691,#a3be8c);">metadata</span><span style="font-weight:bold;color:light-dark(#183691,#c0c5ce);">&quot;</span><span style="color:light-dark(#323232,#c0c5ce);">: {
+    </span><span style="font-weight:bold;color:light-dark(#183691,#c0c5ce);">&quot;</span><span style="font-weight:bold;color:light-dark(#183691,#a3be8c);">motabhai</span><span style="font-weight:bold;color:light-dark(#183691,#c0c5ce);">&quot;</span><span style="color:light-dark(#323232,#c0c5ce);">: {
+      </span><span style="font-weight:bold;color:light-dark(#183691,#c0c5ce);">&quot;</span><span style="font-weight:bold;color:light-dark(#183691,#a3be8c);">title</span><span style="font-weight:bold;color:light-dark(#183691,#c0c5ce);">&quot;</span><span style="color:light-dark(#323232,#c0c5ce);">: &quot;</span><span style="color:light-dark(#323232,#a3be8c);">Analysis</span><span style="color:light-dark(#323232,#c0c5ce);">&quot;,
+      </span><span style="font-weight:bold;color:light-dark(#183691,#c0c5ce);">&quot;</span><span style="font-weight:bold;color:light-dark(#183691,#a3be8c);">pub_date</span><span style="font-weight:bold;color:light-dark(#183691,#c0c5ce);">&quot;</span><span style="color:light-dark(#323232,#c0c5ce);">: &quot;</span><span style="color:light-dark(#323232,#a3be8c);">2026-11-30</span><span style="color:light-dark(#323232,#c0c5ce);">&quot;,
+      </span><span style="font-weight:bold;color:light-dark(#183691,#c0c5ce);">&quot;</span><span style="font-weight:bold;color:light-dark(#183691,#a3be8c);">tags</span><span style="font-weight:bold;color:light-dark(#183691,#c0c5ce);">&quot;</span><span style="color:light-dark(#323232,#c0c5ce);">: [&quot;</span><span style="color:light-dark(#323232,#a3be8c);">data</span><span style="color:light-dark(#323232,#c0c5ce);">&quot;, &quot;</span><span style="color:light-dark(#323232,#a3be8c);">python</span><span style="color:light-dark(#323232,#c0c5ce);">&quot;],
+      </span><span style="font-weight:bold;color:light-dark(#183691,#c0c5ce);">&quot;</span><span style="font-weight:bold;color:light-dark(#183691,#a3be8c);">_hidden</span><span style="font-weight:bold;color:light-dark(#183691,#c0c5ce);">&quot;</span><span style="color:light-dark(#323232,#c0c5ce);">: </span><span style="color:light-dark(#0086b3,#d08770);">false
+    </span><span style="color:light-dark(#323232,#c0c5ce);">}
+  }
+}
+</span></pre>
+<p>In JupyterLab, open the property inspector (the gear icon in the right
+sidebar) and edit the notebook's metadata there, or use Edit, then
+Notebook Metadata, and add a <code>motabhai</code> object. Classic Jupyter has Edit,
+then Edit Notebook Metadata.</p>
+<p>A file that is not valid JSON, or whose cells are malformed, is
+<code>motabhai::content::invalid_notebook</code>, with the line and column of a syntax
+error. Another <code>nbformat</code> than 4 is
+<code>motabhai::content::unsupported_notebook_version</code>. Templates read the
+page's format as <code>this.format</code>; see <a href="/motabhai/templates/">Templates</a>.</p>
 <h2>System fields</h2>
 <p>Keys starting with <code>_</code> control how the page is treated. Templates read them
 like other fields, as in <code>this._slug</code>, and queries can filter and order by
@@ -82,6 +118,7 @@ them; <code>_redirect_from</code> is the exception, and is not available to eith
 <tr><td><code>_slug</code></td><td>string</td><td>the directory name, or what the parent model's <code>children.slug_format</code> gives</td><td>The page's URL segment(s), relative to its parent's URL.</td></tr>
 <tr><td><code>_hidden</code></td><td>boolean</td><td><code>false</code>, or the parent model's <code>children.hidden</code></td><td>A hidden page, and everything below it, is not built.</td></tr>
 <tr><td><code>_discoverable</code></td><td>boolean</td><td><code>true</code></td><td>An undiscoverable page is built, but left out of <code>children</code> queries, and so of <code>prev</code> and <code>next</code>, paginated lists, tag pages and feeds, and of the sitemap.</td></tr>
+<tr><td><code>_created</code></td><td>date</td><td>none</td><td>The day the page was created. The admin writes it; see below.</td></tr>
 <tr><td><code>_redirect_from</code></td><td>list of strings</td><td>none</td><td>Old URLs that redirect to this page.</td></tr>
 <tr><td><code>_id</code></td><td>read-only</td><td></td><td>The directory name; <code>""</code> for the root.</td></tr>
 <tr><td><code>_path</code></td><td>read-only</td><td></td><td>The content path, such as <code>/blog/first-post</code>.</td></tr>
@@ -102,6 +139,20 @@ model has <code>children.enabled = false</code> is
 parent's <code>children.allowed_models</code> is
 <code>motabhai::content::model_not_allowed</code>. See
 <a href="/motabhai/models/">Models and field types</a>.</p>
+<h3><code>_created</code></h3>
+<pre><code class="language-toml">_created = 2026-11-29
+</code></pre>
+<p>The day the page was created. The <a href="/motabhai/admin/">admin</a> writes today's date, in
+your machine's time zone, into every page it creates, and shows it in the
+<strong>Created</strong> column of its Pages screen; saving a page leaves it alone. A
+page you make by hand has none unless you write the line; the column then
+shows the day its file was made on your machine, in italics, which is not
+available to templates. It is a date
+without a time: anything else is <code>motabhai::field::wrong_type</code>. In a
+notebook, whose metadata has no dates, it is the text <code>"2026-11-29"</code>.</p>
+<p>Templates read it as <code>this._created</code>, which is <code>none</code> for a page without
+one, and queries can order by it: <code>order_by = ["-_created"]</code> under a
+model's <code>[children]</code> lists the newest pages first.</p>
 <h3><code>_slug</code></h3>
 <p><code>_slug</code> replaces the directory name in the URL, and may add segments.
 Children follow it:</p>
@@ -199,6 +250,7 @@ default = 1000
         <li><a href="/motabhai/templates/">Templates</a></li>
         <li><a href="/motabhai/themes/">Themes</a></li>
         <li><a href="/motabhai/flow-blocks/">Flow blocks</a></li>
+        <li><a href="/motabhai/notebook-posts/">Notebook posts</a></li>
         <li><a href="/motabhai/translations/">Translations</a></li>
         <li><a href="/motabhai/listings/">Listings, feeds and URLs</a></li>
         <li><a href="/motabhai/assets/">Assets and images</a></li>
